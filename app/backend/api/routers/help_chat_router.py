@@ -256,6 +256,13 @@ def _projectTag(mapper, projectId: int, title: str) -> Optional[Dict[str, Any]]:
                  if str(tag.get("title") or "").strip().lower() == wanted), None)
 
 
+def _outputsRead(outputs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """A protocol's outputs as the assistant reads them: a plain number or text with its value (e.g. a box size),
+    the others without one."""
+    return [{key: value for key, value in output.items() if key != "value" or value is not None}
+            for output in outputs]
+
+
 def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool = False,
                   authorization: str = "") -> AssistantTools:
     from app.backend.api.services.project_service import ProjectService
@@ -296,7 +303,7 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
         row["params"] = {key: (value if len(str(value)) <= MAX_PARAM_CHARS else str(value)[:MAX_PARAM_CHARS] + "…")
                          for key, value in params.items() if value not in (None, "", [], {})} \
             if isinstance(params, dict) else {}
-        row["outputs"] = HelpChatPostgresqlMapper(mapper.db).protocolOutputs(projectId, protocolId)
+        row["outputs"] = _outputsRead(HelpChatPostgresqlMapper(mapper.db).protocolOutputs(projectId, protocolId))
         row["tags"] = _tagNames(service, mapper, currentUser, projectId, protocolId)
         return row
 

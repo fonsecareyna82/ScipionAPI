@@ -252,6 +252,8 @@ def test_ContextLineNamesTheProjectAndProtocol():
     line = contextLine({"id": 7, "name": "SPA"}, {"protocolId": "145", "label": "2D", "className": "Prot2D",
                                                   "status": "failed"})
     assert "project SPA (id 7)" in line and "145" in line and "failed" in line
+    # A bare number is a protocol of this project, not another project
+    assert "never a project id" in line and "only when the user names one" in line
     assert contextLine(None, None) == "The user is not inside a project right now."
 
 

@@ -724,7 +724,9 @@ class AssistantTools:
 def contextLine(project: Optional[Dict[str, Any]], protocol: Optional[Dict[str, Any]]) -> str:
     if not project:
         return "The user is not inside a project right now."
-    line = "The user is in project %s (id %s)." % (project.get("name") or "", project.get("id"))
+    line = ("The user is in project %s (id %s). Answer about this project: a number the user gives (11, #11) is a "
+            "protocol of it, never a project id; look at other projects only when the user names one."
+            % (project.get("name") or "", project.get("id")))
     if protocol:
         line += " Selected protocol: %s \"%s\" (%s, %s)." % (protocol.get("protocolId"), protocol.get("label"),
                                                               protocol.get("className"), protocol.get("status"))

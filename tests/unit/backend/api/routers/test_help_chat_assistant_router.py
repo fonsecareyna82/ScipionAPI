@@ -840,3 +840,11 @@ def test_CustomOperationNeedsItsPermissionAndAScriptThatCompiles(applying, monke
     response = client.post("/help-chat/actions/apply", json=broken)
     assert response.status_code == 409 and "syntax error in line 1" in response.json()["detail"]
     assert added == [] and _Service.calls == []
+
+
+def test_PlainOutputsAreReadWithTheirValue(router):
+    outputs = [{"outputName": "boxSizeEven", "setClassName": "Integer", "size": None, "value": "184"},
+               {"outputName": "outputMovies", "setClassName": "SetOfMovies", "size": 30, "value": None}]
+    assert router._outputsRead(outputs) == [
+        {"outputName": "boxSizeEven", "setClassName": "Integer", "size": None, "value": "184"},
+        {"outputName": "outputMovies", "setClassName": "SetOfMovies", "size": 30}]

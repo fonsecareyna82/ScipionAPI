@@ -19,7 +19,7 @@ PROTOCOL_SQL = """
 # The sets a protocol made, with how many items each has
 PROTOCOL_OUTPUTS_SQL = """
     SELECT s."outputName", s."setClassName", s."itemClassName",
-           (SELECT COUNT(*) FROM scipion_set_items i WHERE i."setId" = s.id) AS size
+           (SELECT COUNT(*) FROM scipion_set_items i WHERE i."setId" = s.id) AS size, NULL AS value
       FROM scipion_sets s
       JOIN protocols p ON p.id = s."protocolDbId"
      WHERE s."projectId" = %s AND p."projectId" = %s AND p."protocolId" = %s
@@ -27,10 +27,11 @@ PROTOCOL_OUTPUTS_SQL = """
      ORDER BY s."outputName"
 """
 
-# What else a protocol made, one object each (a volume, a resolution…)
+# What else a protocol made, one object each (a volume, a resolution…); a plain number or text with its value
 PROTOCOL_OBJECT_OUTPUTS_SQL = """
     SELECT COALESCE(NULLIF(o.path, ''), o.name) AS "outputName", o."className" AS "setClassName",
-           NULL AS "itemClassName", NULL AS size
+           NULL AS "itemClassName", NULL AS size,
+           CASE WHEN o."className" IN ('Integer', 'Float', 'String', 'Boolean') THEN o.value END AS value
       FROM scipion_objects o
       JOIN protocols p ON p.id = o."protocolDbId"
      WHERE o."projectId" = %s AND p."projectId" = %s AND p."protocolId" = %s AND o."parentObjectId" IS NULL
