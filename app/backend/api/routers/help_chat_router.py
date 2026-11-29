@@ -13,7 +13,9 @@ from app.backend.api.services import help_index
 from app.backend.api.services import (assistant_actions, assistant_custom, assistant_new_project, custom_code,
                                       search_projects, streaming_watch, tutorial_progress)
 from app.backend.api.services.assistant_actions import ProposalError
-from app.backend.api.services.assistant_agent import AssistantAgent, AssistantTools, LOG_BYTES, contextLine
+from app.backend.api.services.assistant_agent import (
+    AssistantAgent, AssistantTools, LOG_BYTES, contextLine, namedProjects,
+)
 from app.backend.api.services.assistant_browse import WebReader
 from app.backend.api.services.assistant_chains import TemplateChains
 from app.backend.api.services.assistant_provider import AssistantProvider, AssistantProviderError
@@ -532,9 +534,17 @@ def _askAssistant(payload: HelpQuestion, settings: AssistantSettings, mapper, cu
     if tutor and project:
         progress = tutorial_progress.progress(usage.projectOutputs(int(payload.projectId)))
     propose = stored.get("mode") == "propose"
-    agent = AssistantAgent(_providerOf(stored), _projectTools(mapper, currentUser, propose,
-                                                              propose and bool(stored.get("allowDelete")),
-                                                              authorization))
+    tools = _projectTools(mapper, currentUser, propose, propose and bool(stored.get("allowDelete")), authorization)
+    if project:
+        tools.currentProjectId = int(payload.projectId)
+        # Another project the user named in this conversation stays reachable
+        turns = history if history is not None else [turn.dict() for turn in payload.history or []]
+        said = [payload.question] + [turn.get("text") for turn in turns if turn.get("role") == "user"]
+        try:
+            tools.namedProjectIds = namedProjects(said, ProjectService().listProjects(mapper, currentUser) or [])
+        except Exception:
+            logger.warning("Could not list the projects named in a question", exc_info=True)
+    agent = AssistantAgent(_providerOf(stored), tools)
     try:
         answer = agent.answer(payload.question, contextLine(project, protocol),
                               history if history is not None else [turn.dict() for turn in payload.history or []],

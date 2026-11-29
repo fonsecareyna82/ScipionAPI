@@ -7,8 +7,9 @@ users or settings or to run commands, so nothing the model reads (a log, a comme
 it do that.
 """
 import json
+import re
 import logging
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from app.backend.api.services import assistant_custom
 from app.backend.api.services.assistant_actions import ProposalError
@@ -440,6 +441,25 @@ STEP_LABELS = {
 }
 
 
+# A page of one project, as read_page takes it
+PROJECT_PATH = re.compile(r"^/projects/(\d+)(?=/|$)")
+# A project named by its number in what the user wrote ("project 3", "proyecto #3")
+PROJECT_NUMBER = re.compile(r"\b(?:project|proyecto|projet|projecto|progetto)s?\s*(?:n[ºo.]?\s*)?#?\s*(\d+)",
+                            re.IGNORECASE)
+
+
+def namedProjects(texts: List[str], projects: List[Dict[str, Any]]) -> Set[int]:
+    """The ids of the projects the user named in texts: by number ("project 3") or by name."""
+    text = "\n".join(str(item or "") for item in texts)
+    named = {int(number) for number in PROJECT_NUMBER.findall(text)}
+    lowered = text.lower()
+    for project in projects:
+        name = str(project.get("name") or "").rstrip("/").rsplit("/", 1)[-1].strip().lower()
+        if len(name) >= 4 and name in lowered:
+            named.add(int(project["id"]))
+    return named
+
+
 def _yes(value: Any) -> bool:
     return value is True or str(value).strip().lower() in ("true", "yes", "1")
 
@@ -616,6 +636,10 @@ class AssistantTools:
                     "deletefrom", int(args["projectId"]), str(args["protocolId"]), str(args.get("reason") or "")))
         self.cards: List[Dict[str, Any]] = []
         self.proposals: List[Dict[str, Any]] = []
+        # The project the user is in: the tools work on it (set by the caller; None outside a project), or on one
+        # the user named (namedProjectIds)
+        self.currentProjectId: Optional[int] = None
+        self.namedProjectIds: Set[int] = set()
 
     def _compared(self, comparison: Dict[str, Any]) -> Dict[str, Any]:
         card = dict(comparison, kind="comparison")
@@ -682,6 +706,27 @@ class AssistantTools:
         return {"proposed": True, "shownToTheUser": summary,
                 "note": "Nothing happened yet: the user sees a card and decides."}
 
+    def _inCurrentProject(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        """Inside a project, the tools work on it unless the model gives one the user named (small models mix project
+        and protocol numbers); pages under /projects/<id> too. Outside one, as the model asks."""
+        if self.currentProjectId is None:
+            return args
+        allowed = {self.currentProjectId} | self.namedProjectIds
+        args = dict(args)
+        if "projectId" in args:
+            try:
+                given = int(args["projectId"])
+            except (TypeError, ValueError):
+                given = None
+            if given not in allowed:
+                args["projectId"] = self.currentProjectId
+        path = args.get("path")
+        if isinstance(path, str):
+            match = PROJECT_PATH.match(path)
+            if match and int(match.group(1)) not in allowed:
+                args["path"] = "/projects/%d%s" % (self.currentProjectId, path[match.end():])
+        return args
+
     def call(self, name: str, arguments: str) -> Tuple[str, str]:
         """(the result for the model as JSON, the step the chat shows)."""
         try:
@@ -690,6 +735,7 @@ class AssistantTools:
                 raise ValueError
         except ValueError:
             return json.dumps({"error": "The arguments are not valid JSON"}), "Asked for %s wrongly" % name
+        args = self._inCurrentProject(args)
         call = self._calls.get(name)
         if call is None:
             return json.dumps({"error": "There is no tool called %s" % name}), "Asked for an unknown tool"
@@ -725,7 +771,8 @@ def contextLine(project: Optional[Dict[str, Any]], protocol: Optional[Dict[str, 
     if not project:
         return "The user is not inside a project right now."
     line = ("The user is in project %s (id %s). Answer about this project: a number the user gives (11, #11) is a "
-            "protocol of it, never a project id; look at other projects only when the user names one."
+            "protocol of it, never a project id. Use this project unless the user names another one (by "
+            "its number or name)."
             % (project.get("name") or "", project.get("id")))
     if protocol:
         line += " Selected protocol: %s \"%s\" (%s, %s)." % (protocol.get("protocolId"), protocol.get("label"),
@@ -795,6 +842,17 @@ class AssistantAgent:
                 result, step = self.tools.call(str(function.get("name") or ""), function.get("arguments") or "{}")
                 steps.append(step)
                 messages.append({"role": "tool", "tool_call_id": call.get("id"), "content": result})
+        if not text and steps:
+            # Some models end with an empty turn after reading the tools: asked once more for the answer in words
+            messages.append({"role": "system", "content": "Answer the user now, in words, with what the tools gave "
+                                                          "you; do not call more tools."})
+            reply = self.provider.chat(messages, None)
+            for key in usage:
+                usage[key] += reply["usage"][key]
+            text = str(reply["message"].get("content") or "").strip()
+        if not text and (self.tools.cards or self.tools.proposals):
+            # What the tools made is still worth showing
+            text = "See below."
         if not text:
             raise AssistantProviderError("The model gave no answer")
         return {"text": text, "steps": steps, "cards": self.tools.cards + self.tools.proposals, "usage": usage,

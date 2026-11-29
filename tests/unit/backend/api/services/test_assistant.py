@@ -5,7 +5,7 @@ from fastapi import HTTPException
 
 from app.backend.api.services import assistant_settings
 from app.backend.api.services.assistant_agent import (
-    MAX_ROUNDS, AssistantAgent, AssistantTools, contextLine, historyMessages,
+    MAX_ROUNDS, AssistantAgent, AssistantTools, contextLine, historyMessages, namedProjects,
 )
 from app.backend.api.services.assistant_provider import AssistantProvider, AssistantProviderError
 from app.backend.api.services.assistant_settings import AssistantSettings, decryptKey
@@ -253,7 +253,7 @@ def test_ContextLineNamesTheProjectAndProtocol():
                                                   "status": "failed"})
     assert "project SPA (id 7)" in line and "145" in line and "failed" in line
     # A bare number is a protocol of this project, not another project
-    assert "never a project id" in line and "only when the user names one" in line
+    assert "never a project id" in line and "unless the user names another one" in line
     assert contextLine(None, None) == "The user is not inside a project right now."
 
 
@@ -326,3 +326,56 @@ def test_TheLastMessagesLanguageWins():
     assert "language of the user's last message" in messages[0]["content"]
     assert messages[-2] == {"role": "system", "content": "Reply in the language of the next user message."}
     assert messages[-1] == {"role": "user", "content": "Why did it fail?"}
+
+
+def test_AnEmptyAnswerAfterTheToolsIsAskedForOnceMore():
+    log = toolCall("protocol_log", {"projectId": 7, "protocolId": "145", "channel": "stderr"})
+    model = ScriptedModel([log, {"content": ""}, {"content": "It ran out of GPU memory."}])
+    answer = AssistantAgent(model, tools()).answer("Why did it fail?", "")
+    assert answer["text"] == "It ran out of GPU memory."
+    assert model.sent[-1]["tools"] is None and "in words" in model.sent[-1]["messages"][-1]["content"]
+    assert answer["usage"] == {"inputTokens": 300, "outputTokens": 30}
+    # Still nothing, and nothing to show: the model gave no answer
+    with pytest.raises(AssistantProviderError):
+        AssistantAgent(ScriptedModel([log, {"content": ""}, {"content": " "}]), tools()).answer("Why?", "")
+    # Nothing read: not asked again
+    empty = ScriptedModel([{"content": ""}])
+    with pytest.raises(AssistantProviderError):
+        AssistantAgent(empty, tools()).answer("hi", "")
+    assert len(empty.sent) == 1
+
+
+def test_AnEmptyAnswerStillShowsWhatTheToolsMade():
+    search = toolCall("search_help", {"query": "2D"})
+    answer = AssistantAgent(ScriptedModel([search, {"content": ""}, {"content": ""}]), tools()).answer("2D?", "")
+    assert answer["text"] == "See below." and answer["cards"]
+
+
+def test_InsideAProjectTheToolsWorkOnItOrOnOneTheUserNamed():
+    seen = []
+    pages = []
+    agentTools = tools(protocolDetails=lambda projectId, protocolId: seen.append((projectId, protocolId)) or {},
+                       readPage=lambda path, query: pages.append(path) or {})
+    agentTools.currentProjectId = 7
+    agentTools.call("protocol_details", json.dumps({"projectId": 11, "protocolId": "137"}))
+    agentTools.call("read_page", json.dumps({"path": "/projects/3/protocols/137/steps"}))
+    agentTools.call("read_page", json.dumps({"path": "/templates"}))
+    assert seen == [(7, "137")] and pages == ["/projects/7/protocols/137/steps", "/templates"]
+    # A project the user named is reached
+    agentTools.namedProjectIds = {3}
+    agentTools.call("protocol_details", json.dumps({"projectId": 3, "protocolId": "5"}))
+    agentTools.call("read_page", json.dumps({"path": "/projects/3/protocols/5/steps"}))
+    assert seen[-1] == (3, "5") and pages[-1] == "/projects/3/protocols/5/steps"
+    # Outside a project, as the model asks
+    agentTools.currentProjectId = None
+    agentTools.call("protocol_details", json.dumps({"projectId": 11, "protocolId": "137"}))
+    assert seen[-1] == (11, "137")
+
+
+def test_ProjectsNamedByNumberOrByName():
+    projects = [{"id": 3, "name": "/data/projects/Apoferritin_test"}, {"id": 9, "name": "ab"}]
+    assert namedProjects(["mira el proyecto 3"], projects) == {3}
+    assert namedProjects(["compare it with Project #12"], projects) == {12}
+    assert namedProjects(["y en apoferritin_test?"], projects) == {3}
+    # A protocol number or a short name is not a project
+    assert namedProjects(["compara el 111 con el 137 en ab"], projects) == set()
