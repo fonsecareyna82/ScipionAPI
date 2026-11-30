@@ -181,6 +181,12 @@ def plan(name: Any, folder: Any, data: Any, pattern: Any, given: Dict[str, Any],
         if str(folder or "").strip():
             raise ProposalError("Say what data the folder has, to pick its import")
         return {"name": name, "importClass": None}
+    return dict(importPlan(chosen, folder, pattern, given, streaming, gain, canBrowseServer), name=name)
+
+
+def importPlan(chosen: Dict[str, Any], folder: Any, pattern: Any, given: Dict[str, Any], streaming: Any,
+               gain: Any, canBrowseServer: bool) -> Dict[str, Any]:
+    """The import chosen, with its files and values checked."""
     form = {param["name"] for param in chosen.get("params") or []}
     files = None
     where = None
@@ -198,7 +204,7 @@ def plan(name: Any, folder: Any, data: Any, pattern: Any, given: Dict[str, Any],
     values = givenValues(form, given)
     labels = {key: label for key, label, _, _ in VALUES}
     missing = [labels[key] for key in NEEDED if key in form and key not in values] if files else []
-    return {"name": name, "importClass": chosen["className"], "importTitle": chosen.get("label") or "",
+    return {"importClass": chosen["className"], "importTitle": chosen.get("label") or "",
             "form": sorted(form & {"filesPath", "filesPattern", "dataStreaming", "importFrom", "samplingRateMode"}),
             "folder": str(where) if where else None, "files": files, "values": values, "missing": missing,
             "gainFile": gainFile, "streaming": bool(streaming) and "dataStreaming" in form}
@@ -233,3 +239,22 @@ def importProtocol(data: Dict[str, Any]) -> Dict[str, Any]:
     if data.get("gainFile"):
         protocol["gainFile"] = data["gainFile"]
     return protocol
+
+
+def addPlan(data: Any, folder: Any, pattern: Any, given: Dict[str, Any], streaming: Any, gain: Any,
+            canBrowseServer: bool, protocols: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """An import to add to a project that exists: the data must be said. launchable: its files were found and the
+    values it needs given, so it can be launched at once; if not, its form opens for the user."""
+    chosen = resolveImport(data, protocols)
+    if chosen is None:
+        raise ProposalError("Say what data to import (movies, micrographs, particles, a volume, a mask…)")
+    planned = importPlan(chosen, folder, pattern, given, streaming, gain, canBrowseServer)
+    planned["launchable"] = bool(planned["files"]) and not planned["missing"]
+    return planned
+
+
+def addCard(projectId: int, projectLabel: str, data: Dict[str, Any], reason: str = "") -> Dict[str, Any]:
+    """The card of an import added to a project that exists (as the new project's one, with where it goes)."""
+    shown = card(dict(data, name=projectLabel), reason)
+    shown.update(action="addimport", projectId=int(projectId), launchable=bool(data.get("launchable")))
+    return shown

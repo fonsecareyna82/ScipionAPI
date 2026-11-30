@@ -119,6 +119,26 @@ _CHANGES = {"type": "array", "description": "The parameters to change, by their 
                 "required": ["name", "value"]}}
 _REASON = {"type": "string", "description": "One sentence for the user: why"}
 
+IMPORT_TOOL = _function(
+    "propose_import", "Propose importing more data into a project that exists (more movies of another session, a "
+                      "reference volume, a mask, coordinates, particles…): the import is added to the project, "
+                      "launched at once when its files and the values it needs were given, else its form opens for "
+                      "the user. Never assume a folder or values the user did not say: leave them out.",
+    {"projectId": _PROJECT,
+     "data": {"type": "string", "description": "What the user said they import, in English words (e.g. movies, "
+                                               "volume, mask)"},
+     "folder": {"type": "string", "description": "Only a folder the user gave, its whole path"},
+     "pattern": {"type": "string", "description": "The files under the folder, e.g. *.tiff, or one file's name"},
+     "samplingRate": {"type": "number", "description": "Pixel size in Å"},
+     "voltage": {"type": "number", "description": "kV"},
+     "sphericalAberration": {"type": "number", "description": "mm"},
+     "amplitudeContrast": {"type": "number"},
+     "dosePerFrame": {"type": "number", "description": "e/Å² per frame"},
+     "gainFile": {"type": "string", "description": "The gain reference's whole path"},
+     "streaming": {"type": "boolean", "description": "True when the user said files are still coming"},
+     "reason": _REASON},
+    ["projectId", "data", "reason"])
+
 CLEAN_TOOL = _function(
     "propose_clean_temporary", "Propose freeing the disk that protocols left in their temporary folders (never "
                                "their results): of the protocols named, or, with none, of the ones that failed or "
@@ -297,7 +317,7 @@ READ_ONLY_RULE = ("- You can only read. You cannot launch, stop, change or delet
                   "done, tell the user where in ScipionWeb to do it.")
 PROPOSE_RULE = ("- You can propose a relaunch, a stop, a copy (of a protocol or of it with everything after it), a "
                 "reset, a new name or comment, several protocols stopped or relaunched at once, a new project "
-                "(empty, or with the import of the data said), watching a stream, a schedule (start after other "
+                "(empty, or with the import of the data said), more data imported into a project, watching a stream, a schedule (start after other "
                 "protocols), a notice when protocols end, freeing temporary files, adding or taking off a tag, a subset or the next step with "
                 "the propose_* tools when the "
                 "user asks for it or it clearly solves their problem. A proposal does nothing by itself: the user "
@@ -472,6 +492,7 @@ STEP_LABELS = {
     "propose_watch": "Proposed watching project {projectId}",
     "propose_alert": "Proposed telling you when protocols end",
     "propose_clean_temporary": "Proposed freeing temporary files of project {projectId}",
+    "propose_import": "Proposed an import into project {projectId}",
     "propose_unalert": "Proposed no longer telling you when protocols end",
     "propose_unwatch": "Proposed to stop watching project {projectId}",
     "propose_delete_subworkflow": "Proposed deleting from protocol {protocolId}",
@@ -550,7 +571,8 @@ class AssistantTools:
                  proposeCustom: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
                  proposeAlert: Optional[Callable[..., Dict[str, Any]]] = None,
                  machineResources: Optional[Callable[[], Dict[str, Any]]] = None,
-                 proposeClean: Optional[Callable[..., Dict[str, Any]]] = None):
+                 proposeClean: Optional[Callable[..., Dict[str, Any]]] = None,
+                 proposeImport: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None):
         self._calls = {
             "list_projects": lambda args: {"projects": listProjects()},
             "list_protocols": lambda args: {"protocols": listProtocols(int(args["projectId"]))},
@@ -661,6 +683,9 @@ class AssistantTools:
             self._calls["propose_unalert"] = lambda args: self._proposed(proposeAlert(
                 int(args["projectId"]), [str(item) for item in args.get("protocolIds") or []],
                 str(args.get("reason") or ""), True))
+        self.canProposeImport = self.canPropose and proposeImport is not None
+        if self.canProposeImport:
+            self._calls["propose_import"] = lambda args: self._proposed(proposeImport(args))
         self.canProposeClean = self.canPropose and proposeClean is not None
         if self.canProposeClean:
             self._calls["propose_clean_temporary"] = lambda args: self._proposed(proposeClean(
@@ -747,14 +772,15 @@ class AssistantTools:
             + ([DELETE_SUBWORKFLOW_TOOL] if "propose_delete_subworkflow" in self._calls else []) \
             + ([CUSTOM_TOOL] if self.canProposeCustom else []) \
             + (ALERT_TOOLS if self.canProposeAlerts else []) \
-            + ([CLEAN_TOOL] if self.canProposeClean else [])
+            + ([CLEAN_TOOL] if self.canProposeClean else []) \
+            + ([IMPORT_TOOL] if self.canProposeImport else [])
 
     def _proposed(self, card: Dict[str, Any]) -> Dict[str, Any]:
         self.proposals.append(card)
         summary = {key: card[key] for key in ("action", "mode", "modes", "changes", "children", "outputs", "links",
                                               "missing", "next", "kept", "removed", "total", "makes", "launch",
                                               "tag", "newTag", "waitFor", "count", "pattern", "missing", "hours",
-                                              "watched", "title", "inputs", "bytes") if key in card}
+                                              "watched", "title", "inputs", "bytes", "launchable") if key in card}
         if "protocols" in card:
             summary["protocols"] = [item["protocolId"] for item in card["protocols"]]
         if "items" in card:

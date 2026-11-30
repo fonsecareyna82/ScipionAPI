@@ -395,6 +395,15 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
 
         return streaming_watch.watchCard(projectId, name, watchSnapshot(mapper, projectId), hours, active, reason)
 
+    def proposeImport(args: Dict[str, Any]):
+        projectId = int(args["projectId"])
+        project = allowed(projectId)
+        if not _canWork(project):
+            raise PermissionError("The user can only look at that project, not add to it")
+        data = _importPlan(currentUser, args)
+        name = str(project.get("name") or "").rstrip("/").rsplit("/", 1)[-1]
+        return assistant_new_project.addCard(projectId, name, data, str(args.get("reason") or ""))
+
     def proposeClean(projectId: int, protocolIds: List[str], reason: str):
         project = allowed(projectId)
         if not _canWork(project):
@@ -525,7 +534,8 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
                           proposeSchedule=proposeSchedule, proposeMany=proposeMany,
                           proposeNewProject=proposeNewProject, proposeWatch=proposeWatch,
                           proposeCustom=proposeCustom if hasPermission(currentUser, custom_code.PERMISSION) else None,
-                          proposeAlert=proposeAlert, proposeClean=proposeClean, **reading)
+                          proposeAlert=proposeAlert, proposeClean=proposeClean, proposeImport=proposeImport,
+                          **reading)
 
 
 def _askAssistant(payload: HelpQuestion, settings: AssistantSettings, mapper, currentUser,
@@ -699,6 +709,8 @@ def applyAction(payload: ActionPayload, currentUser: dict = Depends(getCurrentUs
         return _applyMany(payload, service, mapper, currentUser)
     if payload.action == "custom":
         return _applyCustom(payload, service, mapper, currentUser)
+    if payload.action == "addimport":
+        return _applyImport(payload, service, mapper, currentUser)
     if payload.action == "cleantmp":
         return _applyClean(payload, mapper, currentUser, project)
     protocol = AssistantPostgresqlMapper(mapper.db).protocol(payload.projectId, payload.protocolId)
@@ -1120,6 +1132,56 @@ def _applyWatch(payload: ActionPayload, mapper, currentUser) -> Dict[str, Any]:
     recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, name,
                 {"action": payload.action, "hours": payload.hours})
     return answer
+
+
+def _importPlan(currentUser, fields: Dict[str, Any]) -> Dict[str, Any]:
+    return assistant_new_project.addPlan(fields.get("data"), fields.get("folder"), fields.get("pattern"), fields,
+                                         fields.get("streaming") is True, fields.get("gainFile"),
+                                         hasPermission(currentUser, "files.browseServer"), help_index.protocolsHelp())
+
+
+def _applyImport(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:
+    """Add the import the card showed to the project (checked again as things are now) and launch it when it can
+    run as it is; if not, it stays saved for its form."""
+    from app.backend.api.services.assistant_chains import ID_MARGIN
+    from app.backend.api.schemas.protocols_schema import WorkflowImportRequest
+
+    try:
+        data = _importPlan(currentUser, payload.fields or {})
+    except ProposalError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    if not service.loadPostgresqlRuntimeProjectForMutation(mapper=mapper, projectId=payload.projectId,
+                                                           currentUser=currentUser):
+        raise HTTPException(status_code=404, detail="Project not found")
+    helper = AssistantPostgresqlMapper(mapper.db)
+    protocol = assistant_new_project.importProtocol(data)
+    protocol["object.id"] = str(helper.topProtocolId(payload.projectId) + ID_MARGIN)
+    protocolId = None
+    try:
+        imported = service.importWorkflowProtocolsService(
+            mapper=mapper, projectId=payload.projectId, currentUser=currentUser,
+            payload=WorkflowImportRequest(workflow=[protocol], mode="append", sourceProjectId=payload.projectId))
+        errors = [str(error) for error in imported.get("errors") or []]
+        protocolId = next((str(item["newId"]) for item in imported.get("created") or []), None)
+        if protocolId is None and not errors:
+            errors = ["The import was not added"]
+    except HTTPException as error:
+        errors = _errorTexts(error.detail) or ["The import was not added"]
+    started = False
+    if protocolId is not None and not errors and data["launchable"] and payload.launch is not False:
+        result = _executeWorkflow(service, mapper, currentUser, payload.projectId, protocolId, data["importClass"],
+                                  helper.pointerParams(payload.projectId, protocolId, forForm=True), "restart",
+                                  "single")
+        errors = ["Import #%s was added but not launched: %s" % (protocolId, "; ".join(
+            str(error) for error in result.get("errors")))] if result.get("errors") else []
+        started = not errors
+    recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, protocolId or "",
+                {"action": "addimport", "import": data["importClass"], "folder": data["folder"],
+                 "pattern": (data["files"] or {}).get("pattern"), "files": (data["files"] or {}).get("count"),
+                 "started": started, "errors": errors[:3]})
+    if errors:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="; ".join(errors))
+    return {"ok": True, "newProtocolId": protocolId, "started": started}
 
 
 def _cleanCard(mapper, project: Dict[str, Any], projectId: int, protocolIds: List[str],

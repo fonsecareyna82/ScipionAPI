@@ -891,3 +891,29 @@ def test_TemporaryFilesOfTheCardAreFreed(applying, monkeypatch, tmp_path):
     assert client.post("/help-chat/actions/apply", json=dict(body, protocolIds=["6"])).status_code == 409
     _Service.access = "view"
     assert client.post("/help-chat/actions/apply", json=body).status_code == 403
+
+
+def test_MoreDataIsImportedIntoTheProjectAndLaunchedWhenComplete(applying, monkeypatch, tmp_path):
+    monkeypatch.delenv("SCIPIONWEB_DATA_ROOTS", raising=False)
+    movies = [dict(MOVIES[0], params=MOVIES[0]["params"] + [{"name": "voltage"}])]
+    monkeypatch.setattr(applying.help_index, "protocolsHelp", lambda: movies)
+    monkeypatch.setattr(_Usage, "topProtocolId", lambda self, projectId: 60, raising=False)
+    (tmp_path / "a.tiff").write_text("x")
+    sent = []
+    monkeypatch.setattr(_Service, "importWorkflowProtocolsService", lambda self, **kwargs: sent.append(
+        kwargs["payload"]) or {"created": [{"sourceId": "1060", "newId": "61"}], "errors": []}, raising=False)
+    client = _client(applying, ["assistant.use"])
+    fields = {"folder": str(tmp_path), "data": "movies", "pattern": "*.tiff", "samplingRate": 0.8, "voltage": 300}
+    body = {"action": "addimport", "projectId": 7, "protocolId": "", "fields": fields}
+    assert client.post("/help-chat/actions/apply", json=body).json() == {"ok": True, "newProtocolId": "61",
+                                                                         "started": True}
+    assert sent[0].mode == "append" and sent[0].workflow[0]["filesPath"] == str(tmp_path)
+    assert int(sent[0].workflow[0]["object.id"]) > 60
+    assert _Service.calls[-1][0] == "workflow" and _Service.calls[-1][1]["mode"] == "restart"
+    # Without the voltage: added, not launched (its form asks for it)
+    _Service.calls = []
+    response = client.post("/help-chat/actions/apply", json=dict(body, fields=dict(fields, voltage=None)))
+    assert response.json() == {"ok": True, "newProtocolId": "61", "started": False} and _Service.calls == []
+    # Only who works in the project
+    _Service.access = "view"
+    assert client.post("/help-chat/actions/apply", json=body).status_code == 403

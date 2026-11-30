@@ -102,3 +102,24 @@ def test_ValuesOutOfRangeAreRefused(folder):
         plan(folder=str(folder), data="movies", given={"voltage": 3000})
     with pytest.raises(ProposalError):
         plan(folder="relative/path", data="movies")
+
+
+def test_AnImportForAProjectThatExistsNeedsItsData(tmp_path, monkeypatch):
+    from app.backend.api.services.assistant_actions import ProposalError
+
+    monkeypatch.delenv("SCIPIONWEB_DATA_ROOTS", raising=False)
+    protocols = [{"className": "ProtImportVolumes", "label": "import volumes",
+                  "params": [{"name": "filesPath"}, {"name": "filesPattern"}, {"name": "samplingRate"}]}]
+    (tmp_path / "ref.mrc").write_text("x")
+    with pytest.raises(ProposalError, match="what data"):
+        new.addPlan("", str(tmp_path), "", {}, False, "", False, protocols)
+    data = new.addPlan("reference", str(tmp_path), "ref.mrc", {"samplingRate": 1.1}, False, "", False,
+                               protocols)
+    assert data["launchable"] is True and data["files"]["count"] == 1
+    card = new.addCard(7, "Workflow_2D", data, "you asked")
+    assert card["action"] == "addimport" and card["projectId"] == 7 and card["label"] == "Workflow_2D"
+    assert card["launchable"] is True and card["values"] == [{"name": "samplingRate", "label": "Pixel size (Å)",
+                                                              "value": 1.1}]
+    # Without the pixel size: added for its form
+    assert new.addPlan("volume", str(tmp_path), "ref.mrc", {}, False, "", False, protocols)["launchable"] \
+        is False
