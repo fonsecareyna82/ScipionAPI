@@ -917,3 +917,27 @@ def test_MoreDataIsImportedIntoTheProjectAndLaunchedWhenComplete(applying, monke
     # Only who works in the project
     _Service.access = "view"
     assert client.post("/help-chat/actions/apply", json=body).status_code == 403
+
+
+def test_OutputsAreJoinedAndLaunched(applying, monkeypatch):
+    rows = {pid: {"protocolId": pid, "label": "extract", "className": "ProtExtract", "status": "finished"}
+            for pid in ("45", "52")}
+    monkeypatch.setattr(_Usage, "protocol", lambda self, projectId, protocolId: rows.get(str(protocolId)))
+    monkeypatch.setattr(_Usage, "topProtocolId", lambda self, projectId: 60, raising=False)
+    monkeypatch.setattr(_Usage, "pointerParams", lambda self, projectId, protocolId, forForm=False: {
+        "inputSets": ["45.outputParticles", "52.outputParticles"]})
+    monkeypatch.setattr(applying.HelpChatPostgresqlMapper, "protocolOutputs", lambda self, projectId, protocolId: [
+        {"outputName": "outputParticles", "setClassName": "SetOfParticles", "size": 10}])
+    added = []
+    monkeypatch.setattr(_Service, "importWorkflowProtocolsService", lambda self, mapper, projectId, user, payload:
+                        added.append(payload.workflow[0]) or {"created": [{"newId": "61"}], "errors": []},
+                        raising=False)
+    client = _client(applying, ["assistant.use"])
+    body = {"action": "union", "projectId": 7, "protocolId": "", "name": "all particles",
+            "fields": {"inputs": [{"protocolId": "45"}, {"protocolId": "52"}], "removeDuplicates": False}}
+    assert client.post("/help-chat/actions/apply", json=body).json() == {"ok": True, "newProtocolId": "61",
+                                                                         "started": True}
+    assert added[0]["inputSets"] == ["45.outputParticles", "52.outputParticles"]
+    assert added[0]["object.label"] == "all particles" and added[0]["ignoreDuplicates"] is False
+    launched = _Service.calls[-1][1]
+    assert launched["protocolClassName"] == "ProtUnionSet" and launched["params"]["inputSets"][1] == "52.outputParticles"

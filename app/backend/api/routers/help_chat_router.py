@@ -10,8 +10,8 @@ from app.backend.api.audit import recordAudit
 from app.backend.api.dependencies import getCurrentUser
 from app.backend.api.permissions import checkProjectAccess, hasPermission, requirePermission
 from app.backend.api.services import help_index
-from app.backend.api.services import (assistant_actions, assistant_custom, assistant_new_project, custom_code,
-                                      search_projects, streaming_watch, tutorial_progress)
+from app.backend.api.services import (assistant_actions, assistant_custom, assistant_new_project, assistant_union,
+                                      custom_code, search_projects, streaming_watch, tutorial_progress)
 from app.backend.api.services.assistant_actions import ProposalError
 from app.backend.api.services.assistant_agent import (
     AssistantAgent, AssistantTools, LOG_BYTES, contextLine, namedProjects,
@@ -395,6 +395,13 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
 
         return streaming_watch.watchCard(projectId, name, watchSnapshot(mapper, projectId), hours, active, reason)
 
+    def proposeUnion(args: Dict[str, Any]):
+        projectId = int(args["projectId"])
+        if not _canWork(allowed(projectId)):
+            raise PermissionError("The user can only look at that project, not add to it")
+        data = _unionPlan(mapper, projectId, args.get("inputs"), args.get("removeDuplicates"), args.get("title"))
+        return assistant_union.card(projectId, data, str(args.get("reason") or ""))
+
     def proposeImport(args: Dict[str, Any]):
         projectId = int(args["projectId"])
         project = allowed(projectId)
@@ -535,7 +542,7 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
                           proposeNewProject=proposeNewProject, proposeWatch=proposeWatch,
                           proposeCustom=proposeCustom if hasPermission(currentUser, custom_code.PERMISSION) else None,
                           proposeAlert=proposeAlert, proposeClean=proposeClean, proposeImport=proposeImport,
-                          **reading)
+                          proposeUnion=proposeUnion, **reading)
 
 
 def _askAssistant(payload: HelpQuestion, settings: AssistantSettings, mapper, currentUser,
@@ -709,6 +716,8 @@ def applyAction(payload: ActionPayload, currentUser: dict = Depends(getCurrentUs
         return _applyMany(payload, service, mapper, currentUser)
     if payload.action == "custom":
         return _applyCustom(payload, service, mapper, currentUser)
+    if payload.action == "union":
+        return _applyUnion(payload, service, mapper, currentUser)
     if payload.action == "addimport":
         return _applyImport(payload, service, mapper, currentUser)
     if payload.action == "cleantmp":
@@ -1132,6 +1141,63 @@ def _applyWatch(payload: ActionPayload, mapper, currentUser) -> Dict[str, Any]:
     recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, name,
                 {"action": payload.action, "hours": payload.hours})
     return answer
+
+
+def _unionPlan(mapper, projectId: int, inputs: Any, removeDuplicates: Any, title: Any) -> Dict[str, Any]:
+    protocols = AssistantPostgresqlMapper(mapper.db)
+    outputs = HelpChatPostgresqlMapper(mapper.db)
+    return assistant_union.plan(inputs, removeDuplicates, title,
+                                lambda protocolId: protocols.protocol(projectId, protocolId),
+                                lambda protocolId: outputs.protocolOutputs(projectId, protocolId))
+
+
+def _applyUnion(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:
+    """Add the join the card showed (checked again as the project is now) and launch it."""
+    from types import SimpleNamespace
+
+    from app.backend.api.services.assistant_chains import ID_MARGIN
+
+    fields = payload.fields or {}
+    try:
+        data = _unionPlan(mapper, payload.projectId, fields.get("inputs"), fields.get("removeDuplicates"),
+                          payload.name)
+    except ProposalError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    if not service.loadPostgresqlRuntimeProjectForMutation(mapper=mapper, projectId=payload.projectId,
+                                                           currentUser=currentUser):
+        raise HTTPException(status_code=404, detail="Project not found")
+    helper = AssistantPostgresqlMapper(mapper.db)
+    protocolId = None
+    try:
+        imported = service.importWorkflowProtocolsService(
+            mapper, payload.projectId, currentUser,
+            SimpleNamespace(mode="append", sourceProjectId=str(payload.projectId), workflow=[
+                assistant_union.workflowProtocol(data, helper.topProtocolId(payload.projectId) + ID_MARGIN)])) or {}
+        errors = [str(error) for error in imported.get("errors") or []]
+        protocolId = next((str(item["newId"]) for item in imported.get("created") or []), None)
+        if protocolId is None and not errors:
+            errors = ["The protocol was not added"]
+    except HTTPException as error:
+        errors = _errorTexts(error.detail) or ["The protocol was not added"]
+    started = False
+    if protocolId is not None and not errors:
+        params = helper.pointerParams(payload.projectId, protocolId, forForm=True)
+        # Its inputs are a list, also when there is one
+        if isinstance(params.get("inputSets"), str):
+            params["inputSets"] = [params["inputSets"]]
+        result = _executeWorkflow(service, mapper, currentUser, payload.projectId, protocolId,
+                                  assistant_union.CLASS_NAME, params, "restart", "single")
+        errors = ["Protocol #%s was added but not launched: %s" % (protocolId, "; ".join(
+            str(error) for error in result.get("errors")))] if result.get("errors") else []
+        started = not errors
+    recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, protocolId or "",
+                {"action": "union", "inputs": ["%s.%s" % (item["protocolId"], item["output"])
+                                               for item in data["inputs"]],
+                 "removeDuplicates": data["removeDuplicates"], "newProtocolId": protocolId, "started": started,
+                 "errors": errors[:3]})
+    if errors:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="; ".join(errors))
+    return {"ok": True, "newProtocolId": protocolId, "started": started}
 
 
 def _importPlan(currentUser, fields: Dict[str, Any]) -> Dict[str, Any]:
