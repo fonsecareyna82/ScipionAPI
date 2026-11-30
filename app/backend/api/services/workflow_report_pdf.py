@@ -79,7 +79,8 @@ def render(report: Dict[str, Any], methods: Optional[str] = None, version: str =
     story: List[Any] = []
     title = "Processing report: %s" % report["project"]
     if report.get("upTo"):
-        title += " (up to protocol #%s)" % report["upTo"]
+        title += (" (what led to the final result: #%s)" if report.get("final") else " (up to protocol #%s)") % (
+            report["upTo"])
     story.append(Paragraph(_text(title), h1))
     story.append(Paragraph(_text("Generated %s by ScipionWeb%s from project %s." % (
         _when(report.get("generatedAt")), " " + version if version else "", report["projectId"])), small))

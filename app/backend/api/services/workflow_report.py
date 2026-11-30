@@ -8,7 +8,7 @@ figures, and the report says so.
 """
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 from app.backend.mapper.assistant_mapper import AssistantPostgresqlMapper
 from app.backend.mapper.help_chat_mapper import HelpChatPostgresqlMapper
@@ -64,15 +64,21 @@ def _packageVersion(package: Optional[str]) -> Optional[str]:
         return None
 
 
-def protocolIdsOf(mapper, projectId: int, protocolId: Optional[str]) -> List[str]:
-    """The protocols of the report, in the order they were made: a protocol and every one it comes from, or all."""
+def protocolIdsOf(mapper, projectId: int, protocolId: Union[None, str, List[str]]) -> List[str]:
+    """The protocols of the report, in the order they were made: the protocols given (one, or several such as the
+    project's final results) and every one they come from, or all."""
     rows = HelpChatPostgresqlMapper(mapper.db).projectProtocols(projectId)
     ids = [str(row["protocolId"]) for row in rows]
-    if protocolId:
-        if str(protocolId) not in ids:
-            raise ValueError("There is no protocol %s in the project" % protocolId)
-        wanted = {str(protocolId)} | {row["protocolId"] for row in
-                                     AssistantPostgresqlMapper(mapper.db).ancestors(projectId, protocolId)}
+    asked = [str(item) for item in (protocolId if isinstance(protocolId, list) else [protocolId] if protocolId
+                                    else [])]
+    if asked:
+        missing = [pid for pid in asked if pid not in ids]
+        if missing:
+            raise ValueError("There is no protocol %s in the project" % ", ".join(missing))
+        wanted = set(asked)
+        for pid in asked:
+            wanted |= {str(row["protocolId"]) for row in
+                       AssistantPostgresqlMapper(mapper.db).ancestors(projectId, pid)}
         ids = [pid for pid in ids if pid in wanted]
     ids.sort(key=lambda pid: int(pid) if pid.isdigit() else 0)
     if len(ids) > MAX_PROTOCOLS:
@@ -118,8 +124,9 @@ def describeProtocol(assistant, help_, projectId: int, pid: str, plugin: Optiona
 
 
 def reportData(service, mapper, currentUser: Dict[str, Any], projectId: int,
-               protocolId: Optional[str] = None) -> Dict[str, Any]:
-    """Everything the report says, and the workflow file to import (its "workflowFile")."""
+               protocolId: Union[None, str, List[str]] = None, final: bool = False) -> Dict[str, Any]:
+    """Everything the report says, and the workflow file to import (its "workflowFile"). protocolId: only what led
+    to it (or to them); final: those are the project's final results."""
     project = service.getProjectDbRow(mapper, projectId, currentUser)
     if not project:
         raise PermissionError("The user cannot see that project")
@@ -147,7 +154,9 @@ def reportData(service, mapper, currentUser: Dict[str, Any], projectId: int,
         if protocol["package"]:
             programs[protocol["package"]] = protocol["version"]
     return {"project": _name(project.get("name")), "projectId": int(projectId),
-            "description": project.get("description") or "", "upTo": str(protocolId) if protocolId else None,
+            "description": project.get("description") or "",
+            "upTo": ", #".join(str(item) for item in (protocolId if isinstance(protocolId, list) else [protocolId]))
+            if protocolId else None, "final": bool(final and protocolId),
             "generatedAt": datetime.now(timezone.utc).isoformat(), "programs": programs, "protocols": protocols,
             "workflowFile": workflowFile}
 

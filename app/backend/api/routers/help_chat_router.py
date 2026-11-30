@@ -109,6 +109,11 @@ class ReportPayload(BaseModel):
     format: str = Field("pdf", max_length=16)
     # A methods text written by the assistant (when the user may use it)
     methods: bool = True
+    # Only what led to the project's final results (the outputs marked as the good ones)
+    final: bool = False
+    # Kept in this folder of the file browser (with this name) instead of downloaded
+    directoryPath: Optional[str] = Field(None, max_length=4096)
+    filename: Optional[str] = Field(None, max_length=255)
 
 
 class AssistantSettingsPayload(BaseModel):
@@ -470,8 +475,13 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
 
         project = allowed(projectId)
         ids = protocolIdsOf(mapper, projectId, protocolId)
-        return {"kind": "report", "projectId": int(projectId), "protocolId": protocolId or "",
+        card = {"kind": "report", "projectId": int(projectId), "protocolId": protocolId or "",
                 "project": str(project.get("name") or "").rstrip("/").split("/")[-1], "protocols": len(ids)}
+        final = [] if protocolId else _finalProtocols(mapper, projectId)
+        if final:
+            # The final results marked: by default only what led to them, the whole project as the other choice
+            card.update(final=final, finalProtocols=len(protocolIdsOf(mapper, projectId, final)))
+        return card
 
     def compareProtocols(projectId: int, protocolIds: List[str]):
         from app.backend.api.services import compare_protocols
@@ -1191,6 +1201,18 @@ def _applyResult(payload: ActionPayload, mapper, currentUser) -> Dict[str, Any]:
     return {"ok": True}
 
 
+def _finalProtocols(mapper, projectId: int) -> List[str]:
+    """The protocols of the project's final results, each once."""
+    from app.backend.mapper.project_results_mapper import ProjectResultsPostgresqlMapper
+
+    try:
+        results = ProjectResultsPostgresqlMapper(mapper.db).results(projectId)
+    except Exception:
+        logger.warning("Could not read the final results of project %s", projectId, exc_info=True)
+        return []
+    return list(dict.fromkeys(str(item["protocolId"]) for item in results if item.get("label") is not None))
+
+
 def _unionPlan(mapper, projectId: int, inputs: Any, removeDuplicates: Any, title: Any) -> Dict[str, Any]:
     protocols = AssistantPostgresqlMapper(mapper.db)
     outputs = HelpChatPostgresqlMapper(mapper.db)
@@ -1501,18 +1523,28 @@ def processingReport(payload: ReportPayload, currentUser: dict = Depends(getCurr
     from app.backend.api.services import workflow_report, workflow_report_pdf
     from app.backend.api.services.project_service import ProjectService
 
+    upTo: Any = payload.protocolId or None
+    if payload.final:
+        upTo = _finalProtocols(mapper, payload.projectId)
+        if not upTo:
+            raise HTTPException(status_code=400, detail="The project has no final result marked")
     try:
-        report = workflow_report.reportData(ProjectService(), mapper, currentUser, payload.projectId,
-                                            payload.protocolId or None)
+        report = workflow_report.reportData(ProjectService(), mapper, currentUser, payload.projectId, upTo,
+                                            final=payload.final)
     except PermissionError:
         raise HTTPException(status_code=404, detail="Project not found")
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
-    stem = "%s%s" % (report["project"], "_up_to_%s" % payload.protocolId if payload.protocolId else "")
+    stem = "%s%s" % (report["project"], "_final" if payload.final else
+                     "_up_to_%s" % payload.protocolId if payload.protocolId else "")
     stem = "".join(char if char.isalnum() or char in "-_." else "_" for char in stem)
     if payload.format == "workflow":
         if not report["workflowFile"]:
             raise HTTPException(status_code=500, detail="The workflow could not be exported")
+        if payload.directoryPath:
+            return ProjectService().saveToBrowserFolder(mapper, payload.projectId, payload.directoryPath,
+                                                        payload.filename or "%s_workflow.json" % stem,
+                                                        report["workflowFile"].encode("utf-8"), ".json")
         return Response(report["workflowFile"], media_type="application/json",
                         headers={"Content-Disposition": 'attachment; filename="%s_workflow.json"' % stem})
     methods = None
@@ -1534,6 +1566,9 @@ def processingReport(payload: ReportPayload, currentUser: dict = Depends(getCurr
         pdf = workflow_report_pdf.render(report, methods, version)
     except workflow_report_pdf.ReportUnavailable as error:
         raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=str(error))
+    if payload.directoryPath:
+        return ProjectService().saveToBrowserFolder(mapper, payload.projectId, payload.directoryPath,
+                                                    payload.filename or "%s_report.pdf" % stem, pdf, ".pdf")
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": 'attachment; filename="%s_report.pdf"' % stem})
 

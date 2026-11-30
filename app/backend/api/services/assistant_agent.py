@@ -425,7 +425,8 @@ REPORT_TOOL = _function(
     "prepare_report", "Prepare the processing report of a project, for the user to download: a PDF with every "
                       "protocol in order, its program and version, inputs, all its parameters, outputs and runs, "
                       "plus a methods text, and the workflow file to import and run it again. With a protocol, "
-                      "only what led to it (e.g. a final refinement).",
+                      "only what led to it (e.g. a final refinement). Without one, when the project has final "
+                      "results marked, the card offers only what led to them or the whole project.",
     {"projectId": _PROJECT, "protocolId": {"type": "string", "description": "Only what led to this protocol"}},
     ["projectId"])
 
@@ -792,7 +793,7 @@ class AssistantTools:
     def _reported(self, card: Dict[str, Any]) -> Dict[str, Any]:
         if not any(item.get("kind") == "report" for item in self.cards):
             self.cards.append(card)
-        return {"ready": True, "protocols": card.get("protocols"),
+        return {"ready": True, "protocols": card.get("protocols"), "finalResultProtocols": card.get("final"),
                 "note": "The user downloads it from a card under your answer: the PDF and the workflow file."}
 
     def _templateOptions(self, args: Dict[str, Any], found: List[Dict[str, Any]]) -> Dict[str, Any]:

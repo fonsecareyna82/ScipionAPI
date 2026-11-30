@@ -10531,6 +10531,34 @@ class ProjectService:
                 detail=f"Scipion export failed: {e}",
             )
 
+    def saveToBrowserFolder(self, mapper: PostgresqlFlatMapper, projectId: int, directoryPath: str, filename: str,
+                            content: bytes, extension: str) -> Dict[str, Any]:
+        """Write a file the user chose to keep (a report, a workflow) in a folder of the file browser, as the
+        protocols' export does: only under the folders the user may write in."""
+        directory = str(directoryPath or "").strip()
+        if not directory:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Missing directoryPath")
+        name = str(filename or "").strip().replace("\\", "/").split("/")[-1].strip().rstrip(". ").strip()
+        if not name or name in (".", ".."):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid filename")
+        if not name.lower().endswith(extension):
+            name += extension
+        rootPath = self._resolveFsRootForWrite("-1", mapper=mapper, projectId=projectId)
+        targetDir = self._guardFsPathWithinRootForWrite(rootPath, directory)
+        if targetDir.exists() and not targetDir.is_dir():
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Destination path is not a directory")
+        targetDir.mkdir(parents=True, exist_ok=True)
+        targetPath = (targetDir / name).resolve()
+        try:
+            targetPath.relative_to(rootPath)
+        except ValueError:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Path escapes browser root")
+        if targetPath.is_dir():
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Destination path points to a directory")
+        targetPath.write_bytes(content)
+        return {"success": True, "path": str(targetPath), "filename": name, "size": targetPath.stat().st_size}
+
     def _getCurrentWorkflowProtocolIds(self) -> TypingSet[str]:
         try:
             runs = self.currentProject.getRunsGraph(refresh=True, checkPids=False)

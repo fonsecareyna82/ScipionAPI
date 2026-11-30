@@ -389,7 +389,7 @@ def test_ReportGivesTheWorkflowFileAndThePdf(router, monkeypatch):
     from app.backend.api.services import workflow_report, workflow_report_pdf
 
     report = {"project": "SPA demo", "projectId": 7, "workflowFile": '["workflow"]', "protocols": []}
-    monkeypatch.setattr(workflow_report, "reportData", lambda *args: report)
+    monkeypatch.setattr(workflow_report, "reportData", lambda *args, **kwargs: report)
     monkeypatch.setattr(workflow_report_pdf, "render", lambda report, methods, version: b"%PDF-fake " +
                         str(methods).encode())
     client = _client(router, [])
@@ -400,11 +400,48 @@ def test_ReportGivesTheWorkflowFileAndThePdf(router, monkeypatch):
     assert pdf.headers["content-type"] == "application/pdf" and pdf.content == b"%PDF-fake None"
 
 
+def test_AReportOfWhatLedToTheFinalResults(router, monkeypatch):
+    from app.backend.api.services import workflow_report, workflow_report_pdf
+
+    asked = []
+    monkeypatch.setattr(workflow_report, "reportData", lambda *args, **kwargs: asked.append((args[4], kwargs)) or {
+        "project": "SPA demo", "projectId": 7, "workflowFile": "[]", "protocols": []})
+    monkeypatch.setattr(workflow_report_pdf, "render", lambda report, methods, version: b"%PDF")
+    final = []
+    monkeypatch.setattr(router, "_finalProtocols", lambda mapper, projectId: list(final))
+    client = _client(router, [])
+    assert client.post("/help-chat/report", json={"projectId": 7, "final": True}).status_code == 400
+    final[:] = ["145", "150"]
+    pdf = client.post("/help-chat/report", json={"projectId": 7, "final": True, "methods": False})
+    assert 'filename="SPA_demo_final_report.pdf"' in pdf.headers["content-disposition"]
+    assert asked == [(["145", "150"], {"final": True})]
+
+
+def test_AReportIsKeptInAFolderOfTheFileBrowser(router, monkeypatch):
+    from app.backend.api.services import project_service, workflow_report, workflow_report_pdf
+
+    monkeypatch.setattr(workflow_report, "reportData", lambda *args, **kwargs: {
+        "project": "SPA demo", "projectId": 7, "workflowFile": '["workflow"]', "protocols": []})
+    monkeypatch.setattr(workflow_report_pdf, "render", lambda report, methods, version: b"%PDF")
+    saved = []
+    monkeypatch.setattr(project_service.ProjectService, "saveToBrowserFolder",
+                        lambda self, mapper, projectId, folder, name, content, extension: saved.append(
+                            (folder, name, content, extension)) or {"success": True, "path": folder + "/" + name},
+                        raising=False)
+    client = _client(router, [])
+    answer = client.post("/help-chat/report", json={"projectId": 7, "methods": False, "directoryPath": "/data/out",
+                                                    "filename": "final.pdf"}).json()
+    assert answer == {"success": True, "path": "/data/out/final.pdf"}
+    client.post("/help-chat/report", json={"projectId": 7, "format": "workflow", "directoryPath": "/data/out"})
+    assert saved == [("/data/out", "final.pdf", b"%PDF", ".pdf"),
+                     ("/data/out", "SPA_demo_workflow.json", b'["workflow"]', ".json")]
+
+
 def test_ReportWithMethodsFromTheAssistant(router, monkeypatch):
     from app.backend.api.services import workflow_report, workflow_report_pdf
 
     _turnOn(router)
-    monkeypatch.setattr(workflow_report, "reportData", lambda *args: {"project": "SPA", "projectId": 7,
+    monkeypatch.setattr(workflow_report, "reportData", lambda *args, **kwargs: {"project": "SPA", "projectId": 7,
                                                                       "workflowFile": "", "protocols": []})
     monkeypatch.setattr(workflow_report, "writeMethods", lambda provider, report: {
         "text": "Methods text.", "usage": {"inputTokens": 5, "outputTokens": 2}})
@@ -417,7 +454,7 @@ def test_ReportWithMethodsFromTheAssistant(router, monkeypatch):
 def test_ReportWithoutThePdfLibraryIsSaid(router, monkeypatch):
     from app.backend.api.services import workflow_report, workflow_report_pdf
 
-    monkeypatch.setattr(workflow_report, "reportData", lambda *args: {"project": "SPA", "projectId": 7,
+    monkeypatch.setattr(workflow_report, "reportData", lambda *args, **kwargs: {"project": "SPA", "projectId": 7,
                                                                       "workflowFile": "", "protocols": []})
 
     def missing(report, methods, version):

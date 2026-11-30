@@ -33,3 +33,35 @@ def test_OnlyAMarkedOutputIsUnmarked():
     assert card["action"] == "unmarkresult" and card["output"] == "outputVolume" and card["note"] == "final"
     with pytest.raises(ProposalError, match="no output marked"):
         _card("150", remove=True, marked=marked)
+
+
+def test_TheReportTakesWhatLedToSeveralProtocols(monkeypatch):
+    from app.backend.api.services import workflow_report
+
+    rows = [{"protocolId": pid} for pid in ("1", "2", "3", "4", "5")]
+    parents = {"4": ["1", "2"], "5": ["3"]}
+    monkeypatch.setattr(workflow_report.HelpChatPostgresqlMapper, "projectProtocols", lambda self, projectId: rows)
+    monkeypatch.setattr(workflow_report.AssistantPostgresqlMapper, "ancestors", lambda self, projectId, pid: [
+        {"protocolId": parent} for parent in parents.get(str(pid), [])])
+
+    class Mapper:
+        db = None
+
+    assert workflow_report.protocolIdsOf(Mapper(), 7, ["4", "5"]) == ["1", "2", "3", "4", "5"]
+    assert workflow_report.protocolIdsOf(Mapper(), 7, "5") == ["3", "5"]
+    with pytest.raises(ValueError, match="no protocol 9"):
+        workflow_report.protocolIdsOf(Mapper(), 7, ["4", "9"])
+
+
+def test_AFileIsKeptOnlyUnderTheBrowsersRoot(tmp_path, monkeypatch):
+    from fastapi import HTTPException
+
+    from app.backend.api.services.project_service import ProjectService
+
+    service = ProjectService.__new__(ProjectService)
+    monkeypatch.setattr(ProjectService, "_resolveFsRootForWrite", lambda self, pid, mapper=None, projectId=None:
+                        tmp_path.resolve())
+    answer = service.saveToBrowserFolder(None, 7, str(tmp_path / "reports"), "sub/../final", b"%PDF", ".pdf")
+    assert answer["filename"] == "final.pdf" and (tmp_path / "reports" / "final.pdf").read_bytes() == b"%PDF"
+    with pytest.raises(HTTPException):
+        service.saveToBrowserFolder(None, 7, "/etc", "x.pdf", b"x", ".pdf")
