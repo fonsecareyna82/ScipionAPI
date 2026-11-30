@@ -119,6 +119,16 @@ _CHANGES = {"type": "array", "description": "The parameters to change, by their 
                 "required": ["name", "value"]}}
 _REASON = {"type": "string", "description": "One sentence for the user: why"}
 
+CLEAN_TOOL = _function(
+    "propose_clean_temporary", "Propose freeing the disk that protocols left in their temporary folders (never "
+                               "their results): of the protocols named, or, with none, of the ones that failed or "
+                               "were stopped. The card says how much each holds. For 'clean the temporary files', "
+                               "'free space'.",
+    {"projectId": _PROJECT,
+     "protocolIds": {"type": "array", "items": {"type": "string"},
+                     "description": "Only these protocols; leave empty for the ones that did not finish well"},
+     "reason": _REASON}, ["projectId", "reason"])
+
 ALERT_TOOLS = [
     _function("propose_alert", "Propose telling the user, with a notice in the bell, when running or waiting "
                                "protocols end (finished, failed or stopped). For 'tell me when it ends', "
@@ -288,7 +298,7 @@ READ_ONLY_RULE = ("- You can only read. You cannot launch, stop, change or delet
 PROPOSE_RULE = ("- You can propose a relaunch, a stop, a copy (of a protocol or of it with everything after it), a "
                 "reset, a new name or comment, several protocols stopped or relaunched at once, a new project "
                 "(empty, or with the import of the data said), watching a stream, a schedule (start after other "
-                "protocols), a notice when protocols end, adding or taking off a tag, a subset or the next step with "
+                "protocols), a notice when protocols end, freeing temporary files, adding or taking off a tag, a subset or the next step with "
                 "the propose_* tools when the "
                 "user asks for it or it clearly solves their problem. A proposal does nothing by itself: the user "
                 "sees a card and applies it or not. Never say that something was done, launched, copied, stopped or "
@@ -461,6 +471,7 @@ STEP_LABELS = {
     "propose_new_project": "Proposed a new project",
     "propose_watch": "Proposed watching project {projectId}",
     "propose_alert": "Proposed telling you when protocols end",
+    "propose_clean_temporary": "Proposed freeing temporary files of project {projectId}",
     "propose_unalert": "Proposed no longer telling you when protocols end",
     "propose_unwatch": "Proposed to stop watching project {projectId}",
     "propose_delete_subworkflow": "Proposed deleting from protocol {protocolId}",
@@ -538,7 +549,8 @@ class AssistantTools:
                  proposeWatch: Optional[Callable[..., Dict[str, Any]]] = None,
                  proposeCustom: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
                  proposeAlert: Optional[Callable[..., Dict[str, Any]]] = None,
-                 machineResources: Optional[Callable[[], Dict[str, Any]]] = None):
+                 machineResources: Optional[Callable[[], Dict[str, Any]]] = None,
+                 proposeClean: Optional[Callable[..., Dict[str, Any]]] = None):
         self._calls = {
             "list_projects": lambda args: {"projects": listProjects()},
             "list_protocols": lambda args: {"protocols": listProtocols(int(args["projectId"]))},
@@ -649,6 +661,11 @@ class AssistantTools:
             self._calls["propose_unalert"] = lambda args: self._proposed(proposeAlert(
                 int(args["projectId"]), [str(item) for item in args.get("protocolIds") or []],
                 str(args.get("reason") or ""), True))
+        self.canProposeClean = self.canPropose and proposeClean is not None
+        if self.canProposeClean:
+            self._calls["propose_clean_temporary"] = lambda args: self._proposed(proposeClean(
+                int(args["projectId"]), [str(item) for item in args.get("protocolIds") or []],
+                str(args.get("reason") or "")))
         self.canProposeTemplates = self.canPropose and proposeTemplate is not None and proposeContinue is not None
         if self.canProposeTemplates:
             self._calls["propose_template"] = lambda args: self._proposed(proposeTemplate(
@@ -729,14 +746,15 @@ class AssistantTools:
             + ([DELETE_TOOL] if self.canDelete else []) \
             + ([DELETE_SUBWORKFLOW_TOOL] if "propose_delete_subworkflow" in self._calls else []) \
             + ([CUSTOM_TOOL] if self.canProposeCustom else []) \
-            + (ALERT_TOOLS if self.canProposeAlerts else [])
+            + (ALERT_TOOLS if self.canProposeAlerts else []) \
+            + ([CLEAN_TOOL] if self.canProposeClean else [])
 
     def _proposed(self, card: Dict[str, Any]) -> Dict[str, Any]:
         self.proposals.append(card)
         summary = {key: card[key] for key in ("action", "mode", "modes", "changes", "children", "outputs", "links",
                                               "missing", "next", "kept", "removed", "total", "makes", "launch",
                                               "tag", "newTag", "waitFor", "count", "pattern", "missing", "hours",
-                                              "watched", "title", "inputs") if key in card}
+                                              "watched", "title", "inputs", "bytes") if key in card}
         if "protocols" in card:
             summary["protocols"] = [item["protocolId"] for item in card["protocols"]]
         if "items" in card:

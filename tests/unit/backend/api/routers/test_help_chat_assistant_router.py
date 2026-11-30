@@ -868,3 +868,26 @@ def test_ToldWhenProtocolsEndAndNoLonger(applying, monkeypatch):
     assert client.post("/help-chat/actions/apply", json=dict(body, protocolIds=["111"])).status_code == 409
     assert client.post("/help-chat/actions/apply", json=dict(body, action="unalert")).json()["ok"] is True
     assert alerts == []
+
+
+def test_TemporaryFilesOfTheCardAreFreed(applying, monkeypatch, tmp_path):
+    project = tmp_path / "Workflow_2D"
+    tmp = project / "Runs" / "000005_ProtRelion2D" / "tmp"
+    tmp.mkdir(parents=True)
+    (tmp / "partial.mrcs").write_bytes(b"x" * 10)
+    monkeypatch.setattr(_Service, "getProjectDbRow", lambda self, mapper, projectId, user: {
+        "id": projectId, "name": str(project), "access": _Service.access})
+    rows = [{"protocolId": "5", "className": "ProtRelion2D", "status": "failed", "label": "2D"},
+            {"protocolId": "6", "className": "ProtRefine", "status": "running", "label": "refine"}]
+    monkeypatch.setattr(applying.HelpChatPostgresqlMapper, "projectProtocols", lambda self, projectId: rows)
+    background = importlib.import_module("app.backend.utils.background_delete")
+    monkeypatch.setattr(background, "removeInBackground", lambda path: __import__("shutil").rmtree(path))
+    client = _client(applying, ["assistant.use"])
+    body = {"action": "cleantmp", "projectId": 7, "protocolId": "5", "protocolIds": ["5"]}
+    assert client.post("/help-chat/actions/apply", json=body).json() == {"ok": True, "protocols": ["5"], "bytes": 10}
+    assert not tmp.exists()
+    # Nothing left, or a running protocol: refused
+    assert client.post("/help-chat/actions/apply", json=body).status_code == 409
+    assert client.post("/help-chat/actions/apply", json=dict(body, protocolIds=["6"])).status_code == 409
+    _Service.access = "view"
+    assert client.post("/help-chat/actions/apply", json=body).status_code == 403

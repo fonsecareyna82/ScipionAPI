@@ -395,6 +395,12 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
 
         return streaming_watch.watchCard(projectId, name, watchSnapshot(mapper, projectId), hours, active, reason)
 
+    def proposeClean(projectId: int, protocolIds: List[str], reason: str):
+        project = allowed(projectId)
+        if not _canWork(project):
+            raise PermissionError("The user can only look at that project, not change it")
+        return _cleanCard(mapper, project, projectId, protocolIds, reason)
+
     def proposeAlert(projectId: int, protocolIds: List[str], reason: str, stop: bool = False):
         allowed(projectId)
         return _alertCard(mapper, currentUser, projectId, protocolIds, reason, stop)
@@ -519,7 +525,7 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
                           proposeSchedule=proposeSchedule, proposeMany=proposeMany,
                           proposeNewProject=proposeNewProject, proposeWatch=proposeWatch,
                           proposeCustom=proposeCustom if hasPermission(currentUser, custom_code.PERMISSION) else None,
-                          proposeAlert=proposeAlert, **reading)
+                          proposeAlert=proposeAlert, proposeClean=proposeClean, **reading)
 
 
 def _askAssistant(payload: HelpQuestion, settings: AssistantSettings, mapper, currentUser,
@@ -693,6 +699,8 @@ def applyAction(payload: ActionPayload, currentUser: dict = Depends(getCurrentUs
         return _applyMany(payload, service, mapper, currentUser)
     if payload.action == "custom":
         return _applyCustom(payload, service, mapper, currentUser)
+    if payload.action == "cleantmp":
+        return _applyClean(payload, mapper, currentUser, project)
     protocol = AssistantPostgresqlMapper(mapper.db).protocol(payload.projectId, payload.protocolId)
     try:
         help_ = help_index.protocolHelp((protocol or {}).get("className"))
@@ -1112,6 +1120,49 @@ def _applyWatch(payload: ActionPayload, mapper, currentUser) -> Dict[str, Any]:
     recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, name,
                 {"action": payload.action, "hours": payload.hours})
     return answer
+
+
+def _cleanCard(mapper, project: Dict[str, Any], projectId: int, protocolIds: List[str],
+               reason: str = "") -> Dict[str, Any]:
+    """The card for freeing the temporary folders of those protocols (or of the ones that did not finish well)."""
+    from app.backend.api.services import assistant_cleanup
+
+    asked = [str(item).strip().lstrip("#") for item in protocolIds or [] if str(item).strip()]
+    rows = HelpChatPostgresqlMapper(mapper.db).projectProtocols(projectId)
+    if asked:
+        byId = {str(row["protocolId"]): row for row in rows}
+        missing = [pid for pid in asked if pid not in byId]
+        if missing:
+            raise ProposalError("There is no protocol %s in that project" % ", ".join(missing))
+        rows = [byId[pid] for pid in dict.fromkeys(asked)]
+    if len(rows) > assistant_cleanup.MAX_PROTOCOLS and not asked:
+        rows = [row for row in rows if row.get("status") in assistant_cleanup.UNFINISHED]
+    path = project.get("name") or ""
+    candidates = []
+    for row in rows[:assistant_cleanup.MAX_PROTOCOLS]:
+        folder = assistant_cleanup.tmpFolder(path, row.get("protocolId"), row.get("className"))
+        candidates.append(dict(row, bytes=assistant_cleanup.folderBytes(folder) if folder else 0,
+                               onScratch=bool(folder and folder.is_symlink())))
+    name = str(path).rstrip("/").rsplit("/", 1)[-1]
+    return assistant_cleanup.cleanCard(projectId, name, candidates, bool(asked), reason)
+
+
+def _applyClean(payload: ActionPayload, mapper, currentUser, project: Dict[str, Any]) -> Dict[str, Any]:
+    """Free the temporary folders the card listed, checked again as the project is now."""
+    from app.backend.api.services import assistant_cleanup
+
+    try:
+        card = _cleanCard(mapper, project, payload.projectId, payload.protocolIds or [payload.protocolId])
+    except ProposalError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    classes = {str(row["protocolId"]): row.get("className")
+               for row in HelpChatPostgresqlMapper(mapper.db).projectProtocols(payload.projectId)}
+    removed = assistant_cleanup.clean(project.get("name") or "", [
+        {"protocolId": item["protocolId"], "className": classes.get(str(item["protocolId"]))}
+        for item in card["protocols"]])
+    recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, card["label"],
+                {"action": "cleantmp", "protocols": removed, "bytes": card["bytes"]})
+    return {"ok": True, "protocols": removed, "bytes": card["bytes"]}
 
 
 def _alertCard(mapper, currentUser, projectId: int, protocolIds: List[str], reason: str = "",
