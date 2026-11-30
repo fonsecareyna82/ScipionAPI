@@ -472,3 +472,10 @@ def test_TheCustomOperationToolOnlyForWhoMayRunIt():
     assert '"title": "Negate"' in result and seen[0]["script"] == "s"
     # Not without proposing at all
     assert "propose_custom_operation" not in names(AssistantTools(*read, proposeCustom=lambda args: {}))
+
+
+def test_AProtocolOnItsOwnAfterNone():
+    from app.backend.api.services.assistant_actions import nextStepCard
+
+    card = nextStepCard(7, None, {"className": "XmippProtCreateMask3D", "label": "create 3d mask"}, "a sphere")
+    assert card["action"] == "next" and card["protocolId"] == "" and card["nextLabel"] == "create 3d mask"

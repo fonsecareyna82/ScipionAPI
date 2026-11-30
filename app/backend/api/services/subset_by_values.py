@@ -19,7 +19,10 @@ class SubsetError(ValueError):
     """Why the subset cannot be made, in words for the model and the user."""
 
 
-def checkedConditions(conditions: Any, columns: List[str]) -> List[Dict[str, Any]]:
+def checkedConditions(conditions: Any, columns: List[str], optional: bool = False) -> List[Dict[str, Any]]:
+    """optional: none is fine (a limit chooses instead)."""
+    if optional and not conditions:
+        return []
     if not isinstance(conditions, list) or not conditions:
         raise SubsetError("Say at least one condition: a column, an operator (< <= > >= = !=) and a value")
     if len(conditions) > MAX_CONDITIONS:
@@ -76,34 +79,66 @@ def readRows(readPage: Callable[[int, int], Dict[str, Any]]) -> List[Dict[str, A
         page += 1
 
 
-def choose(schema: Dict[str, Any], rows: List[Dict[str, Any]], conditions: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """{kept: ids, removed: ids, examples}: the rows meeting every condition, and a few of the others' values."""
+def _sortKey(value: Any):
+    number = _number(value)
+    return (0, number, "") if number is not None else (1, 0.0, str(value))
+
+
+def choose(schema: Dict[str, Any], rows: List[Dict[str, Any]], conditions: List[Dict[str, Any]],
+           limit: Optional[int] = None, sortBy: Optional[str] = None, descending: bool = False) -> Dict[str, Any]:
+    """{kept: ids, removed: ids, examples}: the rows meeting every condition (in the table's id order), and a few of
+    the others' values. limit: only that many of them, the first by id, or by sortBy (lowest first, or highest
+    with descending) - e.g. the first 200 particles, the 200 CTFs with the best resolution."""
     columns = [column.get("name") for column in schema.get("columns") or []]
-    index = {name: columns.index(name) for name in {condition["column"] for condition in conditions}}
+    wanted = {condition["column"] for condition in conditions} | ({sortBy} if sortBy else set())
+    index = {name: columns.index(name) for name in wanted}
     kept, removed, examples = [], [], []
+    keptValues: Dict[int, Any] = {}
     for row in rows:
         values = row.get("values") or []
         picked = {name: values[position] if position < len(values) else None for name, position in index.items()}
         if all(meets(picked[condition["column"]], condition) for condition in conditions):
             kept.append(int(row["id"]))
+            if sortBy:
+                keptValues[int(row["id"])] = picked[sortBy]
         else:
             removed.append(int(row["id"]))
             if len(examples) < EXAMPLES:
                 examples.append(dict(picked, id=row["id"]))
+    if limit is not None and len(kept) > limit:
+        ordered = sorted(kept, key=lambda rowId: _sortKey(keptValues.get(rowId)), reverse=descending) \
+            if sortBy else sorted(kept)
+        chosen = set(ordered[:limit])
+        removed += [rowId for rowId in kept if rowId not in chosen]
+        kept = [rowId for rowId in kept if rowId in chosen]
     return {"kept": kept, "removed": removed, "examples": examples}
 
 
 def plan(schema: Dict[str, Any], readPage: Callable[[int, int], Dict[str, Any]], conditions: Any,
-         action: Optional[str]) -> Dict[str, Any]:
+         action: Optional[str], limit: Any = None, sortBy: Any = None, descending: Any = False) -> Dict[str, Any]:
     columns = [column.get("name") for column in schema.get("columns") or []]
-    checked = checkedConditions(conditions, columns)
+    count = None
+    if limit not in (None, "", 0, "0"):
+        try:
+            count = int(limit)
+        except (TypeError, ValueError):
+            raise SubsetError("How many to keep must be a whole number, not %r" % limit)
+        if count < 1:
+            raise SubsetError("Keep at least one")
+    order = str(sortBy or "").strip() or None
+    if order and order not in columns:
+        raise SubsetError("The table has no column %s to order by (read its schema for the names)" % order)
+    if order and count is None:
+        raise SubsetError("Ordering only says which to keep with a number to keep (limit)")
+    checked = checkedConditions(conditions, columns, optional=count is not None)
     actions = [str(item) for item in schema.get("actions") or []]
     if not actions:
         raise SubsetError("A subset of this table cannot be made")
     if action and action not in actions:
         raise SubsetError("What it makes must be one of: %s" % ", ".join(actions))
-    chosen = choose(schema, readRows(readPage), checked)
+    chosen = choose(schema, readRows(readPage), checked, count, order, descending is True)
     if not chosen["kept"]:
         raise SubsetError("No row meets those conditions; nothing would be kept")
     return dict(chosen, conditions=checked, action=action or actions[0], actions=actions,
-                total=len(chosen["kept"]) + len(chosen["removed"]))
+                total=len(chosen["kept"]) + len(chosen["removed"]), limit=count, sortBy=order,
+                descending=bool(order and descending is True))

@@ -347,6 +347,11 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
         return assistant_actions.stopCard(projectId, workable(projectId, protocolId), reason)
 
     def proposeNextStep(projectId: int, protocolId: str, className: str, reason: str):
+        if not str(protocolId or "").strip():
+            # One on its own, after none
+            if not _canWork(allowed(projectId)):
+                raise PermissionError("The user can only look at that project, not run things in it")
+            return assistant_actions.nextStepCard(projectId, None, help_index.protocolHelp(className), reason)
         source = workable(projectId, protocolId)
         return assistant_actions.nextStepCard(projectId, source, help_index.protocolHelp(className), reason)
 
@@ -451,7 +456,7 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
         if not _canWork(allowed(projectId)):
             raise PermissionError("The user can only look at that project, not run things in it")
         data = _customPlan(mapper, currentUser, projectId, args.get("inputs"), args.get("script"),
-                           args.get("operation"), args.get("title"))
+                           args.get("operation"), args.get("title"), args.get("samplingRate"))
         return assistant_custom.card(projectId, data, str(args.get("reason") or ""))
 
     def proposeDelete(projectId: int, protocolId: str, reason: str):
@@ -546,14 +551,15 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
         return chains.card(projectId, chains.plan(projectId, templateId, fromProtocolId, fromOutput, anchor), reason)
 
     def proposeSubset(projectId: int, protocolId: str, outputName: str, table: str, conditions, makes, name: str,
-                      reason: str):
+                      reason: str, choice: Optional[Dict[str, Any]] = None):
         protocol = workable(projectId, protocolId)
-        plan = _subsetPlan(service, mapper, projectId, protocolId, outputName, table, conditions, makes)
+        plan = _subsetPlan(service, mapper, projectId, protocolId, outputName, table, conditions, makes, choice)
         return {"kind": "action", "action": "subset", "projectId": int(projectId), "protocolId": str(protocolId),
                 "label": protocol.get("label") or "", "outputName": outputName, "table": table,
                 "conditions": plan["conditions"], "makes": plan["action"], "actions": plan["actions"],
                 "total": plan["total"], "kept": len(plan["kept"]), "removed": len(plan["removed"]),
                 "examples": plan["examples"], "name": name or "subset of %s" % outputName,
+                "limit": plan["limit"], "sortBy": plan["sortBy"], "descending": plan["descending"],
                 "reason": str(reason or "")[:500]}
 
     def proposeContinue(projectId: int, chainId: int, stopProtocolId: Optional[str], reason: str):
@@ -1084,7 +1090,7 @@ def _applyNewProject(payload: ActionPayload, service, mapper, currentUser) -> Di
 
 
 def _customPlan(mapper, currentUser, projectId: int, inputs: Any, script: Any, operation: Any,
-                title: Any) -> Dict[str, Any]:
+                title: Any, samplingRate: Any = None) -> Dict[str, Any]:
     from app.backend.api.services.project_service import ProjectService
 
     protocols = AssistantPostgresqlMapper(mapper.db)
@@ -1103,7 +1109,8 @@ def _customPlan(mapper, currentUser, projectId: int, inputs: Any, script: Any, o
 
     return assistant_custom.plan(inputs, script, operation, title, hasPermission(currentUser, custom_code.PERMISSION),
                                  lambda protocolId: protocols.protocol(projectId, protocolId),
-                                 lambda protocolId: outputs.protocolOutputs(projectId, protocolId), columnsOf)
+                                 lambda protocolId: outputs.protocolOutputs(projectId, protocolId), columnsOf,
+                                 samplingRate)
 
 
 def _applyCustom(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:
@@ -1115,7 +1122,7 @@ def _applyCustom(payload: ActionPayload, service, mapper, currentUser) -> Dict[s
     fields = payload.fields or {}
     try:
         data = _customPlan(mapper, currentUser, payload.projectId, fields.get("inputs"), fields.get("script"),
-                           fields.get("operation"), payload.name)
+                           fields.get("operation"), payload.name, fields.get("samplingRate"))
     except ProposalError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
     if not service.loadPostgresqlRuntimeProjectForMutation(mapper=mapper, projectId=payload.projectId,
@@ -1138,9 +1145,10 @@ def _applyCustom(payload: ActionPayload, service, mapper, currentUser) -> Dict[s
     launched = False
     if protocolId is not None and not errors:
         params = helper.pointerParams(payload.projectId, protocolId, forForm=True)
-        # Its inputs are a list, also when there is one
+        # Its inputs are a list, also when there is one (or none)
         if isinstance(params.get("inputs"), str):
             params["inputs"] = [params["inputs"]]
+        params.setdefault("inputs", [])
         result = _executeWorkflow(service, mapper, currentUser, payload.projectId, protocolId,
                                   assistant_custom.CLASS_NAME, params, "restart", "single")
         errors = ["Protocol #%s was added but not launched: %s" % (protocolId, "; ".join(
@@ -1469,7 +1477,8 @@ def _removeTag(payload: ActionPayload, service, mapper, currentUser, tag: Option
 
 
 def _subsetPlan(service, mapper, projectId: int, protocolId: str, outputName: str, table: str, conditions,
-                makes: Optional[str]) -> Dict[str, Any]:
+                makes: Optional[str], choice: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """choice: {limit, sortBy, descending}: keep only that many (the first by id, or by that column)."""
     from app.backend.api.services import subset_by_values
 
     common = {"projectId": projectId, "protocolId": int(protocolId), "outputName": outputName, "tableName": table,
@@ -1481,7 +1490,8 @@ def _subsetPlan(service, mapper, projectId: int, protocolId: str, outputName: st
         raise subset_by_values.SubsetError("Protocol %s has no table %s in %s" % (protocolId, table, outputName))
     return subset_by_values.plan(
         schema, lambda page, size: service.getMetadataTablePageService(
-            page=page, pageSize=size, sortBy="id", asc=True, selectionOnly=False, **common), conditions, makes)
+            page=page, pageSize=size, sortBy="id", asc=True, selectionOnly=False, **common), conditions, makes,
+        **{key: value for key, value in (choice or {}).items() if key in ("limit", "sortBy", "descending")})
 
 
 def _applySubset(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:
@@ -1493,7 +1503,7 @@ def _applySubset(payload: ActionPayload, service, mapper, currentUser) -> Dict[s
         if not payload.outputName or not payload.protocolId:
             raise SubsetError("Which output?")
         plan = _subsetPlan(service, mapper, payload.projectId, payload.protocolId, payload.outputName, table,
-                           payload.conditions or [], payload.makes)
+                           payload.conditions or [], payload.makes, payload.fields)
     except SubsetError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
     if not service.loadPostgresqlRuntimeProjectForMutation(mapper=mapper, projectId=payload.projectId,
@@ -1509,7 +1519,8 @@ def _applySubset(payload: ActionPayload, service, mapper, currentUser) -> Dict[s
         errors = [str(result.get("message") or "The subset could not be made")]
     recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, str(payload.protocolId),
                 {"action": "subset", "output": payload.outputName, "table": table, "makes": plan["action"],
-                 "conditions": plan["conditions"], "kept": len(plan["kept"]), "total": plan["total"],
+                 "conditions": plan["conditions"], "limit": plan["limit"], "sortBy": plan["sortBy"],
+                 "kept": len(plan["kept"]), "total": plan["total"],
                  "errors": errors[:3]})
     if errors:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="; ".join(errors))

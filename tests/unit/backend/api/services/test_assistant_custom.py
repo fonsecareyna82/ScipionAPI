@@ -31,7 +31,7 @@ def test_AnyOutputsInTheOrderGivenBecomeOneListOfPointers():
 
 
 @pytest.mark.parametrize("inputs, message", [
-    ([], "at least one input"),
+    ([], "give the pixel size"),
     ([{"protocolId": "99"}], "no protocol 99"),
     ([{"protocolId": "47"}], "has not finished"),
     ([{"protocolId": "45"}], "protocol 45. It has: outputVolume, outputParticles"),
@@ -118,3 +118,33 @@ def test_OnlyTheCandidatesThisServerHasAreOffered(monkeypatch):
     with pytest.raises(ProposalError, match="imports emtable, sklearn, tifffile"):
         _plan(ctf, script=script)
     assert assistant_custom._installed("numpy") and not assistant_custom._installed("nosuchlibrary")
+
+
+def test_SomethingMadeFromNothingNeedsItsPixelSize():
+    data = assistant_custom.plan([], SCRIPT, "A sphere", "Sphere", True, ROWS.get, lambda pid: [], samplingRate="0.70")
+    assert data["inputs"] == [] and data["samplingRate"] == 0.7
+    protocol = assistant_custom.workflowProtocol(data, 1060)
+    assert protocol["inputs"] == [] and protocol["samplingRate"] == 0.7
+    assert assistant_custom.card(7, data, "")["samplingRate"] == 0.7
+    with pytest.raises(ProposalError, match="out of"):
+        assistant_custom.plan([], SCRIPT, "A sphere", "Sphere", True, ROWS.get, lambda pid: [], samplingRate=700)
+    # With inputs, none given: the inputs' own
+    assert _plan([{"protocolId": "46"}])["samplingRate"] is None
+
+
+def test_AModuleUsedWithoutItsImportIsSaid():
+    script = "import numpy as np\nwith mrcfile.open(inputs[0]['file']) as handle:\n    data = np.mean(handle.data)\n"
+    with pytest.raises(ProposalError, match="uses mrcfile without importing it: add import mrcfile"):
+        _plan([{"protocolId": "46"}], script=script)
+    # Imported, or a name of its own: fine
+    assistant_custom.checkUndefinedModules("import mrcfile as m\nos = 1\nprint(m.open, os)\n")
+    assistant_custom.checkUndefinedModules("def f(np):\n    return np\n")
+
+
+def test_AnInputIsNotReadAsAStarFile():
+    script = ("import emtable\n"
+              "table = emtable.Table(fileName=inputs[0].file, tableName='objects')\n")
+    with pytest.raises(ProposalError, match="Line 2 reads an input's file with emtable"):
+        _plan([{"protocolId": "46"}], script=script)
+    # A STAR file of its own is fine
+    assistant_custom.checkInputsReadAsCsv("import emtable\nt = emtable.Table(fileName='/data/run_data.star')\n")

@@ -112,13 +112,14 @@ PROPOSAL_TOOLS = [
               {"projectId": _PROJECT, "protocolId": _PROTOCOL,
                "reason": {"type": "string", "description": "One sentence for the user: why"}},
               ["projectId", "protocolId", "reason"]),
-    _function("propose_next_step", "Propose adding a new protocol after another one: its form opens for the user "
-                                   "to choose the input and launch it.",
+    _function("propose_next_step", "Propose adding a new protocol after another one, or on its own (leave "
+                                   "protocolId out: e.g. a mask made from its geometry, an import): its form "
+                                   "opens for the user to fill in and launch it.",
               {"projectId": _PROJECT, "protocolId": _PROTOCOL,
                "protocolClassName": {"type": "string", "description": "The class of the new protocol (search_help "
                                                                       "gives it)"},
                "reason": {"type": "string", "description": "One sentence for the user: why"}},
-              ["projectId", "protocolId", "protocolClassName", "reason"]),
+              ["projectId", "protocolClassName", "reason"]),
 ]
 
 _CHANGES = {"type": "array", "description": "The parameters to change, by their name as protocol_details gives it",
@@ -213,7 +214,10 @@ SUBSET_TOOL = _function(
                       "every condition (e.g. CTFs with a resolution better than 5, 2D classes with more than 1000 "
                       "particles). Read the table's schema first (read_page .../metadata/tables/{table}/schema) "
                       "for the column names and what a subset can make (its actions). The card says how many are "
-                      "kept; a subset protocol is made when the user applies it.",
+                      "kept; a subset protocol is made when the user applies it. A number of items ('the first "
+                      "200', 'the 500 with the best resolution') is limit, with sortBy for 'best'/'highest': "
+                      "never a condition on id (ids have gaps). If the card keeps a number other than the user "
+                      "asked, say so.",
     {"projectId": _PROJECT, "protocolId": _PROTOCOL,
      "outputName": {"type": "string", "description": "The output, e.g. outputCTF"},
      "table": {"type": "string", "description": "Its table; 'objects' (the items) unless said"},
@@ -222,11 +226,16 @@ SUBSET_TOOL = _function(
                         "column": {"type": "string", "description": "A column name of the schema"},
                         "op": {"type": "string", "enum": ["<", "<=", ">", ">=", "=", "!="]},
                         "value": {"type": "string"}}, "required": ["column", "op", "value"]}},
+     "limit": {"type": "integer", "description": "Keep only this many (of the ones meeting the conditions): "
+                                                 "the first by id, or the first by sortBy"},
+     "sortBy": {"type": "string", "description": "A column of the schema that orders them for limit (lowest "
+                                                 "first; with descending, highest first)"},
+     "descending": {"type": "boolean", "description": "With sortBy: highest values first"},
      "makes": {"type": "string", "description": "One of the schema's actions (what the subset is made of); the "
                                                 "first one if left out"},
      "name": {"type": "string", "description": "A short name for the new subset"},
      "reason": _REASON},
-    ["projectId", "protocolId", "outputName", "conditions", "reason"])
+    ["projectId", "protocolId", "outputName", "reason"])
 
 _LAUNCH = {"type": "boolean", "description": "True when the user asked to launch it too"}
 
@@ -330,7 +339,8 @@ CUSTOM_TOOL = _function(
                                 "the project, with the script kept in it, launched when the user applies the "
                                 "card. " + assistant_custom.CONTRACT,
     {"projectId": _PROJECT,
-     "inputs": {"type": "array", "description": "What the script reads, in this order (inputs[0], inputs[1]…)",
+     "inputs": {"type": "array", "description": "What the script reads, in this order (inputs[0], inputs[1]…); "
+                                                "empty for something made from nothing (e.g. a spherical mask)",
                 "items": {"type": "object", "properties": {
                     "protocolId": {"type": "string", "description": "The protocol whose output it is"},
                     "output": {"type": "string", "description": "The output's name (protocol_details lists "
@@ -340,11 +350,17 @@ CUSTOM_TOOL = _function(
      "operation": {"type": "string", "description": "What it does, in plain words for the user (one or two "
                                                     "sentences), in the user's language"},
      "script": {"type": "string", "description": "The whole Python script"},
+     "samplingRate": {"type": "number", "description": "Pixel size (Å/px) of the maps it writes: needed with no "
+                                                      "inputs; else only when the user says another one"},
      "reason": _REASON},
-    ["projectId", "inputs", "title", "operation", "script", "reason"])
+    ["projectId", "title", "operation", "script", "reason"])
 CUSTOM_RULE = ("- When the user asks for an operation no installed protocol does on outputs of a project, "
                "you may write it as a short Python script with propose_custom_operation; a selection by "
-               "conditions more complex than propose_subset allows is a script writing keep_N.txt. Keep it simple "
+               "conditions more complex than propose_subset allows is a script writing keep_N.txt. A mask: when an "
+               "installed protocol makes it (threshold, dilation, soft edge, or a sphere or cylinder from its "
+               "geometry, which needs no input: propose_next_step without protocolId), propose it with "
+               "propose_next_step; one it cannot make (e.g. a region, several pieces kept) is a script writing "
+               "mask.mrc, with no inputs and samplingRate when it is made from nothing. Keep it simple "
                "and correct, say in the operation what it does and what it assumes, and never claim results before it "
                "runs.")
 
@@ -698,7 +714,7 @@ class AssistantTools:
                 "propose_stop": lambda args: self._proposed(proposeStop(
                     int(args["projectId"]), str(args["protocolId"]), str(args.get("reason") or ""))),
                 "propose_next_step": lambda args: self._proposed(proposeNextStep(
-                    int(args["projectId"]), str(args["protocolId"]), str(args["protocolClassName"]),
+                    int(args["projectId"]), str(args.get("protocolId") or ""), str(args["protocolClassName"]),
                     str(args.get("reason") or ""))),
             })
             if proposeDuplicate:
@@ -784,7 +800,8 @@ class AssistantTools:
             self._calls["propose_subset"] = lambda args: self._proposed(proposeSubset(
                 int(args["projectId"]), str(args["protocolId"]), str(args["outputName"]),
                 str(args.get("table") or "objects"), args.get("conditions") or [], args.get("makes") or None,
-                str(args.get("name") or ""), str(args.get("reason") or "")))
+                str(args.get("name") or ""), str(args.get("reason") or ""),
+                {key: args[key] for key in ("limit", "sortBy", "descending") if args.get(key) not in (None, "")}))
         # Deleting only when it is given on top of proposing (the administrator turned it on)
         self.canDelete = self.canPropose and proposeDelete is not None
         if self.canDelete:
@@ -862,7 +879,8 @@ class AssistantTools:
                                               "missing", "next", "kept", "removed", "total", "makes", "launch",
                                               "tag", "newTag", "waitFor", "count", "pattern", "missing", "hours",
                                               "watched", "title", "inputs", "bytes", "launchable",
-                                              "removeDuplicates", "output", "note", "queue") if key in card}
+                                              "removeDuplicates", "output", "note", "queue", "limit",
+                                              "sortBy") if key in card}
         if "protocols" in card:
             summary["protocols"] = [item["protocolId"] for item in card["protocols"]]
         if "items" in card:

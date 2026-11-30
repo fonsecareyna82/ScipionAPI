@@ -150,12 +150,13 @@ def stopCard(projectId: int, protocol: Dict[str, Any], reason: str = "") -> Dict
             "className": protocol.get("className") or "", "status": status, "reason": str(reason or "")[:500]}
 
 
-def nextStepCard(projectId: int, source: Dict[str, Any], help_: Optional[Dict[str, Any]],
+def nextStepCard(projectId: int, source: Optional[Dict[str, Any]], help_: Optional[Dict[str, Any]],
                  reason: str = "") -> Dict[str, Any]:
+    """source: the protocol it goes after; None for one on its own (e.g. a mask made from its geometry)."""
     if help_ is None:
         raise ProposalError("That protocol is not installed (use search_help to find one that is)")
     return {"kind": "action", "action": "next", "projectId": int(projectId),
-            "protocolId": str(source["protocolId"]), "label": source.get("label") or "",
+            "protocolId": str(source["protocolId"]) if source else "", "label": (source or {}).get("label") or "",
             "nextClassName": help_["className"], "nextLabel": help_.get("label") or help_["className"],
             "reason": str(reason or "")[:500]}
 

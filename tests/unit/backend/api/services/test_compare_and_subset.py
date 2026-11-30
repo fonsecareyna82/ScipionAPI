@@ -78,3 +78,24 @@ def test_ReadsEveryPageButRefusesHugeTables():
     assert len(plan(SCHEMA, pages(many), [{"column": "_resolution", "op": "<", "value": "4"}], None)["kept"]) == 12000
     with pytest.raises(SubsetError):
         plan(SCHEMA, pages(ROWS, total=MAX_ROWS + 1), [{"column": "_resolution", "op": "<", "value": "4"}], None)
+
+
+def test_TheFirstNAreCountedNotTakenByTheirIds():
+    # Ids with gaps, as a subset of a subset has them: "the first 2" is not "id <= 2"
+    rows = [{"id": i, "values": [i, True, res, "c"]} for i, res in ((10, 4.0), (25, 2.5), (40, 6.0), (90, 3.0))]
+    first = plan(SCHEMA, pages(rows), [], None, limit=2)
+    assert first["kept"] == [10, 25] and sorted(first["removed"]) == [40, 90] and first["limit"] == 2
+    # The 2 with the best (lowest) resolution, and the 2 highest
+    best = plan(SCHEMA, pages(rows), [], None, limit=2, sortBy="_resolution")
+    assert sorted(best["kept"]) == [25, 90] and best["sortBy"] == "_resolution"
+    assert sorted(plan(SCHEMA, pages(rows), [], None, limit="2", sortBy="_resolution", descending=True)["kept"]) \
+        == [10, 40]
+    # With conditions: among the ones meeting them
+    assert plan(SCHEMA, pages(rows), [{"column": "_resolution", "op": "<", "value": "5"}], None, limit=1)["kept"] \
+        == [10]
+    with pytest.raises(SubsetError, match="at least one condition"):
+        plan(SCHEMA, pages(rows), [], None)
+    with pytest.raises(SubsetError, match="no column _nope"):
+        plan(SCHEMA, pages(rows), [], None, limit=2, sortBy="_nope")
+    with pytest.raises(SubsetError, match="whole number"):
+        plan(SCHEMA, pages(rows), [], None, limit="many")

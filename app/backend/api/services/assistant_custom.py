@@ -27,7 +27,7 @@ CANDIDATES = {
     "skimage": "image processing: thresholds, labelling and measuring parts, masks (scikit-image)",
     "sklearn": "clustering, PCA, outliers (scikit-learn)",
     "tifffile": "reading .tif movies and gain references",
-    "emtable": "reading and writing STAR files (emtable.Table)",
+    "emtable": "reading and writing STAR files of other programs (emtable.Table); never the inputs, which are CSV",
 }
 
 
@@ -47,6 +47,7 @@ NOT_IN_CSV = ("enabled", "stack")
 ADDED_3D = ("x_px", "y_px", "z_px")
 
 CONTRACT = ("The script runs in a folder of its own, with the variable inputs (also in inputs.json there): a list "
+            "(empty for something made from nothing, e.g. a spherical mask: then give samplingRate) "
             "in the order given, one entry per input with \"protocolId\", \"output\" and \"type\" (its class, "
             "e.g. Volume, SetOfCTFs). A set has \"count\", \"samplingRate\" if any, and \"file\": a CSV, one row "
             "per item, with the column id and the item's values by their names (as protocol_details or the "
@@ -55,7 +56,9 @@ CONTRACT = ("The script runs in a folder of its own, with the variable inputs (a
             "x_px, y_px, z_px: pixels from the tomogram's corner, as mrcfile indexes it; use those to cut or to "
             "look near the edges. Anything else has its values by their names, \"file\" and \"index\" "
             "if it has a file, and \"samplingRate\" if any. It writes its results in output/: volume.mrc becomes "
-            "the protocol's output volume (pixel size of the first input that has one); any other .mrc there "
+            "the protocol's output volume (pixel size of the first input that has one); mask.mrc becomes its "
+            "output mask (a 3D mask, values 0 to 1 with a soft edge if wanted, that protocols taking a mask accept); "
+            "any other .mrc there "
             "becomes its output set of volumes (several maps, in the order of their names); result.txt is shown in "
             "its summary; .png or .jpg plots there are shown in the summary as images (in the order of their "
             "names); keep_N.txt, the ids (one per line, the CSV's id column) of the items of input N (from 1, a "
@@ -63,7 +66,7 @@ CONTRACT = ("The script runs in a folder of its own, with the variable inputs (a
             "(classes with their own items). Besides Python's own modules it can import only: " + "; ".join(
                 "%s: %s" % (name, CANDIDATES[name]) for name in LIBRARIES) + "; there is no network and it can write only in its own folder. Read a set's "
             "items with rows(N) (N from 0, like inputs): one dict per item by column name, numbers already as "
-            "numbers; never by position nor by splitting lines. Use only the columns its input has (an error "
+            "numbers; never by position, by splitting lines, nor with emtable (the file is a CSV, not STAR). Use only the columns its input has (an error "
             "lists them).")
 
 
@@ -96,6 +99,54 @@ def checkImports(code: str) -> None:
         raise ProposalError("The script imports %s, which it cannot use here: only %s and Python's own modules "
                             "(read the CSV files with csv or numpy). Write it again without %s." % (
                                 ", ".join(refused), ", ".join(LIBRARIES), "them" if len(refused) > 1 else "it"))
+
+
+# Modules a script often uses by these names: one used without being imported fails when it runs
+USUAL_NAMES = {"np": "import numpy as np", "numpy": "import numpy", "mrcfile": "import mrcfile",
+               "plt": "import matplotlib.pyplot as plt", "matplotlib": "import matplotlib", "scipy": "import scipy",
+               "ndimage": "from scipy import ndimage", "os": "import os", "json": "import json", "csv": "import csv",
+               "math": "import math", "glob": "import glob", "re": "import re", "shutil": "import shutil",
+               "skimage": "import skimage", "tifffile": "import tifffile"}
+
+
+def checkUndefinedModules(code: str) -> None:
+    """ProposalError naming the usual modules the script uses without importing them (e.g. mrcfile.open with no
+    import mrcfile): it would fail as soon as it runs."""
+    tree = ast.parse(code)
+    bound = set()
+    used = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            bound.update((alias.asname or alias.name).split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.Name):
+            (used if isinstance(node.ctx, ast.Load) else bound).add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(node.name)
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
+    missing = sorted(name for name in used - bound if name in USUAL_NAMES)
+    if missing:
+        raise ProposalError("The script uses %s without importing %s: add %s. Write it again." % (
+            ", ".join(missing), "them" if len(missing) > 1 else "it",
+            "; ".join(USUAL_NAMES[name] for name in missing)))
+
+
+def checkInputsReadAsCsv(code: str) -> None:
+    """ProposalError when the script reads an input's file as a STAR file (emtable): it is a CSV, read with rows(N)."""
+    for node in ast.walk(ast.parse(code)):
+        if not isinstance(node, ast.Call):
+            continue
+        function = node.func
+        name = function.attr if isinstance(function, ast.Attribute) else getattr(function, "id", "")
+        owner = getattr(function.value, "id", "") if isinstance(function, ast.Attribute) else ""
+        if name != "Table" and owner != "emtable":
+            continue
+        arguments = list(node.args) + [keyword.value for keyword in node.keywords]
+        if any(isinstance(inner, ast.Name) and inner.id == "inputs" for argument in arguments
+               for inner in ast.walk(argument)):
+            raise ProposalError("Line %s reads an input's file with emtable, as a STAR file: it is a CSV. Read a "
+                                "set's items with rows(N) (one dict per item by column name). Write it again."
+                                % node.lineno)
 
 
 def checkNewLines(code: str) -> None:
@@ -161,8 +212,10 @@ def _input(item: Dict[str, Any], protocolOf: Callable[[str], Optional[Dict[str, 
 def plan(inputs: Any, script: Any, operation: Any, title: Any, canRun: bool,
          protocolOf: Callable[[str], Optional[Dict[str, Any]]],
          outputsOf: Callable[[str], List[Dict[str, Any]]],
-         columnsOf: Optional[Callable[[str, str], Optional[List[str]]]] = None) -> Dict[str, Any]:
-    """The operation checked as the project is now, or ProposalError saying what is wrong."""
+         columnsOf: Optional[Callable[[str, str], Optional[List[str]]]] = None,
+         samplingRate: Any = None) -> Dict[str, Any]:
+    """The operation checked as the project is now, or ProposalError saying what is wrong. samplingRate: the pixel
+    size of the maps it writes; needed with no inputs (something made from nothing, e.g. a spherical mask)."""
     if not canRun:
         raise ProposalError("Custom operations need the %s permission; an administrator gives it" % PERMISSION)
     code = str(script or "")
@@ -175,12 +228,20 @@ def plan(inputs: Any, script: Any, operation: Any, title: Any, canRun: bool,
     except SyntaxError as error:
         raise ProposalError("The script has a syntax error in line %s: %s" % (error.lineno, error.msg))
     checkImports(code)
+    checkUndefinedModules(code)
+    checkInputsReadAsCsv(code)
     checkNewLines(code)
     words = " ".join(str(operation or "").split())
     if not words:
         raise ProposalError("Say in plain words what the operation does")
-    if not isinstance(inputs, list) or not inputs:
-        raise ProposalError("Give at least one input: an output of the project")
+    rate = _pixelSize(samplingRate)
+    if inputs in (None, ""):
+        inputs = []
+    if not isinstance(inputs, list):
+        raise ProposalError("The inputs must be a list of outputs of the project")
+    if not inputs and rate is None:
+        raise ProposalError("Without inputs (something made from nothing), give the pixel size of what it makes "
+                            "(samplingRate, in Å/px)")
     if len(inputs) > MAX_INPUTS:
         raise ProposalError("At most %d inputs" % MAX_INPUTS)
     checked = [_input(item if isinstance(item, dict) else {}, protocolOf, outputsOf) for item in inputs]
@@ -192,13 +253,28 @@ def plan(inputs: Any, script: Any, operation: Any, title: Any, canRun: bool,
             item["columns"] = _columns(columnsOf(item["protocolId"], item["output"]))
     checkColumns(code, checked)
     name = " ".join(str(title or "").split())[:MAX_TITLE] or "custom operation"
-    return {"title": name, "operation": words[:MAX_OPERATION], "script": code, "inputs": checked}
+    return {"title": name, "operation": words[:MAX_OPERATION], "script": code, "inputs": checked,
+            "samplingRate": rate}
+
+
+def _pixelSize(value: Any) -> Optional[float]:
+    """A pixel size given (Å/px), checked; None when not given."""
+    if value in (None, "", 0, "0"):
+        return None
+    try:
+        rate = float(value)
+    except (TypeError, ValueError):
+        raise ProposalError("The pixel size takes a number in Å/px, not %r" % value)
+    if not 0.05 <= rate <= 50:
+        raise ProposalError("A pixel size of %s Å/px is out of 0.05–50" % value)
+    return rate
 
 
 def card(projectId: int, data: Dict[str, Any], reason: str) -> Dict[str, Any]:
     return {"kind": "action", "action": "custom", "projectId": int(projectId), "protocolId": "", "label": data["title"],
             "title": data["title"], "operation": data["operation"], "script": data["script"],
-            "lines": len(data["script"].splitlines()), "inputs": data["inputs"], "reason": reason}
+            "lines": len(data["script"].splitlines()), "inputs": data["inputs"],
+            "samplingRate": data.get("samplingRate"), "reason": reason}
 
 
 def workflowProtocol(data: Dict[str, Any], newId: int) -> Dict[str, Any]:
@@ -206,4 +282,6 @@ def workflowProtocol(data: Dict[str, Any], newId: int) -> Dict[str, Any]:
     protocol = {"object.className": CLASS_NAME, "object.id": str(newId), "object.label": data["title"],
                 "object.comment": data["operation"], "operation": data["operation"], "script": data["script"]}
     protocol["inputs"] = ["%s.%s" % (item["protocolId"], item["output"]) for item in data["inputs"]]
+    if data.get("samplingRate"):
+        protocol["samplingRate"] = data["samplingRate"]
     return protocol
