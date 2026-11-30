@@ -119,6 +119,25 @@ _CHANGES = {"type": "array", "description": "The parameters to change, by their 
                 "required": ["name", "value"]}}
 _REASON = {"type": "string", "description": "One sentence for the user: why"}
 
+RESULTS_TOOL = _function(
+    "final_results", "The outputs the user marked as the project's final results (e.g. the final map): protocol, "
+                     "output and note. Read it for 'my final map', 'the final result'.",
+    {"projectId": _PROJECT}, ["projectId"])
+
+RESULT_TOOLS = [
+    _function("propose_mark_result", "Propose marking an output as a final result of the project ('this is my final "
+                                     "map'): a star on its protocol in the graph and in the project's overview.",
+              {"projectId": _PROJECT, "protocolId": _PROTOCOL,
+               "output": {"type": "string", "description": "Its output's name (protocol_details lists them); leave "
+                                                           "out when it has one"},
+               "note": {"type": "string", "description": "What the user said of it (e.g. 'final map, 3.2 Å')"},
+               "reason": _REASON}, ["projectId", "protocolId", "reason"]),
+    _function("propose_unmark_result", "Propose that an output is no longer a final result of the project.",
+              {"projectId": _PROJECT, "protocolId": _PROTOCOL,
+               "output": {"type": "string", "description": "The output, when the protocol has several marked"},
+               "reason": _REASON}, ["projectId", "protocolId", "reason"]),
+]
+
 UNION_TOOL = _function(
     "propose_union", "Propose joining two or more outputs of the same kind (particles, micrographs, CTFs, volumes, "
                      "classes…) into one set, with Scipion's join-sets protocol, launched when the user applies "
@@ -336,6 +355,7 @@ READ_ONLY_RULE = ("- You can only read. You cannot launch, stop, change or delet
 PROPOSE_RULE = ("- You can propose a relaunch, a stop, a copy (of a protocol or of it with everything after it), a "
                 "reset, a new name or comment, several protocols stopped or relaunched at once, a new project "
                 "(empty, or with the import of the data said), more data imported into a project, outputs joined, "
+                "an output marked as a final result, "
                 "watching a stream, a schedule (start after other protocols), a notice when protocols end, freeing "
                 "temporary files, adding or taking off a tag, a subset or the next step with the propose_* tools "
                 "when the user asks for it or it clearly solves their problem. A proposal does nothing by itself: "
@@ -512,6 +532,9 @@ STEP_LABELS = {
     "propose_clean_temporary": "Proposed freeing temporary files of project {projectId}",
     "propose_import": "Proposed an import into project {projectId}",
     "propose_union": "Proposed joining outputs of project {projectId}",
+    "final_results": "Looked at the final results of project {projectId}",
+    "propose_mark_result": "Proposed marking a final result of protocol {protocolId}",
+    "propose_unmark_result": "Proposed unmarking a final result of protocol {protocolId}",
     "propose_unalert": "Proposed no longer telling you when protocols end",
     "propose_unwatch": "Proposed to stop watching project {projectId}",
     "propose_delete_subworkflow": "Proposed deleting from protocol {protocolId}",
@@ -592,7 +615,9 @@ class AssistantTools:
                  machineResources: Optional[Callable[[], Dict[str, Any]]] = None,
                  proposeClean: Optional[Callable[..., Dict[str, Any]]] = None,
                  proposeImport: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
-                 proposeUnion: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None):
+                 proposeUnion: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
+                 finalResults: Optional[Callable[[int], List[Dict[str, Any]]]] = None,
+                 proposeResult: Optional[Callable[..., Dict[str, Any]]] = None):
         self._calls = {
             "list_projects": lambda args: {"projects": listProjects()},
             "list_protocols": lambda args: {"protocols": listProtocols(int(args["projectId"]))},
@@ -703,6 +728,13 @@ class AssistantTools:
             self._calls["propose_unalert"] = lambda args: self._proposed(proposeAlert(
                 int(args["projectId"]), [str(item) for item in args.get("protocolIds") or []],
                 str(args.get("reason") or ""), True))
+        self.canReadResults = finalResults is not None
+        if self.canReadResults:
+            self._calls["final_results"] = lambda args: {"results": finalResults(int(args["projectId"]))}
+        self.canProposeResults = self.canPropose and proposeResult is not None
+        if self.canProposeResults:
+            self._calls["propose_mark_result"] = lambda args: self._proposed(proposeResult(args, False))
+            self._calls["propose_unmark_result"] = lambda args: self._proposed(proposeResult(args, True))
         self.canProposeUnion = self.canPropose and proposeUnion is not None
         if self.canProposeUnion:
             self._calls["propose_union"] = lambda args: self._proposed(proposeUnion(args))
@@ -784,6 +816,7 @@ class AssistantTools:
             + ([COMPARE_TOOL] if self.canCompare else []) + ([SERVER_LOG_TOOL] if self.isAdmin else []) \
             + ([SHOW_TOOL] if self.canShow else []) \
             + ([RESOURCES_TOOL] if self.canReadResources else []) \
+            + ([RESULTS_TOOL] if self.canReadResults else []) \
             + (TEMPLATE_READ_TOOLS if self.canReadTemplates else [])
         if not self.canPropose:
             return reading
@@ -797,7 +830,8 @@ class AssistantTools:
             + (ALERT_TOOLS if self.canProposeAlerts else []) \
             + ([CLEAN_TOOL] if self.canProposeClean else []) \
             + ([IMPORT_TOOL] if self.canProposeImport else []) \
-            + ([UNION_TOOL] if self.canProposeUnion else [])
+            + ([UNION_TOOL] if self.canProposeUnion else []) \
+            + (RESULT_TOOLS if self.canProposeResults else [])
 
     def _proposed(self, card: Dict[str, Any]) -> Dict[str, Any]:
         self.proposals.append(card)
@@ -805,7 +839,7 @@ class AssistantTools:
                                               "missing", "next", "kept", "removed", "total", "makes", "launch",
                                               "tag", "newTag", "waitFor", "count", "pattern", "missing", "hours",
                                               "watched", "title", "inputs", "bytes", "launchable",
-                                              "removeDuplicates") if key in card}
+                                              "removeDuplicates", "output", "note") if key in card}
         if "protocols" in card:
             summary["protocols"] = [item["protocolId"] for item in card["protocols"]]
         if "items" in card:

@@ -88,3 +88,45 @@ def test_thresholds_a_database_cannot_keep_say_why(authTestEnv, tmp_path):
         router.saveProjectMonitorThresholds(projectId=4, thresholds={"maxResolution": 6}, currentUser={"id": 1},
                                             mapper=mapper, service=Service(tmp_path))
     assert error.value.status_code == 503 and "alembic upgrade head" in error.value.detail
+
+
+def test_final_results_are_marked_and_unmarked_by_who_works_in_the_project(authTestEnv, tmp_path, monkeypatch):
+    router = importlib.import_module("app.backend.api.routers.project_router")
+    results = importlib.import_module("app.backend.mapper.project_results_mapper")
+    assistant = importlib.import_module("app.backend.mapper.assistant_mapper")
+    helpChat = importlib.import_module("app.backend.mapper.help_chat_mapper")
+    marked = []
+    monkeypatch.setattr(results.ProjectResultsPostgresqlMapper, "results", lambda self, projectId: list(marked))
+    monkeypatch.setattr(results.ProjectResultsPostgresqlMapper, "mark", lambda self, projectId, protocolId, output,
+                        note, userId: marked.append({"protocolId": protocolId, "outputName": output, "note": note}))
+    monkeypatch.setattr(results.ProjectResultsPostgresqlMapper, "unmark", lambda self, projectId, protocolId, output:
+                        marked.clear())
+    monkeypatch.setattr(assistant.AssistantPostgresqlMapper, "protocol", lambda self, projectId, protocolId: {
+        "protocolId": "145", "label": "refine", "status": "finished"})
+    monkeypatch.setattr(helpChat.HelpChatPostgresqlMapper, "protocolOutputs", lambda self, projectId, protocolId: [
+        {"outputName": "outputVolume", "setClassName": "Volume", "size": None},
+        {"outputName": "outputParticles", "setClassName": "SetOfParticles", "size": 9}])
+
+    class Working(Service):
+        def __init__(self, access):
+            super().__init__(tmp_path)
+            self.access = access
+
+        def getProjectDbRow(self, mapper, projectId, currentUser):
+            return {"id": projectId, "name": str(tmp_path), "access": self.access}
+
+    body = router.ProjectResultIn(protocolId="145", outputName="outputParticles", note="final particles")
+    answer = router.markProjectResult(projectId=4, body=body, currentUser={"id": 1}, mapper=Mapper(),
+                                      service=Working("work"))
+    assert answer["results"] == [{"protocolId": "145", "outputName": "outputParticles", "note": "final particles"}]
+    with pytest.raises(HTTPException) as error:
+        router.markProjectResult(projectId=4, body=body, currentUser={"id": 1}, mapper=Mapper(),
+                                 service=Working("view"))
+    assert error.value.status_code == 403
+    answer = router.unmarkProjectResult(projectId=4, protocolId="145", outputName="outputParticles",
+                                        currentUser={"id": 1}, mapper=Mapper(), service=Working("work"))
+    assert answer["results"] == []
+    with pytest.raises(HTTPException) as error:
+        router.unmarkProjectResult(projectId=4, protocolId="145", outputName="outputParticles",
+                                   currentUser={"id": 1}, mapper=Mapper(), service=Working("work"))
+    assert error.value.status_code == 409

@@ -941,3 +941,26 @@ def test_OutputsAreJoinedAndLaunched(applying, monkeypatch):
     assert added[0]["object.label"] == "all particles" and added[0]["ignoreDuplicates"] is False
     launched = _Service.calls[-1][1]
     assert launched["protocolClassName"] == "ProtUnionSet" and launched["params"]["inputSets"][1] == "52.outputParticles"
+
+
+def test_AFinalResultIsMarkedAndUnmarked(applying, monkeypatch):
+    results = importlib.import_module("app.backend.mapper.project_results_mapper")
+    marked = []
+    monkeypatch.setattr(results.ProjectResultsPostgresqlMapper, "results", lambda self, projectId: list(marked))
+    monkeypatch.setattr(results.ProjectResultsPostgresqlMapper, "mark", lambda self, projectId, protocolId, output,
+                        note, userId: marked.append({"protocolId": protocolId, "outputName": output, "note": note,
+                                                     "label": "refine"}))
+    monkeypatch.setattr(results.ProjectResultsPostgresqlMapper, "unmark", lambda self, projectId, protocolId, output:
+                        marked.clear())
+    monkeypatch.setattr(_Usage, "protocol", lambda self, projectId, protocolId: {
+        "protocolId": "145", "label": "refine", "className": "ProtRefine", "status": "finished"})
+    monkeypatch.setattr(applying.HelpChatPostgresqlMapper, "protocolOutputs", lambda self, projectId, protocolId: [
+        {"outputName": "outputVolume", "setClassName": "Volume", "size": None}])
+    client = _client(applying, ["assistant.use"])
+    body = {"action": "markresult", "projectId": 7, "protocolId": "145", "outputName": "outputVolume",
+            "fields": {"note": "final map"}}
+    assert client.post("/help-chat/actions/apply", json=body).json() == {"ok": True}
+    assert marked == [{"protocolId": "145", "outputName": "outputVolume", "note": "final map", "label": "refine"}]
+    assert client.post("/help-chat/actions/apply", json=dict(body, action="unmarkresult")).json() == {"ok": True}
+    assert marked == []
+    assert client.post("/help-chat/actions/apply", json=dict(body, action="unmarkresult")).status_code == 409

@@ -395,6 +395,19 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
 
         return streaming_watch.watchCard(projectId, name, watchSnapshot(mapper, projectId), hours, active, reason)
 
+    def finalResults(projectId: int):
+        allowed(projectId)
+        from app.backend.mapper.project_results_mapper import ProjectResultsPostgresqlMapper
+
+        return ProjectResultsPostgresqlMapper(mapper.db).results(projectId)
+
+    def proposeResult(args: Dict[str, Any], remove: bool):
+        projectId = int(args["projectId"])
+        if not _canWork(allowed(projectId)):
+            raise PermissionError("The user can only look at that project, not change it")
+        return _resultCard(mapper, projectId, args.get("protocolId"), args.get("output"), args.get("note"), remove,
+                           str(args.get("reason") or ""))
+
     def proposeUnion(args: Dict[str, Any]):
         projectId = int(args["projectId"])
         if not _canWork(allowed(projectId)):
@@ -495,7 +508,7 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
         return resources.forAssistant(resources.resourcesView(mapper.db, currentUser, reports,
                                                               available=bool(reports), error=error))
 
-    reading = {"readPage": readPage, "listTemplates": listTemplates, "listChains": listChains,
+    reading = {"finalResults": finalResults, "readPage": readPage, "listTemplates": listTemplates, "listChains": listChains,
                "showProtocol": showProtocol,
                "searchProjects": searchProjects, "prepareReport": prepareReport,
                "compareProtocols": compareProtocols,
@@ -542,7 +555,7 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
                           proposeNewProject=proposeNewProject, proposeWatch=proposeWatch,
                           proposeCustom=proposeCustom if hasPermission(currentUser, custom_code.PERMISSION) else None,
                           proposeAlert=proposeAlert, proposeClean=proposeClean, proposeImport=proposeImport,
-                          proposeUnion=proposeUnion, **reading)
+                          proposeUnion=proposeUnion, proposeResult=proposeResult, **reading)
 
 
 def _askAssistant(payload: HelpQuestion, settings: AssistantSettings, mapper, currentUser,
@@ -716,6 +729,8 @@ def applyAction(payload: ActionPayload, currentUser: dict = Depends(getCurrentUs
         return _applyMany(payload, service, mapper, currentUser)
     if payload.action == "custom":
         return _applyCustom(payload, service, mapper, currentUser)
+    if payload.action in ("markresult", "unmarkresult"):
+        return _applyResult(payload, mapper, currentUser)
     if payload.action == "union":
         return _applyUnion(payload, service, mapper, currentUser)
     if payload.action == "addimport":
@@ -1141,6 +1156,39 @@ def _applyWatch(payload: ActionPayload, mapper, currentUser) -> Dict[str, Any]:
     recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, name,
                 {"action": payload.action, "hours": payload.hours})
     return answer
+
+
+def _resultCard(mapper, projectId: int, protocolId: Any, output: Any, note: Any, remove: bool,
+                reason: str = "") -> Dict[str, Any]:
+    from app.backend.api.services.project_results import resultCard
+    from app.backend.mapper.project_results_mapper import ProjectResultsPostgresqlMapper
+
+    protocols = AssistantPostgresqlMapper(mapper.db)
+    outputs = HelpChatPostgresqlMapper(mapper.db)
+    return resultCard(projectId, protocolId, output, note, remove,
+                      lambda pid: protocols.protocol(projectId, pid),
+                      lambda pid: outputs.protocolOutputs(projectId, pid),
+                      ProjectResultsPostgresqlMapper(mapper.db).results(projectId), reason)
+
+
+def _applyResult(payload: ActionPayload, mapper, currentUser) -> Dict[str, Any]:
+    """Mark the output the card showed as a final result of the project (or no longer), checked again."""
+    from app.backend.mapper.project_results_mapper import ProjectResultsPostgresqlMapper
+
+    fields = payload.fields or {}
+    try:
+        card = _resultCard(mapper, payload.projectId, payload.protocolId, payload.outputName, fields.get("note"),
+                           payload.action == "unmarkresult")
+    except ProposalError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    results = ProjectResultsPostgresqlMapper(mapper.db)
+    if payload.action == "unmarkresult":
+        results.unmark(payload.projectId, card["protocolId"], card["output"])
+    else:
+        results.mark(payload.projectId, card["protocolId"], card["output"], card["note"], currentUser["id"])
+    recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, card["protocolId"],
+                {"action": payload.action, "output": card["output"], "note": card["note"]})
+    return {"ok": True}
 
 
 def _unionPlan(mapper, projectId: int, inputs: Any, removeDuplicates: Any, title: Any) -> Dict[str, Any]:

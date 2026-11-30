@@ -5454,7 +5454,106 @@ def getProjectOverview(
     if not service.getProjectDbRow(mapper, projectId, currentUser):
         raise HTTPException(status_code=404, detail="Project not found")
     payload = project_overview.projectOverview(mapper, projectId)
+    payload["results"] = _projectResults(mapper, projectId)
     return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+
+
+def _projectResults(mapper, projectId: int) -> List[Dict[str, Any]]:
+    """The outputs marked as the project's final results; none when they cannot be read (never breaks a page)."""
+    from app.backend.mapper.project_results_mapper import ProjectResultsPostgresqlMapper
+
+    try:
+        return ProjectResultsPostgresqlMapper(mapper.db).results(projectId)
+    except Exception:
+        logger.warning("Could not read the final results of project %s", projectId, exc_info=True)
+        try:
+            mapper.db.rollback()
+        except Exception:
+            pass
+        return []
+
+
+class ProjectResultIn(BaseModel):
+    protocolId: str = Field(..., max_length=32)
+    outputName: str = Field(..., max_length=200)
+    note: str = Field("", max_length=300)
+
+
+def _changeResult(projectId: int, body: "ProjectResultIn", remove: bool, currentUser, mapper, service,
+                  db) -> Dict[str, Any]:
+    """Mark (or no longer) an output as a final result of the project: who may work in it, an output of a finished
+    protocol (as the assistant's card checks it)."""
+    from app.backend.api.services.assistant_actions import ProposalError
+    from app.backend.api.services.project_results import resultCard
+    from app.backend.mapper.assistant_mapper import AssistantPostgresqlMapper
+    from app.backend.mapper.help_chat_mapper import HelpChatPostgresqlMapper
+    from app.backend.mapper.project_results_mapper import ProjectResultsPostgresqlMapper
+
+    project = service.getProjectDbRow(mapper, projectId, currentUser)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    checkProjectAccess(project, "work")
+    results = ProjectResultsPostgresqlMapper(db)
+    protocols, outputs = AssistantPostgresqlMapper(db), HelpChatPostgresqlMapper(db)
+    try:
+        card = resultCard(projectId, body.protocolId, body.outputName, body.note, remove,
+                          lambda pid: protocols.protocol(projectId, pid),
+                          lambda pid: outputs.protocolOutputs(projectId, pid), results.results(projectId))
+    except ProposalError as error:
+        raise HTTPException(status_code=409, detail=str(error))
+    if remove:
+        results.unmark(projectId, card["protocolId"], card["output"])
+    else:
+        results.mark(projectId, card["protocolId"], card["output"], card["note"], currentUser["id"])
+    return {"results": results.results(projectId)}
+
+
+@router.post(
+    "/{projectId}/results",
+    response_model=Any,
+    summary="Mark an output as one of the project's final results (or change its note)",
+)
+def markProjectResult(
+    projectId: int,
+    body: ProjectResultIn,
+    currentUser=Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    return _changeResult(projectId, body, False, currentUser, mapper, service, mapper.db)
+
+
+@router.delete(
+    "/{projectId}/results",
+    response_model=Any,
+    summary="An output is no longer one of the project's final results",
+)
+def unmarkProjectResult(
+    projectId: int,
+    protocolId: str = Query(..., max_length=32),
+    outputName: str = Query(..., max_length=200),
+    currentUser=Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    return _changeResult(projectId, ProjectResultIn(protocolId=protocolId, outputName=outputName), True,
+                         currentUser, mapper, service, mapper.db)
+
+
+@router.get(
+    "/{projectId}/results",
+    response_model=Any,
+    summary="The outputs marked as the project's final results (a star on their protocol in the graph)",
+)
+def getProjectResults(
+    projectId: int,
+    currentUser=Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    if not service.getProjectDbRow(mapper, projectId, currentUser):
+        raise HTTPException(status_code=404, detail="Project not found")
+    return JSONResponse({"results": _projectResults(mapper, projectId)}, headers={"Cache-Control": "no-store"})
 
 
 @router.get(
