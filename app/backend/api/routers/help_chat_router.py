@@ -395,6 +395,10 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
 
         return streaming_watch.watchCard(projectId, name, watchSnapshot(mapper, projectId), hours, active, reason)
 
+    def proposeAlert(projectId: int, protocolIds: List[str], reason: str, stop: bool = False):
+        allowed(projectId)
+        return _alertCard(mapper, currentUser, projectId, protocolIds, reason, stop)
+
     def proposeCustom(args: Dict[str, Any]):
         projectId = int(args["projectId"])
         if not _canWork(allowed(projectId)):
@@ -506,7 +510,7 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
                           proposeSchedule=proposeSchedule, proposeMany=proposeMany,
                           proposeNewProject=proposeNewProject, proposeWatch=proposeWatch,
                           proposeCustom=proposeCustom if hasPermission(currentUser, custom_code.PERMISSION) else None,
-                          **reading)
+                          proposeAlert=proposeAlert, **reading)
 
 
 def _askAssistant(payload: HelpQuestion, settings: AssistantSettings, mapper, currentUser,
@@ -661,6 +665,8 @@ def applyAction(payload: ActionPayload, currentUser: dict = Depends(getCurrentUs
         raise HTTPException(status_code=404, detail="Project not found")
     if payload.action in ("watch", "unwatch"):
         return _applyWatch(payload, mapper, currentUser)
+    if payload.action in ("alert", "unalert"):
+        return _applyAlert(payload, mapper, currentUser)
     checkProjectAccess(project, "work")
     if payload.action in ("template", "continue"):
         return _applyChain(payload, service, mapper, currentUser)
@@ -1095,6 +1101,35 @@ def _applyWatch(payload: ActionPayload, mapper, currentUser) -> Dict[str, Any]:
     recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, name,
                 {"action": payload.action, "hours": payload.hours})
     return answer
+
+
+def _alertCard(mapper, currentUser, projectId: int, protocolIds: List[str], reason: str = "",
+               stop: bool = False) -> Dict[str, Any]:
+    """The card for being told (or no longer) when those protocols end, checked as the project is now."""
+    from app.backend.api.services.assistant_alerts import alertCard
+
+    helper = AssistantPostgresqlMapper(mapper.db)
+    asked = list(dict.fromkeys(str(item).strip().lstrip("#") for item in protocolIds if str(item).strip()))
+    return alertCard(projectId, [helper.protocol(projectId, pid) for pid in asked], asked,
+                     helper.activeAlerts(currentUser["id"], projectId), reason, stop)
+
+
+def _applyAlert(payload: ActionPayload, mapper, currentUser) -> Dict[str, Any]:
+    """Begin or end telling the user when the card's protocols end."""
+    try:
+        card = _alertCard(mapper, currentUser, payload.projectId, payload.protocolIds or [payload.protocolId],
+                          stop=payload.action == "unalert")
+    except ProposalError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    protocolIds = [item["protocolId"] for item in card["protocols"]]
+    helper = AssistantPostgresqlMapper(mapper.db)
+    if payload.action == "unalert":
+        helper.cancelAlerts(currentUser["id"], payload.projectId, protocolIds)
+    else:
+        helper.addAlerts(currentUser["id"], payload.projectId, protocolIds)
+    recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, ",".join(protocolIds),
+                {"action": payload.action, "protocols": protocolIds})
+    return {"ok": True, "protocols": protocolIds}
 
 
 def _applySchedule(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:

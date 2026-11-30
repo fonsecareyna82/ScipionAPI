@@ -61,6 +61,11 @@ KINDS: Dict[str, Dict[str, Any]] = {
         "description": "A protocol you launched finished after running more than %d minutes." % 30,
         "default": "off", "mandatory": False,
     },
+    "protocol.ended": {
+        "group": "Projects", "label": "A protocol I asked to hear about ended",
+        "description": "A protocol you asked the assistant to tell you of finished, failed or was stopped.",
+        "default": "web", "mandatory": False,
+    },
     "assistant.watch": {
         "group": "Projects", "label": "A stream the assistant watches for me",
         "description": "While the assistant watches a project of yours processing in streaming: something got "

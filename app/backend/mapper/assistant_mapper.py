@@ -298,6 +298,31 @@ class AssistantPostgresqlMapper:
         self.db.execute('UPDATE assistant_watches SET "endedAt" = NOW(), "endedReason" = %s '
                         'WHERE id = %s AND "endedAt" IS NULL', (str(reason), int(watchId)))
 
+    # Protocols the user asked to be told of when they end ---------------------------------------------------------
+    def addAlerts(self, userId: int, projectId: int, protocolIds: List[str]) -> None:
+        for protocolId in protocolIds:
+            self.db.execute('INSERT INTO assistant_alerts ("userId", "projectId", "protocolId") VALUES (%s, %s, %s) '
+                            'ON CONFLICT ("userId", "projectId", "protocolId") WHERE "endedAt" IS NULL DO NOTHING',
+                            (int(userId), int(projectId), str(protocolId)))
+
+    def activeAlerts(self, userId: int, projectId: int) -> List[str]:
+        """The protocols of the project the user waits to be told of."""
+        return [str(row["protocolId"]) for row in self.db.fetchAll(
+            'SELECT "protocolId" FROM assistant_alerts WHERE "userId" = %s AND "projectId" = %s AND "endedAt" IS NULL '
+            'ORDER BY id', (int(userId), int(projectId))) or []]
+
+    def cancelAlerts(self, userId: int, projectId: int, protocolIds: List[str]) -> None:
+        self.db.execute('UPDATE assistant_alerts SET "endedAt" = NOW(), "endedStatus" = %s WHERE "userId" = %s '
+                        'AND "projectId" = %s AND "protocolId" = ANY(%s) AND "endedAt" IS NULL',
+                        ("cancelled", int(userId), int(projectId), [str(item) for item in protocolIds]))
+
+    def endAlerts(self, projectId: int, protocolId: str, endedStatus: str) -> List[int]:
+        """The users waiting for this protocol to end, their alerts closed with how it ended."""
+        cursor = self.db.execute('UPDATE assistant_alerts SET "endedAt" = NOW(), "endedStatus" = %s '
+                                 'WHERE "projectId" = %s AND "protocolId" = %s AND "endedAt" IS NULL '
+                                 'RETURNING "userId"', (str(endedStatus), int(projectId), str(protocolId)))
+        return [int(row["userId"]) for row in cursor.fetchall() or []]
+
     # Searching every project the user can see ------------------------------------------------------------------
     @staticmethod
     def _wordsCondition(text: str, words: List[str]):

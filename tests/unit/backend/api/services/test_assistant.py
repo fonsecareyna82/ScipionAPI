@@ -379,3 +379,15 @@ def test_ProjectsNamedByNumberOrByName():
     assert namedProjects(["y en apoferritin_test?"], projects) == {3}
     # A protocol number or a short name is not a project
     assert namedProjects(["compara el 111 con el 137 en ab"], projects) == set()
+
+
+def test_AlertsAreProposedOnlyWhenGiven():
+    asked = []
+    propose = dict(proposeRelaunch=lambda *a: {}, proposeStop=lambda *a: {}, proposeNextStep=lambda *a: {})
+    names = {tool["function"]["name"] for tool in tools(**propose).definitions()}
+    assert "propose_alert" not in names
+    agentTools = tools(proposeAlert=lambda *args: asked.append(args) or {"action": "alert", "protocols": []},
+                       **propose)
+    assert {"propose_alert", "propose_unalert"} <= {tool["function"]["name"] for tool in agentTools.definitions()}
+    agentTools.call("propose_unalert", json.dumps({"projectId": 7, "protocolIds": [137], "reason": "done"}))
+    assert asked == [(7, ["137"], "done", True)] and agentTools.proposals[0]["action"] == "alert"

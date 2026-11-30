@@ -72,7 +72,7 @@ def projectShared(db, sharer: Dict[str, Any], projectId: int, projectPath: Any, 
 
 def runEnded(db, runId: int, status: str) -> List[int]:
     """A protocol run ended: a failure is told to who launched it and the project's owner; a long run that
-    finished, to who launched it."""
+    finished, to who launched it; any end, to who asked the assistant to be told of it."""
     try:
         run = NotificationsPostgresqlMapper(db).runOf(int(runId))
     except Exception:
@@ -84,6 +84,7 @@ def runEnded(db, runId: int, status: str) -> List[int]:
     project = _projectName(run.get("projectPath"))
     link = "/project/load/%s?protocol=%s" % (run["projectId"], run["protocolId"]) if run.get("projectId") else ""
     status = str(status or "").lower()
+    told = _toldAsAsked(db, run, label, project, link, status)
     if status == "failed":
         from app.backend.api.services.protocol_failure import causeOfRun
 
@@ -97,15 +98,35 @@ def runEnded(db, runId: int, status: str) -> List[int]:
             title = "%s failed in %s" % (label, project)
             body = "The protocol %s (%s) failed in the project %s. Its Summary shows the error." % (
                 label, run.get("protocolClassName") or "", project)
-        return _notify(db, [run.get("userId"), run.get("ownerId")], "protocol.failed", title, body, link)
+        return told + _notify(db, [run.get("userId"), run.get("ownerId")], "protocol.failed", title, body, link)
     if status == "finished":
         started, ended = run.get("startedAt"), run.get("endedAt") or datetime.now(timezone.utc)
         minutes = (ended - started).total_seconds() / 60 if started else 0
         if minutes >= LONG_RUN_MINUTES:
-            return _notify(db, [run.get("userId")], "protocol.finished", "%s finished in %s" % (label, project),
+            return told + _notify(db, [run.get("userId")], "protocol.finished", "%s finished in %s" % (label, project),
                            "The protocol %s finished in the project %s after %d minutes." % (
                                label, project, int(minutes)), link)
-    return []
+    return told
+
+
+ENDINGS = {"finished": "finished", "failed": "failed", "aborted": "was stopped"}
+
+
+def _toldAsAsked(db, run: Dict[str, Any], label: str, project: str, link: str, status: str) -> List[int]:
+    """Who asked the assistant to be told of this protocol's end hears of it, however it ended."""
+    if not run.get("projectId") or status not in ENDINGS:
+        return []
+    try:
+        from app.backend.mapper.assistant_mapper import AssistantPostgresqlMapper
+
+        userIds = AssistantPostgresqlMapper(db).endAlerts(int(run["projectId"]), str(run.get("protocolId")), status)
+    except Exception:
+        logger.warning("Could not read who waits for run %s to end", run.get("id"), exc_info=True)
+        return []
+    return _notify(db, userIds, "protocol.ended", "#%s %s %s in %s" % (
+        run.get("protocolId"), label, ENDINGS[status], project),
+        "The protocol #%s %s %s in the project %s, as you asked to be told." % (
+            run.get("protocolId"), label, ENDINGS[status], project), link)
 
 
 # The facility ---------------------------------------------------------------------------------------------

@@ -848,3 +848,23 @@ def test_PlainOutputsAreReadWithTheirValue(router):
     assert router._outputsRead(outputs) == [
         {"outputName": "boxSizeEven", "setClassName": "Integer", "size": None, "value": "184"},
         {"outputName": "outputMovies", "setClassName": "SetOfMovies", "size": 30}]
+
+
+def test_ToldWhenProtocolsEndAndNoLonger(applying, monkeypatch):
+    rows = {"137": {"protocolId": "137", "label": "3D H", "className": "Prot3D", "status": "running"},
+            "111": {"protocolId": "111", "label": "3D H", "className": "Prot3D", "status": "finished"}}
+    alerts = []
+    monkeypatch.setattr(_Usage, "protocol", lambda self, projectId, protocolId: rows.get(str(protocolId)))
+    monkeypatch.setattr(_Usage, "activeAlerts", lambda self, userId, projectId: list(alerts), raising=False)
+    monkeypatch.setattr(_Usage, "addAlerts", lambda self, userId, projectId, ids: alerts.extend(ids), raising=False)
+    monkeypatch.setattr(_Usage, "cancelAlerts", lambda self, userId, projectId, ids: [alerts.remove(item)
+                                                                                     for item in ids], raising=False)
+    client = _client(applying, ["assistant.use"])
+    body = {"action": "alert", "projectId": 7, "protocolId": "137", "protocolIds": ["#137"]}
+    assert client.post("/help-chat/actions/apply", json=body).json() == {"ok": True, "protocols": ["137"]}
+    assert alerts == ["137"]
+    # Asked again, or for one that already ended: refused
+    assert client.post("/help-chat/actions/apply", json=body).status_code == 409
+    assert client.post("/help-chat/actions/apply", json=dict(body, protocolIds=["111"])).status_code == 409
+    assert client.post("/help-chat/actions/apply", json=dict(body, action="unalert")).json()["ok"] is True
+    assert alerts == []

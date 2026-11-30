@@ -98,6 +98,31 @@ def test_AFailedRunIsToldToWhoLaunchedItAndTheOwnerAndALongOneToWhoChose(world):
     db.execute('DELETE FROM notification_preferences WHERE "userId" = %s', (users["Luis"],))
 
 
+def test_WhoAskedIsToldOnceWhenTheProtocolEnds(world):
+    from app.backend.mapper.assistant_mapper import AssistantPostgresqlMapper
+    from app.backend.mapper.compute_usage_mapper import ComputeUsagePostgresqlMapper
+
+    db, users = world["db"], world["users"]
+    alerts = AssistantPostgresqlMapper(db)
+    alerts.addAlerts(users["Marta"], world["projectId"], ["7", "7", "8"])
+    assert alerts.activeAlerts(users["Marta"], world["projectId"]) == ["7", "8"]
+    alerts.cancelAlerts(users["Marta"], world["projectId"], ["8"])
+    runs = ComputeUsagePostgresqlMapper(db)
+    runId = runs.startRun({"projectId": world["projectId"], "projectPath": "/data/Workflow_2D", "protocolId": "7",
+                           "protocolClassName": "ProtMotionCorr", "protocolLabel": "motioncor",
+                           "userId": users["Luis"], "executionId": None, "coordinatorRunId": None, "host": "h",
+                           "queueName": None, "queueJobId": None, "gpus": 0, "gpuIds": "", "threads": 1, "mpi": 1,
+                           "streaming": False})
+    runs.endRun(runId, "finished")
+    notify_events.runEnded(db, runId, "finished")
+    notify_events.runEnded(db, runId, "finished")
+
+    notices = _notices(world, users["Marta"])
+    assert [notice["kind"] for notice in notices] == ["protocol.ended"]
+    assert notices[0]["title"] == "#7 motioncor finished in Workflow_2D"
+    assert alerts.activeAlerts(users["Marta"], world["projectId"]) == []
+
+
 def test_AForgottenPasswordIsResetOnceWithTheMailedLink(world, monkeypatch):
     import smtplib
 
