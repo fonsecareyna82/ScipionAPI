@@ -57,7 +57,10 @@ CONTRACT = ("The script runs in a folder of its own, with the variable inputs (a
             "look near the edges. Anything else has its values by their names, \"file\" and \"index\" "
             "if it has a file, and \"samplingRate\" if any. It writes its results in output/: volume.mrc becomes "
             "the protocol's output volume (pixel size of the first input that has one); mask.mrc becomes its "
-            "output mask (a 3D mask, values 0 to 1 with a soft edge if wanted, that protocols taking a mask accept); "
+            "output mask (values 0 to 1 with a soft edge if wanted, that protocols taking a mask accept: a 2D mask "
+            "when it is one image, e.g. a circle; a 3D one for a volume, e.g. a sphere); write maps with "
+            "'with mrcfile.new(\"output/x.mrc\", overwrite=True) as handle: handle.set_data(array.astype("
+            "numpy.float32))' and never set their pixel size (the protocol gives it to its outputs); "
             "any other .mrc there "
             "becomes its output set of volumes (several maps, in the order of their names); result.txt is shown in "
             "its summary; .png or .jpg plots there are shown in the summary as images (in the order of their "
@@ -149,6 +152,15 @@ def checkInputsReadAsCsv(code: str) -> None:
                                 % node.lineno)
 
 
+def checkMrcfileUse(code: str) -> None:
+    """ProposalError for a pixel size set as mrcfile has no way to (handle.voxel_size.set(...))."""
+    for node in ast.walk(ast.parse(code)):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "set"
+                and isinstance(node.func.value, ast.Attribute) and node.func.value.attr == "voxel_size"):
+            raise ProposalError("Line %s calls voxel_size.set(), which mrcfile does not have: leave the pixel size "
+                                "out (the protocol gives it to its outputs). Write it again." % node.lineno)
+
+
 def checkNewLines(code: str) -> None:
     """ProposalError when a text of the script has a backslash and an n written where a new line was meant (the
     script escaped twice), which would write them as they are."""
@@ -230,6 +242,7 @@ def plan(inputs: Any, script: Any, operation: Any, title: Any, canRun: bool,
     checkImports(code)
     checkUndefinedModules(code)
     checkInputsReadAsCsv(code)
+    checkMrcfileUse(code)
     checkNewLines(code)
     words = " ".join(str(operation or "").split())
     if not words:

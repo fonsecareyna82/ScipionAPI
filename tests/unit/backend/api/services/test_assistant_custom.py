@@ -148,3 +148,12 @@ def test_AnInputIsNotReadAsAStarFile():
         _plan([{"protocolId": "46"}], script=script)
     # A STAR file of its own is fine
     assistant_custom.checkInputsReadAsCsv("import emtable\nt = emtable.Table(fileName='/data/run_data.star')\n")
+
+
+def test_APixelSizeSetAsMrcfileCannotIsSaid():
+    script = ("import mrcfile\nimport numpy as np\n"
+              "with mrcfile.new('output/mask.mrc', overwrite=True) as mrc:\n"
+              "    mrc.set_data(np.zeros((4, 4), dtype=np.float32))\n    mrc.voxel_size.set(0.79)\n")
+    with pytest.raises(ProposalError, match="Line 5 calls voxel_size.set"):
+        _plan([{"protocolId": "46"}], script=script)
+    assistant_custom.checkMrcfileUse("import mrcfile\nwith mrcfile.new('a.mrc') as m:\n    m.voxel_size = 0.79\n")

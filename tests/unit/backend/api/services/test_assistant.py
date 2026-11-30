@@ -199,7 +199,7 @@ def test_AgentOnlyHasReadingTools():
     AssistantAgent(model, tools()).answer("hi", "")
     names = {tool["function"]["name"] for tool in model.sent[0]["tools"]}
     assert names == {"list_projects", "list_protocols", "protocol_details", "protocol_log", "explain_failure",
-                     "search_help"}
+                     "search_help", "offer_choices"}
 
 
 def test_ProjectTheUserCannotSeeIsRefusedToTheModel():
@@ -255,7 +255,9 @@ def test_ContextLineNamesTheProjectAndProtocol():
     assert "project SPA (id 7)" in line and "145" in line and "failed" in line
     # A bare number is a protocol of this project, not another project
     assert "never a project id" in line and "unless the user names another one" in line
-    assert contextLine(None, None) == "The user is not inside a project right now."
+    outside = contextLine(None, None)
+    assert outside.startswith("The user is not inside a project right now.")
+    assert "never offer projects to choose from" in outside
 
 
 def test_NoCreditIsToldApartFromTooManyQuestions():
@@ -418,3 +420,14 @@ def test_TheRuleForOtherGpusComesWithTheProposals():
     propose = dict(proposeRelaunch=lambda *a: {}, proposeStop=lambda *a: {}, proposeNextStep=lambda *a: {})
     AssistantAgent(model, tools(**propose)).answer("hi", "")
     assert "read machine_resources, then propose_relaunch" in model.sent[0]["messages"][0]["content"]
+
+
+def test_ChoicesAreOfferedAsButtons():
+    agentTools = tools()
+    result, step = agentTools.call("offer_choices", json.dumps({"options": [
+        "In the project Workflow_2D_Xmipp", " In the project   SPA ", "In the project Workflow_2D_Xmipp"]}))
+    assert json.loads(result)["shown"] is True and step == "Offered you options"
+    assert agentTools.cards == [{"kind": "choices", "options": ["In the project Workflow_2D_Xmipp",
+                                                                 "In the project SPA"]}]
+    result, _ = agentTools.call("offer_choices", json.dumps({"options": ["only one"]}))
+    assert "two options" in json.loads(result)["error"]
