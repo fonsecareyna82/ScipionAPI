@@ -10,8 +10,9 @@ from app.backend.api.audit import recordAudit
 from app.backend.api.dependencies import getCurrentUser
 from app.backend.api.permissions import checkProjectAccess, hasPermission, requirePermission
 from app.backend.api.services import help_index
-from app.backend.api.services import (assistant_actions, assistant_custom, assistant_new_project, assistant_union,
-                                      custom_code, search_projects, streaming_watch, tutorial_progress)
+from app.backend.api.services import (assistant_actions, assistant_custom, assistant_new_project, assistant_queues,
+                                      assistant_union, custom_code, search_projects, streaming_watch,
+                                      tutorial_progress)
 from app.backend.api.services.assistant_actions import ProposalError
 from app.backend.api.services.assistant_agent import (
     AssistantAgent, AssistantTools, LOG_BYTES, contextLine, namedProjects,
@@ -91,6 +92,8 @@ class ActionPayload(BaseModel):
     conditions: Optional[List[Dict[str, Any]]] = Field(None, max_items=6)
     makes: Optional[str] = Field(None, max_length=100)
     name: Optional[str] = Field(None, max_length=200)
+    # A relaunch's queue: {name, values: [{name, value}]}; name "" to run it without one
+    queue: Optional[Dict[str, Any]] = None
     # The protocols the card listed (a subworkflow, the protocols to tag): the apply refuses if they changed
     protocolIds: Optional[List[str]] = Field(None, max_items=200)
     # The tag's name to add
@@ -328,13 +331,17 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
     def searchHelp(query: str):
         return HelpChat(help_index.protocolsHelp)._search(query, None, False).get("cards") or []
 
-    def proposeRelaunch(projectId: int, protocolId: str, changes: Dict[str, Any], reason: str):
+    def proposeRelaunch(projectId: int, protocolId: str, changes: Dict[str, Any], reason: str, queue: Any = None):
         protocol = workable(projectId, protocolId)
         help_ = help_index.protocolHelp(protocol.get("className"))
         checked = assistant_actions.parameterChanges(protocol.get("params") or {}, help_, changes or {})
         mode, _ = assistant_actions.relaunchModes(protocol.get("status"), bool(checked))
         preflight = _preflight(service, mapper, currentUser, projectId, protocolId, mode)
-        return assistant_actions.relaunchCard(projectId, protocol, help_, changes, preflight, reason)
+        choice = assistant_queues.queueChoice(queue, _serverQueues(mapper, currentUser), protocol.get("params") or {})
+        return assistant_actions.relaunchCard(projectId, protocol, help_, changes, preflight, reason, choice)
+
+    def listQueues():
+        return _serverQueues(mapper, currentUser)
 
     def proposeStop(projectId: int, protocolId: str, reason: str):
         return assistant_actions.stopCard(projectId, workable(projectId, protocolId), reason)
@@ -518,7 +525,7 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
         return resources.forAssistant(resources.resourcesView(mapper.db, currentUser, reports,
                                                               available=bool(reports), error=error))
 
-    reading = {"finalResults": finalResults, "readPage": readPage, "listTemplates": listTemplates, "listChains": listChains,
+    reading = {"finalResults": finalResults, "listQueues": listQueues, "readPage": readPage, "listTemplates": listTemplates, "listChains": listChains,
                "showProtocol": showProtocol,
                "searchProjects": searchProjects, "prepareReport": prepareReport,
                "compareProtocols": compareProtocols,
@@ -796,17 +803,24 @@ def applyAction(payload: ActionPayload, currentUser: dict = Depends(getCurrentUs
                 result = dict(result, errors=list(launched.get("errors") or []))
                 answer["started"] = not launched.get("errors")
     else:
-        # With its inputs, as the protocol form relaunches one
+        # With its inputs, as the protocol form relaunches one, and its queue if the card changed it
+        try:
+            choice = assistant_queues.queueChoice(payload.queue, _serverQueues(mapper, currentUser),
+                                                  protocol.get("params") or {})
+        except ProposalError as error:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
         params = dict(AssistantPostgresqlMapper(mapper.db).pointerParams(payload.projectId, payload.protocolId,
                                                                          forForm=True),
                       **plan["params"])
+        params.update(assistant_queues.formParams(choice))
         result = _executeWorkflow(service, mapper, currentUser, payload.projectId, payload.protocolId,
                                   protocol["className"], params, plan["mode"], plan["scope"])
     errors = [str(error) for error in result.get("errors") or []]
     recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId,
                 str(payload.protocolId), {"action": payload.action, "mode": plan.get("mode"),
                                           "scope": plan.get("scope"), "params": plan.get("params"),
-                                          "newProtocolId": answer.get("newProtocolId"), "errors": errors[:3]})
+                                          "queue": payload.queue, "newProtocolId": answer.get("newProtocolId"),
+                                          "errors": errors[:3]})
     if errors:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="; ".join(errors))
     return answer
@@ -1199,6 +1213,18 @@ def _applyResult(payload: ActionPayload, mapper, currentUser) -> Dict[str, Any]:
     recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, card["protocolId"],
                 {"action": payload.action, "output": card["output"], "note": card["note"]})
     return {"ok": True}
+
+
+def _serverQueues(mapper, currentUser) -> Dict[str, Any]:
+    """The server's queues as the protocol form offers them."""
+    from app.backend.api.services.settings_service import SettingsService
+
+    try:
+        host = SettingsService().getRuntimeHostSettings(mapper, currentUser)
+    except Exception:
+        logger.warning("Could not read the server's queues", exc_info=True)
+        host = {}
+    return assistant_queues.queuesOf(host)
 
 
 def _finalProtocols(mapper, projectId: int) -> List[str]:

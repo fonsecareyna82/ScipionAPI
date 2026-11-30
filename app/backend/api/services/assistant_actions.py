@@ -120,12 +120,13 @@ def relaunchModes(status: str, changed: bool) -> Tuple[str, List[str]]:
 
 
 def relaunchCard(projectId: int, protocol: Dict[str, Any], help_: Optional[Dict[str, Any]], changes: Dict[str, Any],
-                 preflight: Dict[str, Any], reason: str = "") -> Dict[str, Any]:
+                 preflight: Dict[str, Any], reason: str = "", queue: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """queue: the queue it goes to, checked (assistant_queues.queueChoice); None leaves it as it is."""
     if any(name in NAME_PARAMS for name in changes or {}):
         raise ProposalError("A relaunch does not rename: use propose_rename for the name or the comment; it "
                             "changes them without launching anything")
     checked = parameterChanges(protocol.get("params") or {}, help_, changes or {})
-    if changes and not checked:
+    if changes and not checked and queue is None:
         raise ProposalError("Those are already the protocol's values; nothing would change")
     mode, modes = relaunchModes(protocol.get("status"), bool(checked))
     rootId = str(protocol["protocolId"])
@@ -136,7 +137,8 @@ def relaunchCard(projectId: int, protocol: Dict[str, Any], help_: Optional[Dict[
     return {"kind": "action", "action": "relaunch", "projectId": int(projectId), "protocolId": rootId,
             "label": protocol.get("label") or "", "className": protocol.get("className") or "",
             "status": protocol.get("status") or "", "mode": mode, "modes": modes, "changes": checked,
-            "children": children, "reason": str(reason or "")[:500]}
+            "children": children, "reason": str(reason or "")[:500],
+            **({"queue": queue} if queue is not None else {})}
 
 
 def stopCard(projectId: int, protocol: Dict[str, Any], reason: str = "") -> Dict[str, Any]:

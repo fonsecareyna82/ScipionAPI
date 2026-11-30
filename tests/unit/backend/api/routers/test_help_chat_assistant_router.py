@@ -1001,3 +1001,23 @@ def test_AFinalResultIsMarkedAndUnmarked(applying, monkeypatch):
     assert client.post("/help-chat/actions/apply", json=dict(body, action="unmarkresult")).json() == {"ok": True}
     assert marked == []
     assert client.post("/help-chat/actions/apply", json=dict(body, action="unmarkresult")).status_code == 409
+
+
+def test_ARelaunchGoesToTheQueueTheCardSaid(applying, monkeypatch):
+    settings = importlib.import_module("app.backend.api.services.settings_service")
+    monkeypatch.setattr(settings.SettingsService, "getRuntimeHostSettings", lambda self, mapper, user: {
+        "queues": [{"name": "gpu", "params": [{"variableName": "JOB_TIME", "value": "24", "label": "Time"}]}]},
+        raising=False)
+    _Usage.protocolRow = {"protocolId": "37", "label": "2D", "className": "Prot2D", "status": "failed",
+                          "params": {"numberOfClasses": 50}}
+    client = _client(applying, ["assistant.use"])
+    body = {"action": "relaunch", "projectId": 7, "protocolId": "37", "mode": "restart", "scope": "single",
+            "queue": {"name": "gpu", "values": [{"name": "JOB_TIME", "value": "12"}]}}
+    assert client.post("/help-chat/actions/apply", json=body).status_code == 200
+    params = _Service.calls[-1][1]["params"]
+    assert params["_useQueue"] is True and params["_queueName"] == "gpu"
+    assert params["_queueParams"] == {"JOB_TIME": "12"} and params["inputParticles"] == "22.outputParticles"
+    # A queue the server does not have: refused, nothing launched
+    _Service.calls = []
+    refused = client.post("/help-chat/actions/apply", json=dict(body, queue={"name": "fast"}))
+    assert refused.status_code == 409 and _Service.calls == []

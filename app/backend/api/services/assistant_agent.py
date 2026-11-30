@@ -97,6 +97,15 @@ PROPOSAL_TOOLS = [
                                "name": {"type": "string"},
                                "value": {"type": "string", "description": "The new value, as text"}},
                                "required": ["name", "value"]}},
+               "queue": {"type": "object", "description": "Only to send it to a queue of the cluster or change its "
+                                                          "queue values (list_queues gives them): the queue's name "
+                                                          "and the values asked; name 'none' to run it without a "
+                                                          "queue. Leave out to keep it as it is.",
+                         "properties": {"name": {"type": "string"},
+                                        "values": {"type": "array", "items": {"type": "object", "properties": {
+                                            "name": {"type": "string", "description": "As list_queues names it"},
+                                            "value": {"type": "string"}}, "required": ["name", "value"]}}},
+                         "required": ["name"]},
                "reason": {"type": "string", "description": "One sentence for the user: why"}},
               ["projectId", "protocolId", "changes", "reason"]),
     _function("propose_stop", "Propose stopping a running or waiting protocol.",
@@ -365,8 +374,10 @@ PROPOSE_RULE = ("- You can propose a relaunch, a stop, a copy (of a protocol or 
                 "- To run a protocol on other GPUs or with other threads or MPI (asked, or after it ran out of GPU "
                 "memory or memory), read machine_resources, then propose_relaunch changing its own parameters for "
                 "them (e.g. gpuList, numberOfThreads, numberOfMpi, as protocol_details names them; only the ones it "
-                "has). Prefer free GPUs with enough memory and say which you chose and why. Sending it to a queue "
-                "cannot be done from the chat yet: the user does it in the protocol's form.")
+                "has). Prefer free GPUs with enough memory and say which you chose and why.\n"
+                "- To send a protocol to a queue of the cluster (or change its queue values: memory, time…), read "
+                "list_queues, then propose_relaunch with queue: the queue's name and only the values the user said "
+                "(the others keep their defaults); name 'none' runs it without a queue.")
 TEMPLATE_RULE = ("- To process further from what a project has (e.g. particles to a volume), use the facility's "
                  "templates. Unless the user names the template, call list_templates with the protocol and output "
                  "to start from, show them the options that take it (name, how many protocols each adds, its key "
@@ -410,6 +421,11 @@ COMPARE_TOOL = _function(
     {"projectId": _PROJECT, "protocolIds": {"type": "array", "items": {"type": "string"},
                                             "description": "Two to four protocol ids of the project"}},
     ["projectId", "protocolIds"])
+
+QUEUES_TOOL = _function(
+    "list_queues", "The queues of the cluster this server sends protocols to (as the protocol form offers them): "
+                   "each with its values (name, label, default), whether a queue is mandatory and the default one. "
+                   "Read it before proposing a relaunch in a queue.", {}, [])
 
 RESOURCES_TOOL = _function(
     "machine_resources", "The machines now: cores, load and memory of each, and each GPU (its number, free, busy or "
@@ -510,6 +526,7 @@ STEP_LABELS = {
     "compare_protocols": "Compared protocols of project {projectId}",
     "show_in_graph": "Showed protocol {protocolId} in the graph",
     "machine_resources": "Looked at the machines' GPUs and memory",
+    "list_queues": "Looked at the cluster's queues",
     "server_log": "Read the server's {which} log",
     "list_chains": "Looked at the chains of project {projectId}",
     "propose_template": "Proposed a template for project {projectId}",
@@ -618,6 +635,7 @@ class AssistantTools:
                  proposeImport: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
                  proposeUnion: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
                  finalResults: Optional[Callable[[int], List[Dict[str, Any]]]] = None,
+                 listQueues: Optional[Callable[[], Dict[str, Any]]] = None,
                  proposeResult: Optional[Callable[..., Dict[str, Any]]] = None):
         self._calls = {
             "list_projects": lambda args: {"projects": listProjects()},
@@ -676,7 +694,7 @@ class AssistantTools:
             self._calls.update({
                 "propose_relaunch": lambda args: self._proposed(proposeRelaunch(
                     int(args["projectId"]), str(args["protocolId"]), changesOf(args.get("changes")),
-                    str(args.get("reason") or ""))),
+                    str(args.get("reason") or ""), **({"queue": args["queue"]} if args.get("queue") else {}))),
                 "propose_stop": lambda args: self._proposed(proposeStop(
                     int(args["projectId"]), str(args["protocolId"]), str(args.get("reason") or ""))),
                 "propose_next_step": lambda args: self._proposed(proposeNextStep(
@@ -729,6 +747,9 @@ class AssistantTools:
             self._calls["propose_unalert"] = lambda args: self._proposed(proposeAlert(
                 int(args["projectId"]), [str(item) for item in args.get("protocolIds") or []],
                 str(args.get("reason") or ""), True))
+        self.canReadQueues = listQueues is not None
+        if self.canReadQueues:
+            self._calls["list_queues"] = lambda args: listQueues()
         self.canReadResults = finalResults is not None
         if self.canReadResults:
             self._calls["final_results"] = lambda args: {"results": finalResults(int(args["projectId"]))}
@@ -818,6 +839,7 @@ class AssistantTools:
             + ([SHOW_TOOL] if self.canShow else []) \
             + ([RESOURCES_TOOL] if self.canReadResources else []) \
             + ([RESULTS_TOOL] if self.canReadResults else []) \
+            + ([QUEUES_TOOL] if self.canReadQueues else []) \
             + (TEMPLATE_READ_TOOLS if self.canReadTemplates else [])
         if not self.canPropose:
             return reading
@@ -840,7 +862,7 @@ class AssistantTools:
                                               "missing", "next", "kept", "removed", "total", "makes", "launch",
                                               "tag", "newTag", "waitFor", "count", "pattern", "missing", "hours",
                                               "watched", "title", "inputs", "bytes", "launchable",
-                                              "removeDuplicates", "output", "note") if key in card}
+                                              "removeDuplicates", "output", "note", "queue") if key in card}
         if "protocols" in card:
             summary["protocols"] = [item["protocolId"] for item in card["protocols"]]
         if "items" in card:
