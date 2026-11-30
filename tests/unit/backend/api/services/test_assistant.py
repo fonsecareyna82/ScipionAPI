@@ -7,6 +7,7 @@ from app.backend.api.services import assistant_settings
 from app.backend.api.services.assistant_agent import (
     MAX_ROUNDS, AssistantAgent, AssistantTools, contextLine, historyMessages, namedProjects,
 )
+from app.backend.api.services import resources as resourcesModule
 from app.backend.api.services.assistant_provider import AssistantProvider, AssistantProviderError
 from app.backend.api.services.assistant_settings import AssistantSettings, decryptKey
 
@@ -391,3 +392,29 @@ def test_AlertsAreProposedOnlyWhenGiven():
     assert {"propose_alert", "propose_unalert"} <= {tool["function"]["name"] for tool in agentTools.definitions()}
     agentTools.call("propose_unalert", json.dumps({"projectId": 7, "protocolIds": [137], "reason": "done"}))
     assert asked == [(7, ["137"], "done", True)] and agentTools.proposals[0]["action"] == "alert"
+
+
+def test_TheMachinesAreReadToChooseGpus():
+    view = {"available": True, "waiting": [{}], "machines": [{
+        "hostname": "node1", "cpuCount": 20, "load1": 1.5, "memoryTotalBytes": 32 * 1024 ** 3,
+        "memoryAvailableBytes": 16 * 1024 ** 3, "runs": 1,
+        "gpus": [{"index": "0", "name": "RTX", "state": "busy", "memoryTotalBytes": 8 * 1024 ** 3,
+                  "memoryUsedBytes": 6 * 1024 ** 3, "uses": [{"kind": "other", "pid": 4}]}]}]}
+    short = resourcesModule.forAssistant(view)
+    assert short == {"available": True, "waitingProtocols": 1, "machines": [{
+        "machine": "node1", "cpuCores": 20, "load": 1.5, "memoryGB": 32.0, "memoryFreeGB": 16.0, "runs": 1,
+        "gpus": [{"gpu": "0", "name": "RTX", "state": "busy", "memoryGB": 8.0, "memoryUsedGB": 6.0}]}]}
+    assert resourcesModule.forAssistant({"available": False})["available"] is False
+    agentTools = tools(machineResources=lambda: short)
+    assert "machine_resources" in {tool["function"]["name"] for tool in agentTools.definitions()}
+    result, step = agentTools.call("machine_resources", "{}")
+    assert json.loads(result)["machines"][0]["gpus"][0]["state"] == "busy"
+    assert step == "Looked at the machines' GPUs and memory"
+    assert "machine_resources" not in {tool["function"]["name"] for tool in tools().definitions()}
+
+
+def test_TheRuleForOtherGpusComesWithTheProposals():
+    model = ScriptedModel([{"content": "ok"}])
+    propose = dict(proposeRelaunch=lambda *a: {}, proposeStop=lambda *a: {}, proposeNextStep=lambda *a: {})
+    AssistantAgent(model, tools(**propose)).answer("hi", "")
+    assert "read machine_resources, then propose_relaunch" in model.sent[0]["messages"][0]["content"]

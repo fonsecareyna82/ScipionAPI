@@ -145,3 +145,28 @@ def resourcesView(db, user: Dict[str, Any], reports: List[Dict[str, Any]], avail
 
     return {"available": available, "error": error, "seeAll": seeAll, "machines": machines,
             "runs": list(runsOut.values()), "waiting": waiting}
+
+
+GIB = 1024 ** 3
+
+
+def _gib(value: Any) -> Optional[float]:
+    return round(int(value) / GIB, 1) if value is not None else None
+
+
+def forAssistant(view: Dict[str, Any]) -> Dict[str, Any]:
+    """The machines now, short, for the AI assistant to choose GPUs, threads or MPI: each GPU free, busy or reserved
+    with its memory, and the cores, load and memory of each machine."""
+    if not view.get("available"):
+        return {"available": False, "error": view.get("error") or "The machines are not reporting now"}
+    machines = []
+    for machine in view.get("machines") or []:
+        machines.append({
+            "machine": machine.get("hostname"), "cpuCores": machine.get("cpuCount"), "load": machine.get("load1"),
+            "memoryGB": _gib(machine.get("memoryTotalBytes")), "memoryFreeGB": _gib(machine.get("memoryAvailableBytes")),
+            "runs": machine.get("runs"),
+            "gpus": [{"gpu": gpu.get("index"), "name": gpu.get("name"), "state": gpu.get("state"),
+                      "memoryGB": _gib(gpu.get("memoryTotalBytes")), "memoryUsedGB": _gib(gpu.get("memoryUsedBytes"))}
+                     for gpu in machine.get("gpus") or []],
+        })
+    return {"available": True, "machines": machines, "waitingProtocols": len(view.get("waiting") or [])}

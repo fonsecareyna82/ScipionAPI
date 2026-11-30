@@ -77,7 +77,7 @@ class _Usage:
     def protocol(self, projectId, protocolId):
         return _Usage.protocolRow
 
-    def pointerParams(self, projectId, protocolId):
+    def pointerParams(self, projectId, protocolId, forForm=False):
         return {"inputParticles": "22.outputParticles"}
 
     def totals(self, days):
@@ -797,7 +797,7 @@ def _customRows(monkeypatch, module, added):
     rows = {"45": {"protocolId": "45", "label": "refine", "className": "ProtRefine", "status": "finished"}}
     monkeypatch.setattr(_Usage, "protocol", lambda self, projectId, protocolId: rows.get(str(protocolId)))
     monkeypatch.setattr(_Usage, "topProtocolId", lambda self, projectId: 60, raising=False)
-    monkeypatch.setattr(_Usage, "pointerParams", lambda self, projectId, protocolId: {"inputs": "45.outputVolume"})
+    monkeypatch.setattr(_Usage, "pointerParams", lambda self, projectId, protocolId, forForm=False: {"inputs": "45.outputVolume"})
     monkeypatch.setattr(module.HelpChatPostgresqlMapper, "protocolOutputs", lambda self, p, q: [
         {"outputName": "outputVolume", "setClassName": "Volume"},
         {"outputName": "outputParticles", "setClassName": "SetOfParticles"}] if str(q) == "45" else [])

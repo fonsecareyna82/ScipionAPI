@@ -293,7 +293,12 @@ PROPOSE_RULE = ("- You can propose a relaunch, a stop, a copy (of a protocol or 
                 "user asks for it or it clearly solves their problem. A proposal does nothing by itself: the user "
                 "sees a card and applies it or not. Never say that something was done, launched, copied, stopped or "
                 "deleted. One proposal per action; read protocol_details first to use the real parameter names. You "
-                "cannot change inputs, users or settings, nor delete projects.")
+                "cannot change inputs, users or settings, nor delete projects.\n"
+                "- To run a protocol on other GPUs or with other threads or MPI (asked, or after it ran out of GPU "
+                "memory or memory), read machine_resources, then propose_relaunch changing its own parameters for "
+                "them (e.g. gpuList, numberOfThreads, numberOfMpi, as protocol_details names them; only the ones it "
+                "has). Prefer free GPUs with enough memory and say which you chose and why. Sending it to a queue "
+                "cannot be done from the chat yet: the user does it in the protocol's form.")
 TEMPLATE_RULE = ("- To process further from what a project has (e.g. particles to a volume), use the facility's "
                  "templates. Unless the user names the template, call list_templates with the protocol and output "
                  "to start from, show them the options that take it (name, how many protocols each adds, its key "
@@ -337,6 +342,11 @@ COMPARE_TOOL = _function(
     {"projectId": _PROJECT, "protocolIds": {"type": "array", "items": {"type": "string"},
                                             "description": "Two to four protocol ids of the project"}},
     ["projectId", "protocolIds"])
+
+RESOURCES_TOOL = _function(
+    "machine_resources", "The machines now: cores, load and memory of each, and each GPU (its number, free, busy or "
+                         "reserved, and its memory). Read it before proposing other GPUs, threads or MPI for a "
+                         "relaunch, e.g. after a protocol ran out of GPU memory.", {}, [])
 
 SHOW_TOOL = _function(
     "show_in_graph", "Show a protocol to the user: the project's graph centres on it and selects it. Call it when "
@@ -430,6 +440,7 @@ STEP_LABELS = {
     "prepare_report": "Prepared the report of project {projectId}",
     "compare_protocols": "Compared protocols of project {projectId}",
     "show_in_graph": "Showed protocol {protocolId} in the graph",
+    "machine_resources": "Looked at the machines' GPUs and memory",
     "server_log": "Read the server's {which} log",
     "list_chains": "Looked at the chains of project {projectId}",
     "propose_template": "Proposed a template for project {projectId}",
@@ -526,7 +537,8 @@ class AssistantTools:
                  proposeNewProject: Optional[Callable[..., Dict[str, Any]]] = None,
                  proposeWatch: Optional[Callable[..., Dict[str, Any]]] = None,
                  proposeCustom: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
-                 proposeAlert: Optional[Callable[..., Dict[str, Any]]] = None):
+                 proposeAlert: Optional[Callable[..., Dict[str, Any]]] = None,
+                 machineResources: Optional[Callable[[], Dict[str, Any]]] = None):
         self._calls = {
             "list_projects": lambda args: {"projects": listProjects()},
             "list_protocols": lambda args: {"protocols": listProtocols(int(args["projectId"]))},
@@ -554,6 +566,9 @@ class AssistantTools:
             self._calls["compare_protocols"] = lambda args: self._compared(compareProtocols(
                 int(args["projectId"]), [str(pid) for pid in args.get("protocolIds") or []]))
         # A protocol shown in the project's graph
+        self.canReadResources = machineResources is not None
+        if self.canReadResources:
+            self._calls["machine_resources"] = lambda args: machineResources()
         self.canShow = showProtocol is not None
         if self.canShow:
             self._calls["show_in_graph"] = lambda args: self._shown(showProtocol(int(args["projectId"]),
@@ -703,6 +718,7 @@ class AssistantTools:
             + ([SEARCH_TOOL] if self.canSearch else []) + ([REPORT_TOOL] if self.canReport else []) \
             + ([COMPARE_TOOL] if self.canCompare else []) + ([SERVER_LOG_TOOL] if self.isAdmin else []) \
             + ([SHOW_TOOL] if self.canShow else []) \
+            + ([RESOURCES_TOOL] if self.canReadResources else []) \
             + (TEMPLATE_READ_TOOLS if self.canReadTemplates else [])
         if not self.canPropose:
             return reading

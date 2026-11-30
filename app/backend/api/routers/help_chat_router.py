@@ -465,10 +465,19 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
             raise ProposalError("There is no protocol %s in that project" % protocolId)
         return {"projectId": int(projectId), "protocolId": str(row["protocolId"]), "label": row.get("label") or ""}
 
+    def machineResources():
+        from app.backend.api.services import resources
+        from app.backend.api.services.job_monitoring_service import JobMonitoringService
+
+        reports, error = JobMonitoringService().getNodeResources(timeout=2.0)
+        return resources.forAssistant(resources.resourcesView(mapper.db, currentUser, reports,
+                                                              available=bool(reports), error=error))
+
     reading = {"readPage": readPage, "listTemplates": listTemplates, "listChains": listChains,
                "showProtocol": showProtocol,
                "searchProjects": searchProjects, "prepareReport": prepareReport,
                "compareProtocols": compareProtocols,
+               "machineResources": machineResources,
                # The server's logs only for who runs the installation
                "serverLog": serverLog if (hasPermission(currentUser, "settings.manage")
                                          or hasPermission(currentUser, "jobs.manage")) else None}
@@ -721,7 +730,7 @@ def applyAction(payload: ActionPayload, currentUser: dict = Depends(getCurrentUs
             if plan["params"]:
                 # With the copy's inputs, as the form saves: a save without them leaves them empty
                 params = dict(AssistantPostgresqlMapper(mapper.db).pointerParams(payload.projectId,
-                                                                                 answer["newProtocolId"]),
+                                                                                 answer["newProtocolId"], forForm=True),
                               **plan["params"])
                 _, saveErrors = service.saveProtocol(mapper, payload.projectId, answer["newProtocolId"],
                                                      protocol["className"], params, setToSave=True,
@@ -734,7 +743,8 @@ def applyAction(payload: ActionPayload, currentUser: dict = Depends(getCurrentUs
                 answer["started"] = not launched.get("errors")
     else:
         # With its inputs, as the protocol form relaunches one
-        params = dict(AssistantPostgresqlMapper(mapper.db).pointerParams(payload.projectId, payload.protocolId),
+        params = dict(AssistantPostgresqlMapper(mapper.db).pointerParams(payload.projectId, payload.protocolId,
+                                                                         forForm=True),
                       **plan["params"])
         result = _executeWorkflow(service, mapper, currentUser, payload.projectId, payload.protocolId,
                                   protocol["className"], params, plan["mode"], plan["scope"])
@@ -751,7 +761,8 @@ def applyAction(payload: ActionPayload, currentUser: dict = Depends(getCurrentUs
 def _launchCopy(service, mapper, currentUser, projectId: int, protocolId: str, className: str,
                 params: Dict[str, Any], scope: str) -> Dict[str, Any]:
     """Launch a copy just made, with its inputs, as the protocol form launches a new protocol."""
-    full = dict(AssistantPostgresqlMapper(mapper.db).pointerParams(projectId, protocolId), **(params or {}))
+    full = dict(AssistantPostgresqlMapper(mapper.db).pointerParams(projectId, protocolId, forForm=True),
+                **(params or {}))
     return _executeWorkflow(service, mapper, currentUser, projectId, protocolId, className, full, "restart", scope)
 
 
@@ -929,7 +940,7 @@ def _applyMany(payload: ActionPayload, service, mapper, currentUser) -> Dict[str
     else:
         classes = {str(item["protocolId"]): item.get("className") for item in protocols}
         for protocolId in plan["ids"]:
-            params = helper.pointerParams(payload.projectId, protocolId)
+            params = helper.pointerParams(payload.projectId, protocolId, forForm=True)
             result = _executeWorkflow(service, mapper, currentUser, payload.projectId, protocolId,
                                       classes[protocolId], params, plan["modes"][protocolId], plan["scope"])
             errors = [str(error) for error in result.get("errors") or []]
@@ -1058,7 +1069,7 @@ def _applyCustom(payload: ActionPayload, service, mapper, currentUser) -> Dict[s
         errors = _errorTexts(error.detail) or ["The protocol was not added"]
     launched = False
     if protocolId is not None and not errors:
-        params = helper.pointerParams(payload.projectId, protocolId)
+        params = helper.pointerParams(payload.projectId, protocolId, forForm=True)
         # Its inputs are a list, also when there is one
         if isinstance(params.get("inputs"), str):
             params["inputs"] = [params["inputs"]]
@@ -1145,7 +1156,8 @@ def _applySchedule(payload: ActionPayload, service, mapper, currentUser) -> Dict
     except (ProposalError, PermissionError) as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
     ids = [item["protocolId"] for item in card["waitFor"]]
-    params = dict(AssistantPostgresqlMapper(mapper.db).pointerParams(payload.projectId, payload.protocolId),
+    params = dict(AssistantPostgresqlMapper(mapper.db).pointerParams(payload.projectId, payload.protocolId,
+                                                                     forForm=True),
                   _prerequisites=assistant_actions.prerequisitesWith(
                       (protocol.get("params") or {}).get("_prerequisites"), ids))
     try:

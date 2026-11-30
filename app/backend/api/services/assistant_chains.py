@@ -233,7 +233,7 @@ class TemplateChains:
                 # With its inputs, as the protocol form launches one: without them the save empties them
                 self.service.launchProtocol(mapper=self.mapper, projectId=projectId, protocolId=protocolId,
                                             protocolClassName=row.get("className"),
-                                            params=self.db.pointerParams(projectId, protocolId),
+                                            params=self.db.pointerParams(projectId, protocolId, forForm=True),
                                             executeMode="schedule", currentUserId=self.currentUser.get("id"),
                                             protocolIdIsScipionId=True)
                 launched.append(protocolId)

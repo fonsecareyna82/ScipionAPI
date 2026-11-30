@@ -48,3 +48,19 @@ def test_HowARunEndedIsToldToWhoAsked(monkeypatch):
     assert notices == [([9], "protocol.ended", "#137 3D H was stopped in Workflow_2D")]
     # A run still going on is not an end
     assert notify_events.runEnded(None, 5, "running") == [] and len(ended) == 1
+
+
+def test_ANumberTakenFromAnOutputGoesAsTheFormSendsIt():
+    from app.backend.mapper.assistant_mapper import AssistantPostgresqlMapper
+
+    class Db:
+        def fetchAll(self, sql, values):
+            return [{"inputName": "boxSize", "parentProtocolId": "11", "parentOutputName": "boxSizeEven",
+                     "objectClassName": "Integer"},
+                    {"inputName": "inputMicrographs", "parentProtocolId": "20",
+                     "parentOutputName": "outputMicrographs", "objectClassName": "SetOfMicrographs"}]
+
+    mapper = AssistantPostgresqlMapper(Db())
+    assert mapper.pointerParams(7, "199") == {"boxSize": "11.boxSizeEven", "inputMicrographs": "20.outputMicrographs"}
+    assert mapper.pointerParams(7, "199", forForm=True) == {
+        "boxSize": {"pointerMode": True, "value": "11.boxSizeEven"}, "inputMicrographs": "20.outputMicrographs"}

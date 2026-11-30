@@ -49,8 +49,11 @@ ANCESTORS_SQL = """
 """
 
 # A protocol's inputs as the protocol form sends them: "<parent protocol id>.<output>" each, in their order
+# A number or text output (e.g. a box size) that a parameter of another protocol can take
+SCALAR_CLASSES = ("Integer", "Float", "String", "Boolean")
+
 INPUT_REFS_SQL = """
-    SELECT "inputName", "itemIndex", "parentProtocolId", "parentOutputName"
+    SELECT "inputName", "itemIndex", "parentProtocolId", "parentOutputName", "objectClassName"
       FROM protocol_input_refs
      WHERE "projectId" = %s AND "protocolId" = %s
        AND "parentProtocolId" IS NOT NULL AND COALESCE("parentOutputName", '') <> ''
@@ -240,14 +243,23 @@ class AssistantPostgresqlMapper:
     def saveChainProgress(self, projectId: int, chainId: int, passed: List[str], launched: List[str]) -> None:
         self.db.execute(UPDATE_CHAIN_SQL, (json.dumps(passed), json.dumps(launched), int(chainId), int(projectId)))
 
-    def pointerParams(self, projectId: int, protocolId) -> Dict[str, Any]:
-        """{input: "parent.output"} (a list for several), to send with a save or a launch: the protocol form sends
-        them so, and a save without them leaves the protocol's inputs empty."""
+    def pointerParams(self, projectId: int, protocolId, forForm: bool = False) -> Dict[str, Any]:
+        """{input: "parent.output"} (a list for several). forForm: as the protocol form sends them with a save or a
+        launch (a save without them leaves the protocol's inputs empty): a number or text taken from an output
+        (e.g. a box size) goes as {"pointerMode": True, "value": "parent.output"}."""
         values: Dict[str, List[str]] = {}
+        scalars = set()
         for row in self.db.fetchAll(INPUT_REFS_SQL, (int(projectId), str(protocolId))) or []:
             values.setdefault(str(row["inputName"]), []).append(
                 "%s.%s" % (row["parentProtocolId"], row["parentOutputName"]))
-        return {name: refs[0] if len(refs) == 1 else refs for name, refs in values.items()}
+            if row.get("objectClassName") in SCALAR_CLASSES:
+                scalars.add(str(row["inputName"]))
+        params: Dict[str, Any] = {name: refs[0] if len(refs) == 1 else refs for name, refs in values.items()}
+        if forForm:
+            for name in scalars:
+                if isinstance(params[name], str):
+                    params[name] = {"pointerMode": True, "value": params[name]}
+        return params
 
     # Failure notices -------------------------------------------------------------------------------------------
     def failuresToExplain(self, limit: int = 20) -> List[Dict[str, Any]]:

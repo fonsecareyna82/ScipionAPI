@@ -24,7 +24,7 @@ class FakeDb:
     def topProtocolId(self, projectId):
         return 148
 
-    def pointerParams(self, projectId, protocolId):
+    def pointerParams(self, projectId, protocolId, forForm=False):
         return {"inputParticles": "22.outputParticles"} if str(protocolId) == "200" else {}
 
     def addChain(self, projectId, userId, templateId, title, protocolIds, parents, stops, launched):
