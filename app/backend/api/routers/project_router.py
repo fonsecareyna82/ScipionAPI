@@ -323,6 +323,17 @@ def createProject(
     return project
 
 
+@router.get("/import/{importId}", response_model=Any)
+def getProjectImportProgress(importId: str, currentUser=Depends(getCurrentUser)):
+    """How far an import of this user has gone: its step and how much of it is done (404 until it starts)."""
+    from app.backend.api.services import import_progress
+
+    state = import_progress.read(currentUser["id"], importId)
+    if state is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such import")
+    return JSONResponse(state, headers={"Cache-Control": "no-store"})
+
+
 @router.post("/import", response_model=ProjectImportOut, status_code=status.HTTP_201_CREATED)
 def importProject(
     projectData: ProjectImportIn,

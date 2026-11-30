@@ -46,7 +46,9 @@ class RuntimeProjectImportService:
                 [int, str],
                 Dict[str, Any],
             ],
+            progress=None,
     ) -> Dict[str, Any]:
+        """progress: an ImportProgress told how the copy goes (None: nobody waits for it)."""
         sourcePath = Path(sourcePath).expanduser().resolve(strict=True)
         targetPath = Path(targetPath).expanduser()
         projectsPath = Path(projectsPath).expanduser().resolve(strict=True)
@@ -62,6 +64,7 @@ class RuntimeProjectImportService:
             self._materializeProject(
                 sourcePath=sourcePath,
                 targetPath=targetPath,
+                progress=progress,
             )
 
             dbProjectId = mapper.insertProject(
@@ -174,16 +177,36 @@ class RuntimeProjectImportService:
             *,
             sourcePath: Path,
             targetPath: Path,
+            progress=None,
     ) -> None:
         targetPath.parent.mkdir(
             parents=True,
             exist_ok=True,
         )
 
+        copyFunction = shutil.copy2
+        if progress is not None:
+            from app.backend.api.services.import_progress import treeSize
+
+            progress.step("counting")
+            size = treeSize(str(sourcePath))
+            progress.step("copying", total=size["bytes"], unit="bytes")
+            progress.state["files"] = size["files"]
+
+            def copyFunction(source, target, *args, **kwargs):
+                result = shutil.copy2(source, target, *args, **kwargs)
+                try:
+                    if not os.path.islink(source):
+                        progress.advance(os.lstat(source).st_size)
+                except OSError:
+                    pass
+                return result
+
         shutil.copytree(
             str(sourcePath),
             str(targetPath),
             symlinks=True,
+            copy_function=copyFunction,
         )
 
         cls._rebaseCopiedRelativeSymlinks(

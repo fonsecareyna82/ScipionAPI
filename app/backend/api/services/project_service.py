@@ -2403,7 +2403,9 @@ class ProjectService:
             projectPath: str,
             ownerId: int,
             sourceProjectPath: Optional[str] = None,
+            progress=None,
     ) -> Dict[str, Any]:
+        """progress: an ImportProgress told how many protocols are read (None: nobody waits for it)."""
         project = None
         projectMapperClosed = False
 
@@ -2520,12 +2522,16 @@ class ProjectService:
             )
 
             legacyRuntimeProtocolLoaderService = LegacyRuntimeProtocolLoaderService()
+            if progress is not None:
+                progress.step("reading", total=len(importedProtocolIds), unit="protocols")
 
             def prepareImportedProtocolOutputs(
                     *,
                     protocolId,
                     protocol,
             ):
+                if progress is not None:
+                    progress.advance()
                 return legacyRuntimeProtocolLoaderService.loadProtocolFromRuntimeDb(protocolId=int(protocolId),
                                                                                     currentProject=project,
                                                                                     getProtocolByRuntimeIdCallback=self._getScipionProtocolByRuntimeId,
@@ -2571,6 +2577,8 @@ class ProjectService:
                 outputProjectPaths
             )
 
+            if progress is not None:
+                progress.step("finishing")
             auditService = RuntimeProjectImportAuditService()
 
             auditReport = auditService.auditProject(
@@ -2731,6 +2739,29 @@ class ProjectService:
             projectData,
             currentUser,
     ) -> dict:
+        """Import a Scipion project; with an importId, how far it has gone is kept for the import window."""
+        from app.backend.api.services.import_progress import ImportProgress
+
+        progress = ImportProgress(currentUser["id"], getattr(projectData, "importId", None))
+        progress.step("checking")
+        try:
+            project = self._importProject(mapper, projectData, currentUser, progress)
+        except HTTPException as error:
+            progress.finish(str(error.detail))
+            raise
+        except Exception as error:
+            progress.finish(str(error))
+            raise
+        progress.finish()
+        return project
+
+    def _importProject(
+            self,
+            mapper: PostgresqlFlatMapper,
+            projectData,
+            currentUser,
+            progress,
+    ) -> dict:
         rawLocation = (getattr(projectData, "projectLocation", None) or "").strip()
         if not rawLocation:
             raise HTTPException(
@@ -2845,9 +2876,11 @@ class ProjectService:
                                 sourceProjectPath=str(
                                     sourcePath
                                 ),
+                                progress=progress,
                             )
                         )
                     ),
+                    progress=progress,
                 )
             )
         except Exception as error:

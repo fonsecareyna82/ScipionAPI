@@ -44,6 +44,8 @@ class ProjectImportIn(BaseModel):
     projectLocation: str = Field(..., min_length=1)
     projectName: Optional[str] = Field(None)
     copyProject: Literal[True] = True
+    # Made by the web for this import: how far it has gone is read with GET /projects/import/{importId}
+    importId: Optional[str] = Field(None, max_length=64)
 
 
 class ProjectUpdate(BaseModel):
