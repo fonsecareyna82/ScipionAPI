@@ -1021,6 +1021,32 @@ def test_TheNextProtocolIsAddedFilledInAndNotLaunched(applying, monkeypatch):
     assert bad.status_code == 409
 
 
+def test_TheProjectIsSharedWithWhoTheUserPicked(applying, monkeypatch):
+    access = importlib.import_module("app.backend.api.services.access_service")
+    events = importlib.import_module("app.backend.api.services.notify_events")
+    database = importlib.import_module("app.backend.database")
+    monkeypatch.setattr(access.AccessService, "listGroupNames", lambda self: [{"id": 10, "name": "facility"}])
+    told = []
+    monkeypatch.setattr(events, "projectShared", lambda *args: told.append(args[4:]))
+    shared = []
+    monkeypatch.setattr(_Service, "shareProjectWithUser", lambda self, **kwargs: shared.append(kwargs) or {
+        "permission": kwargs["permission"]}, raising=False)
+    client = _client(applying, ["assistant.use", "projects.share"])
+    users = [{"id": 5, "email": "ana@lab.org", "firstName": "Ana", "lastName": "G"}]
+    client.app.dependency_overrides[database.getMapperDependency] = lambda: type(
+        "Mapper", (), {"db": None, "listUsers": lambda self, excludeUserId=None: users})()
+    _Service.access = "manage"
+    body = {"action": "share", "projectId": 7, "protocolId": "",
+            "fields": {"level": "view", "userIds": [5], "groupIds": [10]}}
+    response = client.post("/help-chat/actions/apply", json=body)
+    assert response.json() == {"ok": True, "level": "view", "users": 1, "groups": 1}, response.text
+    assert shared[0]["targetUserIds"] == [5] and shared[0]["targetGroupIds"] == [10]
+    assert shared[0]["permission"] == "view" and told == [([5], [10], "view")]
+    # Someone no longer there is refused before anything is shared
+    assert client.post("/help-chat/actions/apply", json=dict(body, fields=dict(body["fields"], userIds=[99]))
+                       ).status_code == 409 and len(shared) == 1
+
+
 def test_AFinalResultIsMarkedAndUnmarked(applying, monkeypatch):
     results = importlib.import_module("app.backend.mapper.project_results_mapper")
     marked = []

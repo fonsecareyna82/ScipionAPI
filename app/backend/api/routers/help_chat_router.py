@@ -10,7 +10,7 @@ from app.backend.api.audit import recordAudit
 from app.backend.api.dependencies import getCurrentUser
 from app.backend.api.permissions import checkProjectAccess, hasPermission, requirePermission
 from app.backend.api.services import help_index
-from app.backend.api.services import assistant_prepare
+from app.backend.api.services import assistant_prepare, assistant_share
 from app.backend.api.services import (assistant_actions, assistant_custom, assistant_new_project, assistant_queues,
                                       assistant_union, custom_code, search_projects, streaming_watch,
                                       tutorial_progress)
@@ -602,6 +602,19 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
                 "limit": plan["limit"], "sortBy": plan["sortBy"], "descending": plan["descending"],
                 "reason": str(reason or "")[:500]}
 
+    def proposeShare(projectId: int, names: Any, access: Any, reason: str):
+        from app.backend.api.services.access_service import AccessService
+
+        project = allowed(projectId)
+        try:
+            checkProjectAccess(project, "manage")
+        except HTTPException:
+            raise PermissionError("Only who manages the project can share it")
+        found = assistant_share.find(names, mapper.listUsers(excludeUserId=currentUser["id"]) or [],
+                                     AccessService(mapper.db).listGroupNames(), int(currentUser["id"]))
+        name = str(project.get("name") or "").rstrip("/").split("/")[-1]
+        return assistant_share.card(projectId, name, found, assistant_share.level(access), reason)
+
     def proposeContinue(projectId: int, chainId: int, stopProtocolId: Optional[str], reason: str):
         if stopProtocolId:
             workable(projectId, stopProtocolId)
@@ -618,7 +631,9 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
                           proposeNewProject=proposeNewProject, proposeWatch=proposeWatch,
                           proposeCustom=proposeCustom if hasPermission(currentUser, custom_code.PERMISSION) else None,
                           proposeAlert=proposeAlert, proposeClean=proposeClean, proposeImport=proposeImport,
-                          proposeUnion=proposeUnion, proposeResult=proposeResult, **reading)
+                          proposeUnion=proposeUnion, proposeResult=proposeResult,
+                          proposeShare=proposeShare if hasPermission(currentUser, "projects.share") else None,
+                          **reading)
 
 
 def _askAssistant(payload: HelpQuestion, settings: AssistantSettings, mapper, currentUser,
@@ -798,6 +813,8 @@ def applyAction(payload: ActionPayload, currentUser: dict = Depends(getCurrentUs
         return _applyUnion(payload, service, mapper, currentUser)
     if payload.action == "prepare":
         return _applyPrepare(payload, service, mapper, currentUser)
+    if payload.action == "share":
+        return _applyShare(payload, service, mapper, currentUser, project)
     if payload.action == "addimport":
         return _applyImport(payload, service, mapper, currentUser)
     if payload.action == "cleantmp":
@@ -1305,6 +1322,35 @@ def _preparePlan(mapper, projectId: int, help_: Dict[str, Any], source: Optional
                                              lambda protocolId: protocols.protocol(projectId, protocolId),
                                              lambda protocolId: outputs.protocolOutputs(projectId, protocolId)),
             "values": assistant_prepare.values(help_, changes)}
+
+
+def _applyShare(payload: ActionPayload, service, mapper, currentUser, project: Dict[str, Any]) -> Dict[str, Any]:
+    """Share the project with the people and groups the user picked on the card, as the Share dialog does (the
+    sharing itself checks the manage access and the sharing permission)."""
+    from app.backend.api.services import notify_events
+    from app.backend.api.services.access_service import AccessService
+
+    fields = payload.fields or {}
+    try:
+        access = assistant_share.level(fields.get("level"))
+        picked = assistant_share.chosen(fields.get("userIds"), fields.get("groupIds"),
+                                        mapper.listUsers(excludeUserId=currentUser["id"]) or [],
+                                        AccessService(mapper.db).listGroupNames(), int(currentUser["id"]))
+    except ProposalError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    share = service.shareProjectWithUser(mapper=mapper, projectId=payload.projectId, currentUser=currentUser,
+                                         targetUserIds=picked["userIds"], permission=access,
+                                         targetGroupIds=picked["groupIds"])
+    name = str(project.get("name") or "").rstrip("/").split("/")[-1]
+    recordAudit(mapper, currentUser, "projects.shared", "project", payload.projectId, name,
+                {"userIds": picked["userIds"], "groupIds": picked["groupIds"], "level": access,
+                 "from": "assistant"})
+    try:
+        notify_events.projectShared(mapper.db, currentUser, payload.projectId, name, picked["userIds"],
+                                    picked["groupIds"], (share or {}).get("permission") or access)
+    except Exception:
+        logger.warning("Could not tell the users project %s was shared with", payload.projectId, exc_info=True)
+    return {"ok": True, "level": access, "users": len(picked["userIds"]), "groups": len(picked["groupIds"])}
 
 
 def _applyPrepare(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:

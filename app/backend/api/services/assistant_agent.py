@@ -161,6 +161,19 @@ DISK_TOOL = _function(
                   "that leads to a final result or that others use something to delete.",
     {"projectId": _PROJECT}, ["projectId"])
 
+SHARE_TOOL = _function(
+    "propose_share", "Propose sharing a project with people or groups, by the names the user said (a person's name "
+                     "or email, a group's name): the card shows who was found and the user picks when a name "
+                     "matches several. You only hear how many were found. Only for a project the user manages.",
+    {"projectId": _PROJECT,
+     "names": {"type": "array", "items": {"type": "string"},
+               "description": "The people or groups as the user wrote them, e.g. ['Ana', 'cryo-em group']"},
+     "access": {"type": "string", "enum": ["view", "work", "manage"],
+                "description": "view: only look at it (read only); work: also run protocols; manage: also share "
+                               "and delete it. work unless the user said"},
+     "reason": _REASON},
+    ["projectId", "names", "reason"])
+
 RESULT_TOOLS = [
     _function("propose_mark_result", "Propose marking an output as a final result of the project ('this is my final "
                                      "map'): a star on its protocol in the graph and in the project's overview.",
@@ -595,6 +608,7 @@ STEP_LABELS = {
     "list_templates": "Looked at the templates",
     "search_projects": "Searched your projects for \"{words}\"",
     "search_resolutions": "Looked at the resolutions reached in your projects",
+    "propose_share": "Proposed sharing project {projectId}",
     "prepare_report": "Prepared the report of project {projectId}",
     "compare_protocols": "Compared protocols of project {projectId}",
     "show_in_graph": "Showed protocol {protocolId} in the graph",
@@ -723,7 +737,8 @@ class AssistantTools:
                  finalResults: Optional[Callable[[int], List[Dict[str, Any]]]] = None,
                  diskUsage: Optional[Callable[[int], Dict[str, Any]]] = None,
                  listQueues: Optional[Callable[[], Dict[str, Any]]] = None,
-                 proposeResult: Optional[Callable[..., Dict[str, Any]]] = None):
+                 proposeResult: Optional[Callable[..., Dict[str, Any]]] = None,
+                 proposeShare: Optional[Callable[..., Dict[str, Any]]] = None):
         self._calls = {
             "list_projects": lambda args: {"projects": listProjects()},
             "list_protocols": lambda args: {"protocols": listProtocols(int(args["projectId"]))},
@@ -852,6 +867,12 @@ class AssistantTools:
         self.canReadResults = finalResults is not None
         if self.canReadResults:
             self._calls["final_results"] = lambda args: {"results": finalResults(int(args["projectId"]))}
+        # Sharing a project, for who may share projects
+        self.canProposeShare = self.canPropose and proposeShare is not None
+        if self.canProposeShare:
+            self._calls["propose_share"] = lambda args: self._proposed(proposeShare(
+                int(args["projectId"]), args.get("names"), args.get("access") or "work",
+                str(args.get("reason") or "")))
         self.canProposeResults = self.canPropose and proposeResult is not None
         if self.canProposeResults:
             self._calls["propose_mark_result"] = lambda args: self._proposed(proposeResult(args, False))
@@ -968,7 +989,8 @@ class AssistantTools:
             + ([CLEAN_TOOL] if self.canProposeClean else []) \
             + ([IMPORT_TOOL] if self.canProposeImport else []) \
             + ([UNION_TOOL] if self.canProposeUnion else []) \
-            + (RESULT_TOOLS if self.canProposeResults else [])
+            + (RESULT_TOOLS if self.canProposeResults else []) \
+            + ([SHARE_TOOL] if self.canProposeShare else [])
 
     def _proposed(self, card: Dict[str, Any]) -> Dict[str, Any]:
         # The same proposal asked again (small models repeat a call) is not a second card
@@ -990,6 +1012,11 @@ class AssistantTools:
                                     for item in card["items"]]
         if "steps" in card:
             summary["stops"] = [step["id"] for step in card["steps"] if step.get("stop")]
+        if card.get("action") == "share":
+            # Who was found is for the user's eyes: the model hears only how many
+            summary = {"action": "share", "level": card.get("level"),
+                       "found": [{"asked": item["asked"], "matches": len(item["matches"])}
+                                 for item in card.get("found") or []]}
         return {"proposed": True, "shownToTheUser": summary,
                 "note": "Nothing happened yet: the user sees a card and decides. Do not propose it again."}
 
