@@ -546,6 +546,10 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
             raise ProposalError("There is no protocol %s in that project" % protocolId)
         return {"projectId": int(projectId), "protocolId": str(row["protocolId"]), "label": row.get("label") or ""}
 
+    def openProject(projectId: int):
+        project = allowed(projectId)
+        return {"projectId": int(projectId), "name": str(project.get("name") or "").rstrip("/").split("/")[-1]}
+
     def machineResources():
         from app.backend.api.services import resources
         from app.backend.api.services.job_monitoring_service import JobMonitoringService
@@ -570,7 +574,7 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
                                     ProjectResultsPostgresqlMapper(mapper.db).results(projectId))
 
     reading = {"finalResults": finalResults, "diskUsage": diskUsage, "listQueues": listQueues, "readPage": readPage, "listTemplates": listTemplates, "listChains": listChains,
-               "showProtocol": showProtocol,
+               "showProtocol": showProtocol, "openProject": openProject,
                "searchProjects": searchProjects, "searchResolutions": searchResolutions, "prepareReport": prepareReport,
                "compareProtocols": compareProtocols,
                "machineResources": machineResources,

@@ -481,3 +481,17 @@ def test_ASubsetOfClassesIsOneCardEvenIfTheModelAsksAgain():
     again, _ = agentTools.call("propose_subset", arguments)
     assert json.loads(again).get("alreadyShown") is True
     assert len(agentTools.proposals) == 1 and asked[0][-1] == {"alsoMakes": ["Particle"]}
+
+
+def test_AProjectIsOpenedWithACardNeverOnlySaid():
+    agentTools = tools(openProject=lambda projectId: {"projectId": projectId, "name": "Workflow_2D_Xmipp"})
+    assert "open_project" in {tool["function"]["name"] for tool in agentTools.definitions()}
+    agentTools.namedProjectIds = {7}
+    agentTools.currentProjectId = 3
+    result, _ = agentTools.call("open_project", json.dumps({"projectId": 7}))
+    assert json.loads(result)["opened"] is True
+    assert agentTools.cards == [{"kind": "openProject", "projectId": 7, "name": "Workflow_2D_Xmipp"}]
+    # One project not named in the question stays the open one: the lock is not got round by opening
+    agentTools.namedProjectIds = set()
+    agentTools.call("open_project", json.dumps({"projectId": 9}))
+    assert agentTools.cards == [{"kind": "openProject", "projectId": 3, "name": "Workflow_2D_Xmipp"}]

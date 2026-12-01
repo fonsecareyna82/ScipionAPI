@@ -522,6 +522,12 @@ SHOW_TOOL = _function(
                      "the user asks to find, show or locate a protocol, with the one you found (only one).",
     {"projectId": _PROJECT, "protocolId": _PROTOCOL}, ["projectId", "protocolId"])
 
+OPEN_TOOL = _function(
+    "open_project", "Open a project in the web for the user (go to it, change to it, load it): the page changes to "
+                    "that project. Call it whenever the user asks to go to, change to or open a project; never say "
+                    "a project was opened or changed without calling it.",
+    {"projectId": _PROJECT}, ["projectId"])
+
 REPORT_TOOL = _function(
     "prepare_report", "Prepare the processing report of a project, for the user to download: a PDF with every "
                       "protocol in order, its program and version, inputs, all its parameters, outputs and runs, "
@@ -612,6 +618,7 @@ STEP_LABELS = {
     "prepare_report": "Prepared the report of project {projectId}",
     "compare_protocols": "Compared protocols of project {projectId}",
     "show_in_graph": "Showed protocol {protocolId} in the graph",
+    "open_project": "Opened project {projectId}",
     "machine_resources": "Looked at the machines' GPUs and memory",
     "disk_usage": "Looked at what takes the most disk in project {projectId}",
     "list_queues": "Looked at the cluster's queues",
@@ -726,6 +733,7 @@ class AssistantTools:
                  proposeSchedule: Optional[Callable[..., Dict[str, Any]]] = None,
                  proposeMany: Optional[Callable[..., Dict[str, Any]]] = None,
                  showProtocol: Optional[Callable[[int, str], Dict[str, Any]]] = None,
+                 openProject: Optional[Callable[[int], Dict[str, Any]]] = None,
                  proposeNewProject: Optional[Callable[..., Dict[str, Any]]] = None,
                  proposeWatch: Optional[Callable[..., Dict[str, Any]]] = None,
                  proposeCustom: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
@@ -779,6 +787,9 @@ class AssistantTools:
         if self.canShow:
             self._calls["show_in_graph"] = lambda args: self._shown(showProtocol(int(args["projectId"]),
                                                                                 str(args["protocolId"])))
+        self.canOpen = openProject is not None
+        if self.canOpen:
+            self._calls["open_project"] = lambda args: self._opened(openProject(int(args["projectId"])))
         # The server's logs, for the administrators only
         self.isAdmin = serverLog is not None
         if self.isAdmin:
@@ -927,6 +938,14 @@ class AssistantTools:
         self.cards = [item for item in self.cards if item.get("kind") != "comparison"] + [card]
         return dict(comparison, note="The user sees this as a table under your answer: explain, do not repeat it.")
 
+    def _opened(self, project: Dict[str, Any]) -> Dict[str, Any]:
+        card = dict(project, kind="openProject")
+        self.cards = [item for item in self.cards if item.get("kind") != "openProject"] + [card]
+        # The next questions go to the project opened (the user named it)
+        self.namedProjectIds = set(self.namedProjectIds) | {int(project["projectId"])}
+        return {"opened": True, "note": "The web opens that project for the user now, and a button under your "
+                                        "answer opens it again. Say it opens, in one sentence."}
+
     def _shown(self, protocol: Dict[str, Any]) -> Dict[str, Any]:
         card = dict(protocol, kind="focus")
         self.cards = [item for item in self.cards if item.get("kind") != "focus"] + [card]
@@ -970,6 +989,7 @@ class AssistantTools:
             + ([SEARCH_RESOLUTIONS_TOOL] if self.canSearchResolutions else []) \
             + ([COMPARE_TOOL] if self.canCompare else []) + ([SERVER_LOG_TOOL] if self.isAdmin else []) \
             + ([SHOW_TOOL] if self.canShow else []) \
+            + ([OPEN_TOOL] if self.canOpen else []) \
             + ([RESOURCES_TOOL] if self.canReadResources else []) \
             + ([DISK_TOOL] if self.canReadDisk else []) \
             + ([RESULTS_TOOL] if self.canReadResults else []) \
