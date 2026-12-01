@@ -152,6 +152,15 @@ RESULTS_TOOL = _function(
                      "output and note. Read it for 'my final map', 'the final result'.",
     {"projectId": _PROJECT}, ["projectId"])
 
+DISK_TOOL = _function(
+    "disk_usage", "What takes the most disk in a project: the protocols whose folders take the most (from the last "
+                  "measure), each with leadsToFinalResult (it is a final result or one comes from it) and usedBy "
+                  "(how many protocols take its outputs). What does not lead to a final result and nothing uses may "
+                  "go: say so and let the user choose; propose deleting it (propose_delete, when you have it) or "
+                  "freeing only its temporary files (propose_clean_temporary), never on your own. Never call a protocol "
+                  "that leads to a final result or that others use something to delete.",
+    {"projectId": _PROJECT}, ["projectId"])
+
 RESULT_TOOLS = [
     _function("propose_mark_result", "Propose marking an output as a final result of the project ('this is my final "
                                      "map'): a star on its protocol in the graph and in the project's overview.",
@@ -576,6 +585,7 @@ STEP_LABELS = {
     "compare_protocols": "Compared protocols of project {projectId}",
     "show_in_graph": "Showed protocol {protocolId} in the graph",
     "machine_resources": "Looked at the machines' GPUs and memory",
+    "disk_usage": "Looked at what takes the most disk in project {projectId}",
     "list_queues": "Looked at the cluster's queues",
     "offer_choices": "Offered you options",
     "server_log": "Read the server's {which} log",
@@ -696,6 +706,7 @@ class AssistantTools:
                  proposeImport: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
                  proposeUnion: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
                  finalResults: Optional[Callable[[int], List[Dict[str, Any]]]] = None,
+                 diskUsage: Optional[Callable[[int], Dict[str, Any]]] = None,
                  listQueues: Optional[Callable[[], Dict[str, Any]]] = None,
                  proposeResult: Optional[Callable[..., Dict[str, Any]]] = None):
         self._calls = {
@@ -814,6 +825,9 @@ class AssistantTools:
         self.canReadQueues = listQueues is not None
         if self.canReadQueues:
             self._calls["list_queues"] = lambda args: listQueues()
+        self.canReadDisk = diskUsage is not None
+        if self.canReadDisk:
+            self._calls["disk_usage"] = lambda args: diskUsage(int(args["projectId"]))
         self.canReadResults = finalResults is not None
         if self.canReadResults:
             self._calls["final_results"] = lambda args: {"results": finalResults(int(args["projectId"]))}
@@ -914,6 +928,7 @@ class AssistantTools:
             + ([COMPARE_TOOL] if self.canCompare else []) + ([SERVER_LOG_TOOL] if self.isAdmin else []) \
             + ([SHOW_TOOL] if self.canShow else []) \
             + ([RESOURCES_TOOL] if self.canReadResources else []) \
+            + ([DISK_TOOL] if self.canReadDisk else []) \
             + ([RESULTS_TOOL] if self.canReadResults else []) \
             + ([QUEUES_TOOL] if self.canReadQueues else []) \
             + [CHOICES_TOOL] \

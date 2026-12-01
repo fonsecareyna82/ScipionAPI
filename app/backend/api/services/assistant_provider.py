@@ -44,6 +44,18 @@ def _providerMessage(body: str, key: str) -> str:
     return message
 
 
+def _freeTierLimit(lowered: str) -> Optional[str]:
+    """Which limit of a free plan was reached ("day", "minute", or "free" when it does not say), as Google names
+    them in its error (e.g. GenerateRequestsPerDayPerProjectPerModel-FreeTier); None for any other account."""
+    if "free_tier" not in lowered and "freetier" not in lowered and "free tier" not in lowered:
+        return None
+    if "perday" in lowered or "per day" in lowered:
+        return "day"
+    if "perminute" in lowered or "per minute" in lowered:
+        return "minute"
+    return "free"
+
+
 def _explain(statusCode: int, body: str, key: str = "") -> str:
     said = _providerMessage(body, key)
     suffix = " (the provider says: %s)" % said if said else ""
@@ -53,6 +65,17 @@ def _explain(statusCode: int, body: str, key: str = "") -> str:
         return "The provider does not know that model or address" + suffix
     if statusCode == 429:
         lowered = body.lower()
+        freeLimit = _freeTierLimit(lowered)
+        if freeLimit == "day":
+            return ("The key's free plan reached its limit of questions for today for this model: it answers again "
+                    "tomorrow; for more, turn billing on for the key's project or choose another model in "
+                    "Settings" + suffix)
+        if freeLimit == "minute":
+            return ("The key's free plan allows only a few questions a minute, and each answer may take several: "
+                    "try again in a minute" + suffix)
+        if freeLimit == "free":
+            return ("The key's free plan reached one of its limits: try again later; for more, turn billing on for "
+                    "the key's project" + suffix)
         if "quota" in lowered or "billing" in lowered or "credit" in lowered:
             return ("The provider account has no credit left for its API (a chat subscription does not include it): "
                     "add credit in the provider's billing page" + suffix)

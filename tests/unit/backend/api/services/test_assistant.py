@@ -272,6 +272,24 @@ def test_NoCreditIsToldApartFromTooManyQuestions():
     assert "too many questions" in str(error.value)
 
 
+def test_AFreePlanLimitIsNotCalledLackOfCredit():
+    def freeTier(quotaId):
+        # As Google answers a free key over its limit: the same quota words as an account without credit
+        return FakeHttp(status=429, body=[{"error": {"code": 429, "status": "RESOURCE_EXHAUSTED",
+            "message": "You exceeded your current quota. Quota exceeded for metric: "
+                       "generativelanguage.googleapis.com/generate_content_free_tier_requests",
+            "details": [{"violations": [{"quotaId": quotaId}]}]}}])
+
+    said = []
+    for quotaId in ("GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+                    "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"):
+        with pytest.raises(AssistantProviderError) as error:
+            AssistantProvider("http://x/v1", "k", "m", http=freeTier(quotaId), sleep=lambda seconds: None).chat([])
+        said.append(str(error.value))
+    assert "free plan" in said[0] and "today" in said[0] and "no credit" not in said[0]
+    assert "free plan" in said[1] and "in a minute" in said[1]
+
+
 def test_ProviderOwnWordsAreShownWithTheKeyBlottedOut():
     http = FakeHttp(status=404, body=[{"error": {"code": 404, "message": "models/gemini-x is not found for API "
                                                                          "version v1beta, key AIzaSecretKey123"}}])

@@ -1,7 +1,7 @@
 """The queries of the AI assistant: what each user asked each day, a protocol as the assistant reads it, where a
 protocol's inputs come from, and the chains of protocols it added from templates."""
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 USAGE_SQL = """
     SELECT questions, "inputTokens", "outputTokens"
@@ -46,6 +46,13 @@ ANCESTORS_SQL = """
          WHERE r."projectId" = %s AND r."parentProtocolId" IS NOT NULL AND up.depth < 50
     )
     SELECT "protocolId", MIN(depth) AS depth FROM up GROUP BY "protocolId" ORDER BY MIN(depth)
+"""
+
+# Which protocol takes from which, in a whole project
+INPUT_EDGES_SQL = """
+    SELECT DISTINCT "protocolId", "parentProtocolId"
+      FROM protocol_input_refs
+     WHERE "projectId" = %s AND "parentProtocolId" IS NOT NULL
 """
 
 # A protocol's inputs as the protocol form sends them: "<parent protocol id>.<output>" each, in their order
@@ -217,6 +224,11 @@ class AssistantPostgresqlMapper:
         values = (int(projectId), str(protocolId), int(projectId))
         return [{"protocolId": str(row["protocolId"]), "depth": int(row["depth"])}
                 for row in self.db.fetchAll(ANCESTORS_SQL, values) or []]
+
+    def inputEdges(self, projectId: int) -> List[Tuple[str, str]]:
+        """(protocol, the protocol it takes an input from) of a whole project."""
+        return [(str(row["protocolId"]), str(row["parentProtocolId"]))
+                for row in self.db.fetchAll(INPUT_EDGES_SQL, (int(projectId),)) or []]
 
     def topProtocolId(self, projectId: int) -> int:
         row = self.db.fetchOne(MAX_PROTOCOL_ID_SQL, (int(projectId),)) or {}

@@ -32,7 +32,21 @@ def test_AProjectIsMeasuredByItsRunsItsUploadsAndTheRest(tmp_path):
     measured = storage.measureFolder(project, pauseEvery=0)
 
     assert measured == {"totalBytes": _disk(runs) + _disk(upload) + _disk(database), "runsBytes": _disk(runs),
-                        "uploadsBytes": _disk(upload), "files": 3}
+                        "uploadsBytes": _disk(upload), "files": 3,
+                        # Each protocol folder: what is under it, at any depth
+                        "runs": {"000002_ProtImportMovies": _disk(runs)}}
+
+
+def test_EachProtocolFolderIsCountedApart(tmp_path):
+    first = _write(tmp_path / "Runs" / "000002_ProtImportMovies" / "logs" / "run.log", 4096)
+    deep = _write(tmp_path / "Runs" / "000031_ProtCryo2D" / "extra" / "iter" / "classes.mrcs", 900000)
+    other = _write(tmp_path / "Runs" / "000031_ProtCryo2D" / "tmp" / "a.dat", 70000)
+    loose = _write(tmp_path / "Runs" / "loose.txt", 10)
+
+    measured = storage.measureFolder(tmp_path, pauseEvery=0)
+
+    assert measured["runs"] == {"000002_ProtImportMovies": _disk(first), "000031_ProtCryo2D": _disk(deep) + _disk(other)}
+    assert measured["runsBytes"] == _disk(first) + _disk(deep) + _disk(other) + _disk(loose)
 
 
 def test_ALargeProjectIsWalkedWithPauses(tmp_path):

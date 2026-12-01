@@ -539,7 +539,22 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
         return resources.forAssistant(resources.resourcesView(mapper.db, currentUser, reports,
                                                               available=bool(reports), error=error))
 
-    reading = {"finalResults": finalResults, "listQueues": listQueues, "readPage": readPage, "listTemplates": listTemplates, "listChains": listChains,
+    def diskUsage(projectId: int):
+        allowed(projectId)
+        from app.backend.api.services import assistant_disk, project_storage
+        from app.backend.mapper.project_results_mapper import ProjectResultsPostgresqlMapper
+        from app.backend.mapper.storage_mapper import StoragePostgresqlMapper
+
+        storage = StoragePostgresqlMapper(mapper.db)
+        measure = storage.projectRuns(projectId)
+        if assistant_disk.stale(measure) and not (measure or {}).get("startedAt"):
+            # Measured in the background, without the user waiting for the walk
+            project_storage.requestMeasure(mapper.db, [projectId])
+        return assistant_disk.usage(measure, HelpChatPostgresqlMapper(mapper.db).projectProtocols(projectId),
+                                    AssistantPostgresqlMapper(mapper.db).inputEdges(projectId),
+                                    ProjectResultsPostgresqlMapper(mapper.db).results(projectId))
+
+    reading = {"finalResults": finalResults, "diskUsage": diskUsage, "listQueues": listQueues, "readPage": readPage, "listTemplates": listTemplates, "listChains": listChains,
                "showProtocol": showProtocol,
                "searchProjects": searchProjects, "prepareReport": prepareReport,
                "compareProtocols": compareProtocols,

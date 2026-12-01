@@ -1,4 +1,5 @@
 """The queries of the projects' disk usage and of the users' projects folders."""
+import json
 from typing import Any, Dict, List, Optional, Sequence
 
 MEASURE_LOCK_SQL = "SELECT pg_try_advisory_lock(hashtext('project_disk_usage')) AS locked"
@@ -43,8 +44,17 @@ SAVE_MEASURE_SQL = """
        SET "totalBytes" = %(totalBytes)s, files = %(files)s, "runsBytes" = %(runsBytes)s,
            "uploadsBytes" = %(uploadsBytes)s, location = %(location)s, "measuredPath" = %(measuredPath)s,
            "measuredAt" = %(measuredAt)s, "durationSeconds" = %(durationSeconds)s, error = %(error)s,
-           "startedAt" = NULL
+           runs = %(runs)s::JSONB, "startedAt" = NULL
      WHERE "projectId" = %(projectId)s
+"""
+
+# What a project's protocol folders take, from its last measure, and whether a newer one is pending
+PROJECT_RUNS_SQL = """
+    SELECT d."totalBytes", d."runsBytes", d.runs, d."measuredAt", d."requestedAt", d."startedAt", d.error,
+           (SELECT MAX(COALESCE(pr."updatedAt", pr."createdAt")) FROM protocols pr
+             WHERE pr."projectId" = d."projectId") AS "lastActivity"
+      FROM project_disk_usage d
+     WHERE d."projectId" = %(projectId)s
 """
 
 REQUEST_MEASURE_SQL = """
@@ -117,7 +127,19 @@ class StoragePostgresqlMapper:
         self.db.execute(START_MEASURE_SQL, {"projectId": projectId, "startedAt": startedAt})
 
     def saveMeasure(self, projectId: int, values: Dict[str, Any]) -> None:
-        self.db.execute(SAVE_MEASURE_SQL, dict(values, projectId=projectId))
+        runs = values.get("runs")
+        self.db.execute(SAVE_MEASURE_SQL, dict(values, projectId=projectId,
+                                               runs=json.dumps(runs) if runs is not None else None))
+
+    def projectRuns(self, projectId: int) -> Optional[Dict[str, Any]]:
+        """The last measure of a project with what each protocol folder takes; None when it was never asked."""
+        row = self.db.fetchOne(PROJECT_RUNS_SQL, {"projectId": int(projectId)})
+        if not row:
+            return None
+        result = dict(row)
+        if isinstance(result.get("runs"), str):
+            result["runs"] = json.loads(result["runs"])
+        return result
 
     def requestMeasure(self, projectIds: Optional[Sequence[int]] = None) -> None:
         """Ask for a new measure of these projects (of all of them, without any)."""

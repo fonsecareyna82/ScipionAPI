@@ -54,12 +54,14 @@ def _diskBytes(stat: os.stat_result) -> int:
 
 def measureFolder(root: Path, pauseEvery: int = PAUSE_EVERY_ENTRIES, pauseSeconds: float = PAUSE_SECONDS,
                   sleep: Callable[[float], None] = time.sleep) -> Dict[str, int]:
-    """What a project folder takes on the disk: in all, in Runs and in Uploads, and its files.
+    """What a project folder takes on the disk: in all, in Runs and in Uploads, its files, and in each protocol
+    folder of Runs (runs: {folder name: bytes}).
 
     Links are not followed and hard links are counted once; the project's own trash (what is being removed) and
     what cannot be read are left out.
     """
     totals = {"runs": 0, "uploads": 0, "other": 0}
+    byRun: Dict[str, int] = {}
     files = 0
     seen = set()
     entries = 0
@@ -68,16 +70,19 @@ def measureFolder(root: Path, pauseEvery: int = PAUSE_EVERY_ENTRIES, pauseSecond
         if entry.name == TRASH_FOLDER:
             continue
         bucket = "runs" if entry.name == RUNS_FOLDER else "uploads" if entry.name == UPLOADS_FOLDER else "other"
-        stack.append((entry, bucket))
+        stack.append((entry, bucket, None))
     while stack:
-        entry, bucket = stack.pop()
+        entry, bucket, run = stack.pop()
         entries += 1
         if pauseEvery and entries % pauseEvery == 0:
             sleep(pauseSeconds)
         try:
             if entry.is_dir(follow_symlinks=False):
+                # A folder right inside Runs is a protocol's: what is under it is counted for it too
+                inRuns = bucket == "runs" and run is None and entry.name != RUNS_FOLDER
+                childRun = entry.name if inRuns else run
                 try:
-                    stack.extend((child, bucket) for child in os.scandir(entry.path))
+                    stack.extend((child, bucket, childRun) for child in os.scandir(entry.path))
                 except OSError:
                     continue
             elif entry.is_file(follow_symlinks=False):
@@ -87,12 +92,15 @@ def measureFolder(root: Path, pauseEvery: int = PAUSE_EVERY_ENTRIES, pauseSecond
                     if key in seen:
                         continue
                     seen.add(key)
-                totals[bucket] += _diskBytes(stat)
+                size = _diskBytes(stat)
+                totals[bucket] += size
+                if run is not None:
+                    byRun[run] = byRun.get(run, 0) + size
                 files += 1
         except OSError:
             continue
     return {"totalBytes": sum(totals.values()), "runsBytes": totals["runs"], "uploadsBytes": totals["uploads"],
-            "files": files}
+            "files": files, "runs": byRun}
 
 
 def projectsRoot() -> Path:
@@ -123,7 +131,7 @@ def measureProject(path: str, root: Path, sleep: Callable[[float], None] = time.
     started = time.monotonic()
     entry = Path(os.path.expanduser(str(path or "")))
     values: Dict[str, Any] = {"totalBytes": None, "files": None, "runsBytes": None, "uploadsBytes": None,
-                              "location": None, "measuredPath": None, "error": None}
+                              "runs": None, "location": None, "measuredPath": None, "error": None}
     try:
         values["location"] = locationOf(entry, root)
         real = entry.resolve(strict=True)
