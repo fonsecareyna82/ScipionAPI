@@ -10,6 +10,7 @@ from app.backend.api.audit import recordAudit
 from app.backend.api.dependencies import getCurrentUser
 from app.backend.api.permissions import checkProjectAccess, hasPermission, requirePermission
 from app.backend.api.services import help_index
+from app.backend.api.services import assistant_prepare
 from app.backend.api.services import (assistant_actions, assistant_custom, assistant_new_project, assistant_queues,
                                       assistant_union, custom_code, search_projects, streaming_watch,
                                       tutorial_progress)
@@ -348,14 +349,20 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
     def proposeStop(projectId: int, protocolId: str, reason: str):
         return assistant_actions.stopCard(projectId, workable(projectId, protocolId), reason)
 
-    def proposeNextStep(projectId: int, protocolId: str, className: str, reason: str):
+    def proposeNextStep(projectId: int, protocolId: str, className: str, reason: str, changes=None, inputs=None):
+        source = None
         if not str(protocolId or "").strip():
             # One on its own, after none
             if not _canWork(allowed(projectId)):
                 raise PermissionError("The user can only look at that project, not run things in it")
-            return assistant_actions.nextStepCard(projectId, None, help_index.protocolHelp(className), reason)
-        source = workable(projectId, protocolId)
-        return assistant_actions.nextStepCard(projectId, source, help_index.protocolHelp(className), reason)
+        else:
+            source = workable(projectId, protocolId)
+        help_ = help_index.protocolHelp(className)
+        if help_ is None:
+            # Not installed: said as the plain card says it
+            return assistant_actions.nextStepCard(projectId, source, help_, reason)
+        plan = _preparePlan(mapper, projectId, help_, source, changes, inputs)
+        return assistant_prepare.card(projectId, source, help_, plan["links"], plan["values"], reason)
 
     def proposeDuplicate(projectId: int, protocolId: str, changes: Dict[str, Any], reason: str, launch: bool = False):
         protocol = workable(projectId, protocolId)
@@ -759,6 +766,8 @@ def applyAction(payload: ActionPayload, currentUser: dict = Depends(getCurrentUs
         return _applyResult(payload, mapper, currentUser)
     if payload.action == "union":
         return _applyUnion(payload, service, mapper, currentUser)
+    if payload.action == "prepare":
+        return _applyPrepare(payload, service, mapper, currentUser)
     if payload.action == "addimport":
         return _applyImport(payload, service, mapper, currentUser)
     if payload.action == "cleantmp":
@@ -1256,6 +1265,64 @@ def _unionPlan(mapper, projectId: int, inputs: Any, removeDuplicates: Any, title
     return assistant_union.plan(inputs, removeDuplicates, title,
                                 lambda protocolId: protocols.protocol(projectId, protocolId),
                                 lambda protocolId: outputs.protocolOutputs(projectId, protocolId))
+
+
+def _preparePlan(mapper, projectId: int, help_: Dict[str, Any], source: Optional[Dict[str, Any]], changes,
+                 inputs) -> Dict[str, Any]:
+    protocols = AssistantPostgresqlMapper(mapper.db)
+    outputs = HelpChatPostgresqlMapper(mapper.db)
+    return {"links": assistant_prepare.links(help_, inputs, str(source["protocolId"]) if source else None,
+                                             lambda protocolId: protocols.protocol(projectId, protocolId),
+                                             lambda protocolId: outputs.protocolOutputs(projectId, protocolId)),
+            "values": assistant_prepare.values(help_, changes)}
+
+
+def _applyPrepare(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:
+    """Add the protocol the card showed, its input linked and its values set (checked again as the project is
+    now), saved and not launched: its form opens for the user to check and launch it."""
+    from types import SimpleNamespace
+
+    from app.backend.api.services.assistant_chains import ID_MARGIN
+
+    fields = payload.fields or {}
+    help_ = help_index.protocolHelp(str(fields.get("className") or ""))
+    helper = AssistantPostgresqlMapper(mapper.db)
+    try:
+        if help_ is None:
+            raise ProposalError("That protocol is not installed")
+        source = None
+        if payload.protocolId:
+            source = helper.protocol(payload.projectId, payload.protocolId)
+            if source is None:
+                raise ProposalError("There is no protocol %s in that project" % payload.protocolId)
+        plan = _preparePlan(mapper, payload.projectId, help_, source, payload.changes or {}, fields.get("inputs"))
+    except ProposalError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    if not service.loadPostgresqlRuntimeProjectForMutation(mapper=mapper, projectId=payload.projectId,
+                                                           currentUser=currentUser):
+        raise HTTPException(status_code=404, detail="Project not found")
+    protocolId = None
+    try:
+        imported = service.importWorkflowProtocolsService(
+            mapper, payload.projectId, currentUser,
+            SimpleNamespace(mode="append", sourceProjectId=str(payload.projectId), workflow=[
+                assistant_prepare.workflowProtocol(help_, plan["links"], plan["values"],
+                                                   helper.topProtocolId(payload.projectId) + ID_MARGIN)])) or {}
+        errors = [str(error) for error in imported.get("errors") or []]
+        protocolId = next((str(item["newId"]) for item in imported.get("created") or []), None)
+        if protocolId is None and not errors:
+            errors = ["The protocol was not added"]
+    except HTTPException as error:
+        errors = _errorTexts(error.detail) or ["The protocol was not added"]
+    recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, protocolId or "",
+                {"action": "prepare", "className": help_["className"], "from": payload.protocolId,
+                 "inputs": ["%s <- %s.%s" % (link["param"], link["protocolId"], link["output"])
+                            for link in plan["links"]],
+                 "values": {change["name"]: change["to"] for change in plan["values"]},
+                 "newProtocolId": protocolId, "errors": errors[:3]})
+    if errors:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="; ".join(errors))
+    return {"ok": True, "newProtocolId": protocolId}
 
 
 def _applyUnion(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:

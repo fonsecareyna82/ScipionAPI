@@ -993,6 +993,34 @@ def test_OutputsAreJoinedAndLaunched(applying, monkeypatch):
     assert launched["protocolClassName"] == "ProtUnionSet" and launched["params"]["inputSets"][1] == "52.outputParticles"
 
 
+def test_TheNextProtocolIsAddedFilledInAndNotLaunched(applying, monkeypatch):
+    refine = {"className": "ProtRefine", "label": "3D refine", "params": [
+        {"name": "inputParticles", "label": "Input particles", "pointer": True, "pointerClass": "SetOfParticles"},
+        {"name": "maskDiameter", "label": "Mask diameter", "pointer": False, "default": 200}]}
+    monkeypatch.setattr(applying.help_index, "protocolHelp", lambda className: refine)
+    monkeypatch.setattr(_Usage, "protocol", lambda self, projectId, protocolId: {
+        "protocolId": str(protocolId), "label": "subset", "className": "ProtSubset", "status": "finished"})
+    monkeypatch.setattr(_Usage, "topProtocolId", lambda self, projectId: 60, raising=False)
+    monkeypatch.setattr(applying.HelpChatPostgresqlMapper, "protocolOutputs", lambda self, projectId, protocolId: [
+        {"outputName": "outputParticles", "setClassName": "SetOfParticles", "size": 10}])
+    added = []
+    monkeypatch.setattr(_Service, "importWorkflowProtocolsService", lambda self, mapper, projectId, user, payload:
+                        added.append(payload.workflow[0]) or {"created": [{"newId": "61"}], "errors": []},
+                        raising=False)
+    client = _client(applying, ["assistant.use"])
+    body = {"action": "prepare", "projectId": 7, "protocolId": "31", "changes": {"maskDiameter": "180"},
+            "fields": {"className": "ProtRefine", "inputs": [{"param": "inputParticles", "protocolId": "31",
+                                                              "output": "outputParticles"}]}}
+    response = client.post("/help-chat/actions/apply", json=body)
+    assert response.json() == {"ok": True, "newProtocolId": "61"}, response.text
+    assert added[0] == {"object.className": "ProtRefine", "object.id": "100060", "object.label": "3D refine",
+                        "maskDiameter": 180, "inputParticles": "31.outputParticles"}
+    # Saved, never launched
+    assert not [call for call in _Service.calls if call[0] in ("launch", "workflow")]
+    bad = client.post("/help-chat/actions/apply", json=dict(body, changes={"maskDiameter": "big"}))
+    assert bad.status_code == 409
+
+
 def test_AFinalResultIsMarkedAndUnmarked(applying, monkeypatch):
     results = importlib.import_module("app.backend.mapper.project_results_mapper")
     marked = []

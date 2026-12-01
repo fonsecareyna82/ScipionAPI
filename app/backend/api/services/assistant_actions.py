@@ -80,6 +80,23 @@ def _sameType(current: Any, value: Any, label: str) -> Any:
     return str(value)
 
 
+def _choiceIndex(param: Dict[str, Any], current: Any, value: Any) -> Any:
+    """A list of options keeps the position of the one chosen: an option given by its text is its position."""
+    choices = param.get("choices") or []
+    if not choices or isinstance(current, bool) or not isinstance(current, int) or not isinstance(value, str):
+        return value
+    text = value.strip()
+    try:
+        float(text)
+        return value
+    except ValueError:
+        pass
+    for position, choice in enumerate(choices):
+        if choice.strip().lower() == text.lower():
+            return position
+    raise ProposalError("%s takes one of: %s" % (param["label"], ", ".join(choices)))
+
+
 def parameterChanges(storedParams: Dict[str, Any], help_: Optional[Dict[str, Any]],
                      changes: Dict[str, Any]) -> List[Dict[str, Any]]:
     """[{name, label, from, to}] of the changes asked, checked: only visible, non-input params of the form."""
@@ -92,11 +109,12 @@ def parameterChanges(storedParams: Dict[str, Any], help_: Optional[Dict[str, Any
     for name, value in changes.items():
         param = visible.get(name)
         if param is None or name not in storedParams:
-            raise ProposalError("The protocol has no parameter called %s in its form (use protocol_details to see "
-                                "their names)" % name)
+            raise ProposalError("The protocol has no parameter called %s in its form (protocol_details, or "
+                                "search_help for one not added yet, gives their names)" % name)
         if param.get("pointer"):
             raise ProposalError("%s is an input; inputs cannot be changed from the chat" % param["label"])
         current = storedParams[name]
+        value = _choiceIndex(param, current, value)
         new = _sameType(current, value, param["label"])
         if new != current:
             checked.append({"name": name, "label": param["label"], "from": current, "to": new})

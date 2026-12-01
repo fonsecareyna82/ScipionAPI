@@ -22,7 +22,8 @@ import sys
 
 with contextlib.redirect_stdout(sys.stderr):
     from pyworkflow import Config
-    from pyworkflow.protocol.params import ElementGroup, MultiPointerParam, PointerParam, RelationParam
+    from pyworkflow.protocol.params import (BooleanParam, ElementGroup, EnumParam, FloatParam, IntParam,
+                                            MultiPointerParam, PointerParam, RelationParam)
 
     Config.setDomain("pwem")
     _protocols = Config.getDomain().getProtocols()
@@ -34,6 +35,23 @@ def _text(value):
     except Exception:
         return ""
     return str(value or "").strip()
+
+
+def _typedDefault(param):
+    try:
+        value = param.default.get() if getattr(param, "default", None) is not None else None
+    except Exception:
+        value = None
+    try:
+        if isinstance(param, BooleanParam):
+            return str(value).strip().lower() in ("true", "1", "yes")
+        if isinstance(param, (EnumParam, IntParam)):
+            return int(float(value)) if value not in (None, "") else 0
+        if isinstance(param, FloatParam):
+            return float(value) if value not in (None, "") else 0.0
+    except (TypeError, ValueError):
+        return None
+    return "" if value is None else str(value)
 
 
 def _params(definition):
@@ -54,6 +72,13 @@ def _params(definition):
             entry = {"name": name, "label": label, "help": _text(param.help),
                      "section": section, "group": groupLabel or "",
                      "pointer": isinstance(param, (PointerParam, MultiPointerParam, RelationParam))}
+            if entry["pointer"]:
+                # What it takes (e.g. "SetOfParticles", or several separated by commas), to link an output to it
+                entry["pointerClass"] = _text(getattr(param, "pointerClass", None))
+                entry["multiple"] = isinstance(param, MultiPointerParam)
+            else:
+                # Its value in a new protocol, typed as the param is: the type a value asked for must have
+                entry["default"] = _typedDefault(param)
             # A list of options keeps the position of the one chosen: their texts say what it is
             choices = getattr(param, "choices", None)
             if choices:
@@ -94,8 +119,8 @@ def _read() -> List[Dict[str, Any]]:
 
 
 def protocolsHelp(read=_read) -> List[Dict[str, Any]]:
-    """[{className, label, doc, params: [{name, label, help, section, group, pointer, choices?}]}] of the installed
-    protocols."""
+    """[{className, label, doc, params: [{name, label, help, section, group, pointer, choices?, pointerClass?,
+    multiple?, default?}]}] of the installed protocols."""
     revision = int(getPluginsRevision() or 0)
     with _lock:
         if _cache["protocols"] is not None and _cache["revision"] == revision:

@@ -115,11 +115,27 @@ PROPOSAL_TOOLS = [
                "reason": {"type": "string", "description": "One sentence for the user: why"}},
               ["projectId", "protocolId", "reason"]),
     _function("propose_next_step", "Propose adding a new protocol after another one, or on its own (leave "
-                                   "protocolId out: e.g. a mask made from its geometry, an import): its form "
-                                   "opens for the user to fill in and launch it.",
+                                   "protocolId out: e.g. a mask made from its geometry, an import). Its input is "
+                                   "linked to the protocol's output and the values the user said are set: it is "
+                                   "added and saved, NOT launched, and its form opens for the user to check and "
+                                   "launch it. Give only the values the user said; the rest keep their defaults.",
               {"projectId": _PROJECT, "protocolId": _PROTOCOL,
                "protocolClassName": {"type": "string", "description": "The class of the new protocol (search_help "
-                                                                      "gives it)"},
+                                                                      "gives it, with its parameter names)"},
+               "changes": {"type": "array", "description": "The values the user said, by the parameter names "
+                                                           "search_help gives; an option by its text",
+                           "items": {"type": "object", "properties": {
+                               "name": {"type": "string"},
+                               "value": {"type": "string", "description": "The value, as text"}},
+                               "required": ["name", "value"]}},
+               "inputs": {"type": "array", "description": "Only when the user says which output goes to which input; "
+                                                          "left out, the first input that takes an output of "
+                                                          "protocolId gets it",
+                          "items": {"type": "object", "properties": {
+                              "param": {"type": "string", "description": "The input's name (search_help)"},
+                              "protocolId": {"type": "string"},
+                              "output": {"type": "string", "description": "e.g. outputParticles"}},
+                              "required": ["protocolId"]}},
                "reason": {"type": "string", "description": "One sentence for the user: why"}},
               ["projectId", "protocolClassName", "reason"]),
 ]
@@ -744,7 +760,9 @@ class AssistantTools:
                     int(args["projectId"]), str(args["protocolId"]), str(args.get("reason") or ""))),
                 "propose_next_step": lambda args: self._proposed(proposeNextStep(
                     int(args["projectId"]), str(args.get("protocolId") or ""), str(args["protocolClassName"]),
-                    str(args.get("reason") or ""))),
+                    str(args.get("reason") or ""),
+                    **{key: value for key, value in (("changes", changesOf(args.get("changes"))),
+                                                     ("inputs", args.get("inputs"))) if value})),
             })
             if proposeDuplicate:
                 self._calls["propose_duplicate"] = lambda args: self._proposed(proposeDuplicate(
