@@ -984,7 +984,7 @@ def contextLine(project: Optional[Dict[str, Any]], protocol: Optional[Dict[str, 
                 "offer projects to choose from).")
     line = ("The user is in project %s (id %s). Answer about this project: a number the user gives (11, #11) is a "
             "protocol of it, never a project id. Use this project unless the user names another one (by "
-            "its number or name)."
+            "its number or name) in this question: earlier messages may speak of a project the user has left since."
             % (project.get("name") or "", project.get("id")))
     if protocol:
         line += " Selected protocol: %s \"%s\" (%s, %s)." % (protocol.get("protocolId"), protocol.get("label"),

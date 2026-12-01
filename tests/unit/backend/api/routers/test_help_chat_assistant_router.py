@@ -1021,3 +1021,22 @@ def test_ARelaunchGoesToTheQueueTheCardSaid(applying, monkeypatch):
     _Service.calls = []
     refused = client.post("/help-chat/actions/apply", json=dict(body, queue={"name": "fast"}))
     assert refused.status_code == 409 and _Service.calls == []
+
+
+def test_AProjectNamedInAnEarlierMessageIsNotReachableAfterMovingToAnother(applying, monkeypatch):
+    seen = []
+    monkeypatch.setattr(_Service, "listProjects", lambda self, mapper, user: [
+        {"id": 7, "name": "/data/Workflow_2D_Xmipp"}, {"id": 30, "name": "/data/TestCryosparcClassify2D"}],
+        raising=False)
+    monkeypatch.setattr(applying.AssistantAgent, "answer", lambda self, *args, **kwargs: seen.append(
+        (self.tools.currentProjectId, set(self.tools.namedProjectIds))) or {
+        "text": "ok", "steps": [], "cards": [], "usage": {"inputTokens": 0, "outputTokens": 0}, "assistant": True})
+    client = _client(applying, ["assistant.use"])
+    history = [{"role": "user", "text": "Workflow_2D_Xmipp"}, {"role": "assistant", "text": "Done there"}]
+    client.post("/help-chat/ask", json={"question": "a subset of the classes of 221", "projectId": 30,
+                                        "history": history})
+    assert seen[-1] == (30, set())
+    # Named in this question: reachable
+    client.post("/help-chat/ask", json={"question": "and in Workflow_2D_Xmipp?", "projectId": 30,
+                                        "history": history})
+    assert seen[-1] == (30, {7})

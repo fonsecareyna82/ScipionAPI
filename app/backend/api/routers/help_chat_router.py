@@ -609,11 +609,11 @@ def _askAssistant(payload: HelpQuestion, settings: AssistantSettings, mapper, cu
     tools = _projectTools(mapper, currentUser, propose, propose and bool(stored.get("allowDelete")), authorization)
     if project:
         tools.currentProjectId = int(payload.projectId)
-        # Another project the user named in this conversation stays reachable
-        turns = history if history is not None else [turn.dict() for turn in payload.history or []]
-        said = [payload.question] + [turn.get("text") for turn in turns if turn.get("role") == "user"]
+        # Another project is reachable only when this question names it: earlier messages may speak of a project
+        # the user has left since
         try:
-            tools.namedProjectIds = namedProjects(said, ProjectService().listProjects(mapper, currentUser) or [])
+            tools.namedProjectIds = namedProjects([payload.question],
+                                                  ProjectService().listProjects(mapper, currentUser) or [])
         except Exception:
             logger.warning("Could not list the projects named in a question", exc_info=True)
     agent = AssistantAgent(_providerOf(stored), tools)
