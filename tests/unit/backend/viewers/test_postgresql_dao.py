@@ -714,3 +714,25 @@ def test_AMatrixColumnReachesTheViewerAsNotSortable(postgresqlDaoModule, monkeyp
     # Still a stored column: the viewer's pages read its value from each row instead of calculating it (marking
     # it unsortable there broke every page with "1-dimensional array given")
     assert columns["_transform._matrix"].isSorteable() is True
+
+
+def test_ATablesRowsAreCountedOnceWhileItsSetIsUnchanged(postgresqlDaoModule, monkeypatch):
+    postgresqlDaoModule._ROW_COUNT_CACHE.clear()
+    counted = []
+    mapper = None
+
+    def build():
+        dao, setMapper = _buildLogicalDao(postgresqlDaoModule, monkeypatch)
+        setMapper.countStoredSetTableItems = lambda tableId: counted.append(tableId) or 523524
+        dao.getTables()
+        return dao
+
+    # Every page of the viewer opens the table again (a new reader each request): counted only once
+    assert build().getTableRowCount("objects") == 523524
+    assert build().getTableRowCount("objects") == 523524
+    assert len(counted) == 1
+    # Written again (a streaming protocol added items): counted again
+    dao = build()
+    dao._getStoredSetHeader()["updatedAt"] = "written again"
+    assert dao.getTableRowCount("objects") == 523524 and len(counted) == 2
+    postgresqlDaoModule._ROW_COUNT_CACHE.clear()

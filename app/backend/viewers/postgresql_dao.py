@@ -62,6 +62,10 @@ from app.backend.mapper import ScipionSetPostgresqlMapper
 _SORTED_ORDER_CACHE: "collections.OrderedDict[tuple, List[int]]" = collections.OrderedDict()
 _SORTED_ORDER_CACHE_SIZE = 8
 _SORTED_ORDER_LOCK = threading.Lock()
+# How many rows a logical table has, kept while its Set is unchanged: every page of the viewer asks for it, and
+# counting the items of a big Set just written (hundreds of thousands) takes seconds each time
+_ROW_COUNT_CACHE: "collections.OrderedDict[tuple, int]" = collections.OrderedDict()
+_ROW_COUNT_CACHE_SIZE = 64
 
 
 logger = logging.getLogger(__name__)
@@ -1161,13 +1165,26 @@ class PostgresqlDAO(IDAO):
                 if logicalTable is None:
                     self._tableCount[tableName] = 0
                 else:
-                    self._tableCount[tableName] = self._getStoredSetTableItemsCount(
-                        int(logicalTable["id"])
-                    )
+                    self._tableCount[tableName] = self._countOnce(tableName, int(logicalTable["id"]))
             else:
                 self._tableCount[tableName] = self._getStoredSetItemsCount()
 
         return self._tableCount[tableName]
+
+    def _countOnce(self, tableName: str, tableId: int) -> int:
+        """The rows of a logical table, counted once while its Set and that table are unchanged."""
+        key = (self.projectId, tableId, self._sortVersion(tableName))
+        with _SORTED_ORDER_LOCK:
+            count = _ROW_COUNT_CACHE.get(key)
+            if count is not None:
+                _ROW_COUNT_CACHE.move_to_end(key)
+                return count
+        count = self._getStoredSetTableItemsCount(tableId)
+        with _SORTED_ORDER_LOCK:
+            _ROW_COUNT_CACHE[key] = count
+            while len(_ROW_COUNT_CACHE) > _ROW_COUNT_CACHE_SIZE:
+                _ROW_COUNT_CACHE.popitem(last=False)
+        return count
 
     def _getStoredSetTableItemsCount(self, tableId: int) -> int:
         return self.setMapper.countStoredSetTableItems(tableId)
