@@ -56,7 +56,6 @@ from metadataviewer.model import (
 from pwem.convert.transformations import euler_from_matrix
 
 from app.backend.mapper import ScipionSetPostgresqlMapper
-from app.backend.mapper.set_item_sources import logicalTableItems
 
 # (table, scope, column, direction, version) -> the item ids in that order: a table sorted by a column is
 # sorted once, not again at every window scrolled to. Its version is the Set's (and its table's) last write.
@@ -120,9 +119,19 @@ def _guessType(value):
 
 
 class ScipionColumn(Column):
+    """isSorteable() says, for the viewer's pages, that the column is stored (a computed one is not and is
+    calculated); canSort() says whether the user may order the table by it (a stored matrix or list may not)."""
+
     def __init__(self, name, renderer=None, callback=None):
         super().__init__(name, renderer=renderer)
         self.callback = callback
+        self._canSort = None
+
+    def setCanSort(self, canSort):
+        self._canSort = bool(canSort)
+
+    def canSort(self):
+        return self.isSorteable() if self._canSort is None else self._canSort
 
     def setCallback(self, callback):
         self.callback = callback
@@ -296,7 +305,10 @@ class PostgresqlDAO(IDAO):
                 renderer = table.guessRenderer("" if value is None else str(value))
 
             newCol = ScipionColumn(colName, renderer)
+            # Stored, so read from each row, never calculated
             newCol.setIsSorteable(True)
+            # A matrix or a list has no order: sorting by it read the whole Set into memory for nothing
+            newCol.setCanSort(not self._isUnsortableColumn(colName, columnDef, value))
 
             if tableName == OBJECT_TABLE:
                 newCol.setIsVisible(objectManager.isLabelVisible(colName))
@@ -972,6 +984,19 @@ class PostgresqlDAO(IDAO):
         return [int(row["id"]) for row in self._getRows(tableName, 0, None, orderBy, bool(orderAsc))
                 if row.get("id") is not None]
 
+    # Kinds of column whose values have no order (a transformation matrix, a list)
+    UNSORTABLE_KINDS = ("matrix", "csvlist")
+
+    def _isUnsortableColumn(self, colName: str, columnDef: Optional[Dict[str, Any]], value: Any = None) -> bool:
+        kind = self._getColumnClassName(columnDef).lower()
+        return (kind in self.UNSORTABLE_KINDS or str(colName).endswith("_matrix")
+                or (value is not None and self._looksLikeMatrix(value)))
+
+    def _unsortable(self, tableName: str, orderBy: str) -> bool:
+        columnDef = next((column for column in self._getColumnsForTable(tableName)
+                          if str(column.get("labelProperty") or "").strip() == str(orderBy)), None)
+        return self._isUnsortableColumn(orderBy, columnDef)
+
     def _getSortedRowsPage(self, tableName: str, start: int, limit: Optional[int], orderBy: str, orderAsc: bool):
         """Sort scalar columns in PostgreSQL and transfer only the requested window."""
         order = self._getSortedOrder(tableName, orderBy, orderAsc)
@@ -1010,6 +1035,10 @@ class PostgresqlDAO(IDAO):
                 return rows[start:]
 
             return rows[start:start + limit]
+
+        if orderBy not in ("id", "_objId", "SCIPION_OBJECT_ID", "enabled") and self._unsortable(tableName, orderBy):
+            # Asked anyway (an old page): kept in its own order instead of reading the whole Set to sort it
+            orderBy, orderAsc = "id", True
 
         if not (orderAsc and orderBy in ("id", "_objId", "SCIPION_OBJECT_ID")):
             page = self._getSortedRowsPage(tableName, start, limit, orderBy, orderAsc)
@@ -1141,17 +1170,7 @@ class PostgresqlDAO(IDAO):
         return self._tableCount[tableName]
 
     def _getStoredSetTableItemsCount(self, tableId: int) -> int:
-        row = self.db.fetchOne(
-            """
-            SELECT COUNT(*) AS count
-              FROM LOGICAL_ITEMS
-             WHERE "tableId" = %s
-            """.replace("LOGICAL_ITEMS", logicalTableItems("table_items")),
-            (tableId,),
-        )
-        if not row:
-            return 0
-        return int(row.get("count") or 0)
+        return self.setMapper.countStoredSetTableItems(tableId)
 
     # -------------------------------------------------------------------------
     # Metadata helpers

@@ -2759,6 +2759,22 @@ class ScipionSetPostgresqlMapper(ScipionObjectPostgresqlMapper):
                 (setId,),
             )
 
+        if offset and int(offset) > 0:
+            # Far down a big Set: the item at that position from the index alone, then the rows from it
+            first = self.db.fetchOne(self.ROOT_ITEM_AT_SQL, (setId, int(offset)))
+            if not first:
+                return []
+            return self.db.fetchAll(
+                """
+                SELECT id, "setId", "scipionItemId", enabled, label, comment,
+                       creation, "values", "createdAt", "updatedAt"
+                  FROM scipion_set_items
+                 WHERE "setId" = %s AND "scipionItemId" >= %s
+                 ORDER BY "scipionItemId" ASC
+                 LIMIT %s
+                """,
+                (setId, int(first["scipionItemId"]), limit),
+            )
         return self.db.fetchAll(
             """
             SELECT id, "setId", "scipionItemId", enabled, label, comment,
@@ -2766,9 +2782,9 @@ class ScipionSetPostgresqlMapper(ScipionObjectPostgresqlMapper):
               FROM scipion_set_items
              WHERE "setId" = %s
              ORDER BY "scipionItemId" ASC
-             LIMIT %s OFFSET %s
+             LIMIT %s
             """,
-            (setId, limit, offset),
+            (setId, limit),
         )
 
     def summarizeStoredSetItemsByValueField(
@@ -3871,12 +3887,60 @@ class ScipionSetPostgresqlMapper(ScipionObjectPostgresqlMapper):
             (tableId,),
         )
 
+    # A Set's root logical table: its rows are the Set's own items, read straight from them (through their
+    # (setId, scipionItemId) index) instead of through LOGICAL_TABLE_ITEMS, which orders the whole Set
+    ROOT_TABLE_SQL = """
+        SELECT "setId" FROM scipion_set_tables WHERE id = %s AND "tableKind" = 'root'
+    """
+    ROOT_ITEMS_COLUMNS = ('id, %s::integer AS "tableId", "scipionItemId", NULL::integer AS "parentItemId", '
+                          'enabled, label, comment, creation, "values", "createdAt", "updatedAt"')
+    # The item at a position: read from the index alone, never the rows before it
+    ROOT_ITEM_AT_SQL = """
+        SELECT "scipionItemId" FROM scipion_set_items
+         WHERE "setId" = %s ORDER BY "scipionItemId" ASC LIMIT 1 OFFSET %s
+    """
+
+    def _rootSetOfTable(self, tableId: int) -> Optional[int]:
+        row = self.db.fetchOne(self.ROOT_TABLE_SQL, (int(tableId),))
+        return int(row["setId"]) if row and row.get("setId") is not None else None
+
+    def _rootTableItems(self, tableId: int, setId: int, limit: Optional[int], offset: int) -> List[Dict[str, Any]]:
+        columns = self.ROOT_ITEMS_COLUMNS
+        if limit is None:
+            return self.db.fetchAll(
+                'SELECT %s FROM scipion_set_items WHERE "setId" = %%s ORDER BY "scipionItemId" ASC' % columns,
+                (int(tableId), setId))
+        if not offset or int(offset) <= 0:
+            return self.db.fetchAll(
+                'SELECT %s FROM scipion_set_items WHERE "setId" = %%s ORDER BY "scipionItemId" ASC LIMIT %%s'
+                % columns, (int(tableId), setId, int(limit)))
+        first = self.db.fetchOne(self.ROOT_ITEM_AT_SQL, (setId, int(offset)))
+        if not first:
+            return []
+        return self.db.fetchAll(
+            'SELECT %s FROM scipion_set_items WHERE "setId" = %%s AND "scipionItemId" >= %%s '
+            'ORDER BY "scipionItemId" ASC LIMIT %%s' % columns,
+            (int(tableId), setId, int(first["scipionItemId"]), int(limit)))
+
+    def countStoredSetTableItems(self, tableId: int) -> int:
+        """How many rows a logical table has (a root table's: its Set's items, counted through their index)."""
+        setId = self._rootSetOfTable(tableId)
+        if setId is not None:
+            row = self.db.fetchOne('SELECT COUNT(*) AS count FROM scipion_set_items WHERE "setId" = %s', (setId,))
+        else:
+            row = self.db.fetchOne(
+                'SELECT COUNT(*) AS count FROM scipion_set_table_items WHERE "tableId" = %s', (int(tableId),))
+        return int((row or {}).get("count") or 0)
+
     def getStoredSetTableItems(
         self,
         tableId: int,
         limit: Optional[int] = None,
         offset: int = 0,
     ) -> List[Dict[str, Any]]:
+        setId = self._rootSetOfTable(tableId)
+        if setId is not None:
+            return self._rootTableItems(tableId, setId, limit, offset)
         if limit is None:
             return self.db.fetchAll(
                 """

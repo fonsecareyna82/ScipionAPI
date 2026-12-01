@@ -671,3 +671,46 @@ def test_TheOrderedRowIdsOfATableAreTheSortedOrderTheWindowsUse(postgresqlDaoMod
     assert dao.getOrderedRowIds("objects", None, True) == order
     assert dao.getOrderedRowIds(postgresqlDaoModule.PROPERTIES_TABLE, None, True) is None
     postgresqlDaoModule._SORTED_ORDER_CACHE.clear()
+
+
+def test_AMatrixOrAListIsNeverSorted(postgresqlDaoModule, monkeypatch):
+    dao = object.__new__(postgresqlDaoModule.PostgresqlDAO)
+    assert dao._isUnsortableColumn("_transform._matrix", None)
+    assert dao._isUnsortableColumn("shifts", {"className": "CsvList"})
+    assert dao._isUnsortableColumn("anything", {"className": "Matrix"})
+    assert dao._isUnsortableColumn("value", None, np.eye(4))
+    assert not dao._isUnsortableColumn("_defocusU", {"className": "Float"}, 12000.5)
+    assert not dao._isUnsortableColumn("label", {"className": "String"}, "good")
+
+
+def test_SortingByAMatrixKeepsTheSetsOrderWithoutReadingItAll(postgresqlDaoModule, monkeypatch):
+    postgresqlDaoModule._SORTED_ORDER_CACHE.clear()
+    mapper = FakeSetMapper(_makeStoredSet())
+    dao = _buildDao(postgresqlDaoModule, monkeypatch, mapper)
+    dao.getTables()
+    monkeypatch.setattr(dao, "_getColumnsForTable", lambda tableName: [
+        {"labelProperty": "_transform._matrix", "className": "Matrix"}])
+    monkeypatch.setattr(dao.db, "fetchAll", lambda *args: (_ for _ in ()).throw(AssertionError("no sort")),
+                        raising=False)
+    mapper.getStoredSetCalls.clear()
+
+    dao._getRows("objects", 120, 60, "_transform._matrix", False)
+
+    # One page read in the Set's own order, never the whole Set
+    assert mapper.getStoredSetCalls and all(call["limit"] == 60 for call in mapper.getStoredSetCalls)
+
+
+def test_AMatrixColumnReachesTheViewerAsNotSortable(postgresqlDaoModule, monkeypatch):
+    stored = _makeStoredSet()
+    stored["columns"].append({"labelProperty": "_transform._matrix", "position": 1, "className": "Matrix"})
+    for item in stored["items"]:
+        item["values"]["_transform._matrix"] = "[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]"
+    dao = _buildDao(postgresqlDaoModule, monkeypatch, FakeSetMapper(stored))
+    tables = dao.getTables()
+    table = tables["objects"] if isinstance(tables, dict) else next(t for t in tables if t.getName() == "objects")
+    dao.fillTable(table, FakeObjectManager())
+    columns = {column.getName(): column for column in table.getColumns()}
+    assert columns["score"].canSort() is True and columns["_transform._matrix"].canSort() is False
+    # Still a stored column: the viewer's pages read its value from each row instead of calculating it (marking
+    # it unsortable there broke every page with "1-dimensional array given")
+    assert columns["_transform._matrix"].isSorteable() is True

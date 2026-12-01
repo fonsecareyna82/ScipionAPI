@@ -600,6 +600,22 @@ def test_GetMetadataTableSchemaServiceBuildsColumns(service, monkeypatch):
     ]
 
 
+def test_AStoredMatrixColumnIsSentAsNotSortable(service, monkeypatch):
+    class StoredMatrix(FakeColumn):
+        # Stored (read from each row) but no order for the user
+        def canSort(self):
+            return False
+
+    table = FakeTable(name="objects", alias="Particles", hasColumnId=True,
+                      columns=[FakeColumn("id", "Id", IntRenderer(), sortable=True),
+                               StoredMatrix("matrix", "Matrix", MatrixRender(), sortable=True)])
+    objMgr = FakeObjectManager(tables={"objects": table}, rowsByTable={"objects": []})
+    monkeypatch.setattr(service, "_openMetadataTable", lambda *args, **kwargs: (objMgr, table))
+    schema = service.getMetadataTableSchemaService(projectId=1, protocolId=2, outputName="outputParticles",
+                                                   tableName="objects", mapper=object())
+    assert {column["name"]: column["sortable"] for column in schema["columns"]} == {"id": True, "matrix": False}
+
+
 def test_GetMetadataTableSchemaServiceReturnsActionsForChildTables(service, monkeypatch):
     table = FakeTable(
         name="Class001_Objects",

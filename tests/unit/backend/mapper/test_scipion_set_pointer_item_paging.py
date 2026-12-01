@@ -50,7 +50,7 @@ def test_GetStoredSetItemsExistingReadRemainsAvailable_RED53_baseline():
     assert len(db.fetchAllCalls) == 1
     query, params = db.fetchAllCalls[0]
     assert "FROM scipion_set_items" in query
-    assert params == (12, 2, 0)
+    assert params == (12, 2)
     assert db.executeCalls == []
 
 

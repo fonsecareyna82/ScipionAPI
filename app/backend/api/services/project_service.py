@@ -17929,9 +17929,11 @@ class ProjectService:
                         hasTransformation = False
 
                 sortable = True
-                if hasattr(col, "isSorteable"):
+                # Whether the user may order by it (a matrix may not); else, as before, whether it is stored
+                sortCheck = getattr(col, "canSort", None) or getattr(col, "isSorteable", None)
+                if callable(sortCheck):
                     try:
-                        sortable = bool(col.isSorteable())
+                        sortable = bool(sortCheck())
                     except Exception:
                         sortable = True
 
