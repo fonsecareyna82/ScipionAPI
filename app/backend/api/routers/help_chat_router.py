@@ -487,9 +487,24 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
         allowed(projectId)
         return chains.chainsOf(projectId)
 
-    def searchProjects(words: str, since: Optional[str], until: Optional[str], status: str):
+    def searchProjects(words: str, since: Optional[str], until: Optional[str], status: str,
+                       inParameters: bool = False):
         return search_projects.search(AssistantPostgresqlMapper(mapper.db),
-                                      [row["id"] for row in listProjects()], words, since, until, status)
+                                      [row["id"] for row in listProjects()], words, since, until, status,
+                                      inParameters)
+
+    def searchResolutions(words: str, betterThan: Any, worseThan: Any):
+        from app.backend.api.services import search_resolutions
+        from app.backend.mapper.project_results_mapper import ProjectResultsPostgresqlMapper
+        from app.backend.viewers.postgresql_fsc_reader import PostgresqlFscReader
+
+        outputs = AssistantPostgresqlMapper(mapper.db).fscOutputs(
+            [row["id"] for row in listProjects()], search_projects._words(words), search_resolutions.MAX_READ)
+        results = ProjectResultsPostgresqlMapper(mapper.db)
+        return search_resolutions.search(
+            outputs, lambda output: PostgresqlFscReader(mapper.db, output["projectId"], output["protocolDbId"],
+                                                        output["outputName"]).getFscRows(search_resolutions.THRESHOLD),
+            results.results, betterThan, worseThan)
 
     def prepareReport(projectId: int, protocolId: Optional[str]):
         from app.backend.api.services.workflow_report import protocolIdsOf
@@ -556,7 +571,7 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
 
     reading = {"finalResults": finalResults, "diskUsage": diskUsage, "listQueues": listQueues, "readPage": readPage, "listTemplates": listTemplates, "listChains": listChains,
                "showProtocol": showProtocol,
-               "searchProjects": searchProjects, "prepareReport": prepareReport,
+               "searchProjects": searchProjects, "searchResolutions": searchResolutions, "prepareReport": prepareReport,
                "compareProtocols": compareProtocols,
                "machineResources": machineResources,
                # The server's logs only for who runs the installation

@@ -448,7 +448,20 @@ SEARCH_TOOL = _function(
                                                 "'cryosparc 2D'); empty for any"},
      "since": {"type": "string", "description": "Run on or after this date, YYYY-MM-DD"},
      "until": {"type": "string", "description": "Run before this date, YYYY-MM-DD"},
-     "status": {"type": "string", "enum": ["", "finished", "failed", "running", "aborted", "saved"]}}, [])
+     "status": {"type": "string", "enum": ["", "finished", "failed", "running", "aborted", "saved"]},
+     "inParameters": {"type": "boolean", "description": "Also in the protocols' parameter values: for where some "
+                                                        "data was used (a folder of movies, a file name, a gain "
+                                                        "file)"}}, [])
+
+SEARCH_RESOLUTIONS_TOOL = _function(
+    "search_resolutions", "The resolutions reached in every project the user can see, the best first: each FSC "
+                          "curve read at 0.143 (in Å), with its project, protocol, output and whether it is a final "
+                          "result. For 'where did I get below 3 Å', 'my best map of apoferritin'. A map without "
+                          "an FSC curve is not listed; say so when nothing is found.",
+    {"words": {"type": "string", "description": "Only projects or protocols with these words (e.g. 'apoferritin', "
+                                                "'relion'); empty for all"},
+     "betterThan": {"type": "number", "description": "Only resolutions better (lower) than this, in Å"},
+     "worseThan": {"type": "number", "description": "Only resolutions worse (higher) than this, in Å"}}, [])
 
 SERVER_LOG_TOOL = _function(
     "server_log", "Administrators only: the end of the server's own logs (the API's, the plugins worker's, the "
@@ -581,6 +594,7 @@ STEP_LABELS = {
     "read_page": "Read {path}",
     "list_templates": "Looked at the templates",
     "search_projects": "Searched your projects for \"{words}\"",
+    "search_resolutions": "Looked at the resolutions reached in your projects",
     "prepare_report": "Prepared the report of project {projectId}",
     "compare_protocols": "Compared protocols of project {projectId}",
     "show_in_graph": "Showed protocol {protocolId} in the graph",
@@ -687,6 +701,7 @@ class AssistantTools:
                  proposeTemplate: Optional[Callable[..., Dict[str, Any]]] = None,
                  proposeContinue: Optional[Callable[[int, int, str, str], Dict[str, Any]]] = None,
                  searchProjects: Optional[Callable[..., Dict[str, Any]]] = None,
+                 searchResolutions: Optional[Callable[..., Dict[str, Any]]] = None,
                  prepareReport: Optional[Callable[[int, Optional[str]], Dict[str, Any]]] = None,
                  compareProtocols: Optional[Callable[[int, List[str]], Dict[str, Any]]] = None,
                  proposeSubset: Optional[Callable[..., Dict[str, Any]]] = None,
@@ -729,7 +744,13 @@ class AssistantTools:
         if self.canSearch:
             self._calls["search_projects"] = lambda args: searchProjects(
                 str(args.get("words") or ""), args.get("since") or None, args.get("until") or None,
-                str(args.get("status") or ""))
+                str(args.get("status") or ""), **({"inParameters": True} if args.get("inParameters") is True
+                                                  else {}))
+        # The resolutions reached in every project the user can see
+        self.canSearchResolutions = searchResolutions is not None
+        if self.canSearchResolutions:
+            self._calls["search_resolutions"] = lambda args: searchResolutions(
+                str(args.get("words") or ""), args.get("betterThan"), args.get("worseThan"))
         # Comparing protocols, shown as a table under the answer
         self.canCompare = compareProtocols is not None
         if self.canCompare:
@@ -925,6 +946,7 @@ class AssistantTools:
     def definitions(self) -> List[Dict[str, Any]]:
         reading = TOOL_DEFINITIONS + ([READ_PAGE_TOOL] if self.canReadPages else []) \
             + ([SEARCH_TOOL] if self.canSearch else []) + ([REPORT_TOOL] if self.canReport else []) \
+            + ([SEARCH_RESOLUTIONS_TOOL] if self.canSearchResolutions else []) \
             + ([COMPARE_TOOL] if self.canCompare else []) + ([SERVER_LOG_TOOL] if self.isAdmin else []) \
             + ([SHOW_TOOL] if self.canShow else []) \
             + ([RESOURCES_TOOL] if self.canReadResources else []) \

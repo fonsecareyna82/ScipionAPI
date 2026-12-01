@@ -30,14 +30,16 @@ def _when(value: Any) -> Optional[str]:
 
 
 def search(mapper, projectIds: List[int], words: str = "", since: Optional[str] = None,
-           until: Optional[str] = None, status: str = "") -> Dict[str, Any]:
-    """{projects, protocols, more}: what matches, the newest first; only in projectIds (the ones the user sees)."""
+           until: Optional[str] = None, status: str = "", inParameters: bool = False) -> Dict[str, Any]:
+    """{projects, protocols, more}: what matches, the newest first; only in projectIds (the ones the user sees).
+    inParameters: the words may also be in the protocols' parameter values (a folder of movies, a file)."""
     terms = _words(words)
     since, until = _day(since, "since"), _day(until, "until")
     if until:
         # "until" is a whole day: before the next one
         until = (date.fromisoformat(until) + timedelta(days=1)).isoformat()
-    protocols = mapper.searchProtocols(projectIds, terms, since, until, status, MAX_PROTOCOLS + 1)
+    protocols = mapper.searchProtocols(projectIds, terms, since, until, status, MAX_PROTOCOLS + 1,
+                                       **({"inParameters": True} if inParameters else {}))
     projects = mapper.searchProjects(projectIds, terms, MAX_PROJECTS)
     return {
         "projects": [{"projectId": row["projectId"], "name": _name(row["projectPath"]),

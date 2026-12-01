@@ -143,6 +143,23 @@ SEARCH_PROTOCOLS_SQL = """
 SEARCH_PROTOCOL_TEXT = ("CONCAT_WS(' ', pr.name, pr.description, p.\"protocolClassName\", p.params->>'runName', "
                         "p.params->>'object.label', p.params->>'object.comment')")
 
+# Also in the protocols' parameter values: a folder of movies, a file pattern
+SEARCH_PROTOCOL_PARAMS_TEXT = "CONCAT_WS(' ', %s, p.params::TEXT)" % SEARCH_PROTOCOL_TEXT
+
+# The FSC curves of the projects (with the protocol that made each), the newest first
+FSC_OUTPUTS_SQL = """
+    SELECT s."projectId", pr.name AS "projectPath", s."protocolDbId", s."outputName", p."protocolId",
+           p."protocolClassName" AS "className",
+           COALESCE(NULLIF(p.params->>'runName', ''), p."protocolClassName") AS label,
+           LOWER(COALESCE(p.status, '')) AS status, COALESCE(p."updatedAt", p."createdAt") AS "when"
+      FROM scipion_sets s
+      JOIN protocols p ON p.id = s."protocolDbId"
+      JOIN projects pr ON pr.id = s."projectId"
+     WHERE s."projectId" = ANY(%s) AND s."setClassName" = 'SetOfFSCs' AND {words}
+     ORDER BY COALESCE(p."updatedAt", p."createdAt") DESC
+     LIMIT %s
+"""
+
 SEARCH_PROJECTS_SQL = """
     SELECT pr.id AS "projectId", pr.name AS "projectPath", pr.description, pr."createdAt", pr."updatedAt",
            (SELECT COUNT(*) FROM protocols p WHERE p."projectId" = pr.id) AS protocols
@@ -358,14 +375,23 @@ class AssistantPostgresqlMapper:
         return " AND ".join(["%s ILIKE %%s" % text] * len(words)), escaped
 
     def searchProtocols(self, projectIds: List[int], words: List[str], since: Optional[str], until: Optional[str],
-                        status: str, limit: int) -> List[Dict[str, Any]]:
+                        status: str, limit: int, inParameters: bool = False) -> List[Dict[str, Any]]:
         if not projectIds:
             return []
-        condition, values = self._wordsCondition(SEARCH_PROTOCOL_TEXT, words)
+        condition, values = self._wordsCondition(
+            SEARCH_PROTOCOL_PARAMS_TEXT if inParameters else SEARCH_PROTOCOL_TEXT, words)
         sql = SEARCH_PROTOCOLS_SQL.replace("{words}", condition)
         params = [list(projectIds)] + values + [since, until, since, until, status or "", (status or "").lower(),
                                                 int(limit)]
         return [dict(row) for row in self.db.fetchAll(sql, tuple(params)) or []]
+
+    def fscOutputs(self, projectIds: List[int], words: List[str], limit: int) -> List[Dict[str, Any]]:
+        """The FSC curves of these projects whose project or protocol has all the words, the newest first."""
+        if not projectIds:
+            return []
+        condition, values = self._wordsCondition(SEARCH_PROTOCOL_TEXT, words)
+        sql = FSC_OUTPUTS_SQL.replace("{words}", condition)
+        return [dict(row) for row in self.db.fetchAll(sql, tuple([list(projectIds)] + values + [int(limit)])) or []]
 
     def searchProjects(self, projectIds: List[int], words: List[str], limit: int) -> List[Dict[str, Any]]:
         if not projectIds or not words:

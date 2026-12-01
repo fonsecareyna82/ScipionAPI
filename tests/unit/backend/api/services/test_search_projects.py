@@ -64,3 +64,34 @@ def test_NoProjectsNoQuery():
     mapper = AssistantPostgresqlMapper(Db())
     assert mapper.searchProtocols([], ["x"], None, None, "", 5) == []
     assert mapper.searchProjects([7], [], 5) == []
+
+
+def test_WordsMayBeInTheParametersToo():
+    class Db:
+        def __init__(self):
+            self.sql = []
+
+        def fetchAll(self, sql, values):
+            self.sql.append((sql, values))
+            return []
+
+    db = Db()
+    mapper = AssistantPostgresqlMapper(db)
+    mapper.searchProtocols([7], ["krios_2026_11"], None, None, "", 5)
+    mapper.searchProtocols([7], ["krios_2026_11"], None, None, "", 5, inParameters=True)
+    assert "p.params::TEXT" not in db.sql[0][0] and "p.params::TEXT" in db.sql[1][0]
+    assert db.sql[1][1][1] == "%krios\\_2026\\_11%"
+    # The search passes it on only when asked
+    asked = []
+
+    class Fake(FakeMapper):
+        def searchProtocols(self, projectIds, words, since, until, status, limit, inParameters=False):
+            asked.append(inParameters)
+            return []
+
+    search(Fake(), [7], "movies", inParameters=True)
+    search(Fake(), [7], "movies")
+    assert asked == [True, False]
+    assert mapper.fscOutputs([], ["x"], 5) == []
+    mapper.fscOutputs([7, 9], ["apo"], 5)
+    assert "'SetOfFSCs'" in db.sql[-1][0] and db.sql[-1][1] == ([7, 9], "%apo%", 5)
