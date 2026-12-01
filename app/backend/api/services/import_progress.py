@@ -23,6 +23,21 @@ def _path(userId: int, importId: str) -> Optional[str]:
     return os.path.join(FOLDER, "%s_%s.json" % (int(userId), importId))
 
 
+class ImportStopped(Exception):
+    """The user stopped the import: what it did is undone."""
+
+
+def requestStop(userId: int, importId: str) -> bool:
+    """Ask that import of that user to stop; False when there is no such import going on."""
+    path = _path(userId, importId)
+    state = read(userId, importId)
+    if not path or state is None or state.get("step") in ("done", "failed", "stopped"):
+        return False
+    with open(path + ".stop", "w") as handle:
+        handle.write("stop")
+    return True
+
+
 class ImportProgress:
     """The progress of one import; does nothing without an id (an import asked without one)."""
 
@@ -43,9 +58,20 @@ class ImportProgress:
         self.state["done"] = int(self.state.get("done") or 0) + int(amount)
         self._write()
 
-    def finish(self, error: Optional[str] = None) -> None:
-        self.state.update(step="failed" if error else "done", error=error, endedAt=time.time())
+    def checkStop(self) -> None:
+        """ImportStopped when the user asked to stop (checked between files and between protocols)."""
+        if self.path and os.path.exists(self.path + ".stop"):
+            raise ImportStopped("The import was stopped")
+
+    def finish(self, error: Optional[str] = None, stopped: bool = False) -> None:
+        self.state.update(step="stopped" if stopped else "failed" if error else "done", error=error,
+                          endedAt=time.time())
         self._write(force=True)
+        if self.path:
+            try:
+                os.remove(self.path + ".stop")
+            except OSError:
+                pass
 
     def _write(self, force: bool = False) -> None:
         if not self.path:

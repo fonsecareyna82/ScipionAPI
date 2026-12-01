@@ -334,6 +334,17 @@ def getProjectImportProgress(importId: str, currentUser=Depends(getCurrentUser))
     return JSONResponse(state, headers={"Cache-Control": "no-store"})
 
 
+@router.post("/import/{importId}/stop", response_model=Any)
+def stopProjectImport(importId: str, currentUser=Depends(getCurrentUser)):
+    """Ask an import of this user to stop: it stops between two files or two protocols, and undoes what it did
+    (its copy is removed in the background)."""
+    from app.backend.api.services import import_progress
+
+    if not import_progress.requestStop(currentUser["id"], importId):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No import of yours is going on there")
+    return {"ok": True}
+
+
 @router.post("/import", response_model=ProjectImportOut, status_code=status.HTTP_201_CREATED)
 def importProject(
     projectData: ProjectImportIn,

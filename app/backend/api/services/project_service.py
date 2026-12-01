@@ -2531,6 +2531,7 @@ class ProjectService:
                     protocol,
             ):
                 if progress is not None:
+                    progress.checkStop()
                     progress.advance()
                 return legacyRuntimeProtocolLoaderService.loadProtocolFromRuntimeDb(protocolId=int(protocolId),
                                                                                     currentProject=project,
@@ -2742,10 +2743,16 @@ class ProjectService:
         """Import a Scipion project; with an importId, how far it has gone is kept for the import window."""
         from app.backend.api.services.import_progress import ImportProgress
 
+        from app.backend.api.services.import_progress import ImportStopped
+
         progress = ImportProgress(currentUser["id"], getattr(projectData, "importId", None))
         progress.step("checking")
         try:
             project = self._importProject(mapper, projectData, currentUser, progress)
+        except ImportStopped:
+            progress.finish(stopped=True)
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                detail="The import was stopped: what it had copied is being removed")
         except HTTPException as error:
             progress.finish(str(error.detail))
             raise
@@ -2762,6 +2769,8 @@ class ProjectService:
             currentUser,
             progress,
     ) -> dict:
+        from app.backend.api.services.import_progress import ImportStopped
+
         rawLocation = (getattr(projectData, "projectLocation", None) or "").strip()
         if not rawLocation:
             raise HTTPException(
@@ -2883,6 +2892,8 @@ class ProjectService:
                     progress=progress,
                 )
             )
+        except ImportStopped:
+            raise
         except Exception as error:
             logger.exception(
                 "Failed to import project. sourcePath=%s targetPath=%s",

@@ -23,10 +23,13 @@
 # *  e-mail address 'scipion@cnb.csic.es'
 # *
 # ******************************************************************************
+import logging
 import os
 import shutil
 from pathlib import Path
 from typing import Any, Callable, Dict
+
+logger = logging.getLogger(__name__)
 
 
 class RuntimeProjectImportService:
@@ -144,12 +147,33 @@ class RuntimeProjectImportService:
                     "the PostgreSQL project row still exists"
                 )
 
+            from app.backend.api.services.import_progress import ImportStopped
+
+            if self._isStop(error):
+                # The user stopped it: undone, and said so as a stop, not a failure
+                if rollbackErrors:
+                    logger.warning("Undoing a stopped import left: %s", "; ".join(rollbackErrors))
+                raise ImportStopped("The import was stopped") from error
+
             detail = "Project import failed: %s" % error
 
             if rollbackErrors:
                 detail += ". " + "; ".join(rollbackErrors)
 
             raise RuntimeError(detail) from error
+
+    @staticmethod
+    def _isStop(error: BaseException) -> bool:
+        """Whether the error is (or comes from) the user stopping the import: reading the protocols may wrap it."""
+        from app.backend.api.services.import_progress import ImportStopped
+
+        seen = 0
+        while error is not None and seen < 10:
+            if isinstance(error, ImportStopped):
+                return True
+            error = error.__cause__ or error.__context__
+            seen += 1
+        return False
 
     @staticmethod
     def _validateTargetPath(
@@ -194,6 +218,7 @@ class RuntimeProjectImportService:
             progress.state["files"] = size["files"]
 
             def copyFunction(source, target, *args, **kwargs):
+                progress.checkStop()
                 result = shutil.copy2(source, target, *args, **kwargs)
                 try:
                     if not os.path.islink(source):
@@ -295,7 +320,11 @@ class RuntimeProjectImportService:
             return
 
         if targetPath.is_dir():
-            shutil.rmtree(targetPath)
+            # Moved aside at once and removed in the background, as a deleted project is: a big copy does not
+            # keep the request waiting
+            from app.backend.utils.background_delete import deleteInBackground
+
+            deleteInBackground(targetPath)
             return
 
         targetPath.unlink()
