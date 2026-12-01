@@ -91,6 +91,8 @@ class ActionPayload(BaseModel):
     table: Optional[str] = Field(None, max_length=200)
     conditions: Optional[List[Dict[str, Any]]] = Field(None, max_items=6)
     makes: Optional[str] = Field(None, max_length=100)
+    # Other things made from the same rows, one subset each (the classes and their particles)
+    alsoMakes: Optional[List[str]] = Field(None, max_items=4)
     name: Optional[str] = Field(None, max_length=200)
     # A relaunch's queue: {name, values: [{name, value}]}; name "" to run it without one
     queue: Optional[Dict[str, Any]] = None
@@ -556,7 +558,8 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
         plan = _subsetPlan(service, mapper, projectId, protocolId, outputName, table, conditions, makes, choice)
         return {"kind": "action", "action": "subset", "projectId": int(projectId), "protocolId": str(protocolId),
                 "label": protocol.get("label") or "", "outputName": outputName, "table": table,
-                "conditions": plan["conditions"], "makes": plan["action"], "actions": plan["actions"],
+                "conditions": plan["conditions"], "makes": plan["action"], "also": plan["also"],
+                "classItems": plan["items"], "actions": plan["actions"],
                 "total": plan["total"], "kept": len(plan["kept"]), "removed": len(plan["removed"]),
                 "examples": plan["examples"], "name": name or "subset of %s" % outputName,
                 "limit": plan["limit"], "sortBy": plan["sortBy"], "descending": plan["descending"],
@@ -1491,7 +1494,8 @@ def _subsetPlan(service, mapper, projectId: int, protocolId: str, outputName: st
     return subset_by_values.plan(
         schema, lambda page, size: service.getMetadataTablePageService(
             page=page, pageSize=size, sortBy="id", asc=True, selectionOnly=False, **common), conditions, makes,
-        **{key: value for key, value in (choice or {}).items() if key in ("limit", "sortBy", "descending")})
+        **{key: value for key, value in (choice or {}).items() if key in ("limit", "sortBy", "descending")},
+        also=(choice or {}).get("alsoMakes"))
 
 
 def _applySubset(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:
@@ -1503,28 +1507,34 @@ def _applySubset(payload: ActionPayload, service, mapper, currentUser) -> Dict[s
         if not payload.outputName or not payload.protocolId:
             raise SubsetError("Which output?")
         plan = _subsetPlan(service, mapper, payload.projectId, payload.protocolId, payload.outputName, table,
-                           payload.conditions or [], payload.makes, payload.fields)
+                           payload.conditions or [], payload.makes,
+                           dict(payload.fields or {}, alsoMakes=payload.alsoMakes or []))
     except SubsetError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
     if not service.loadPostgresqlRuntimeProjectForMutation(mapper=mapper, projectId=payload.projectId,
                                                            currentUser=currentUser):
         raise HTTPException(status_code=404, detail="Project not found")
     name = (payload.name or "").strip() or "subset of %s" % payload.outputName
-    result = service.runMetadataTableActionService(
-        projectId=payload.projectId, protocolId=int(payload.protocolId), outputName=payload.outputName,
-        tableName=table, action=plan["action"], subsetName=name, ids=plan["kept"], currentUser=currentUser,
-        mapper=mapper, protocolIdIsScipionId=True)
-    errors = [str(error) for error in (result.get("errors") or [])] if isinstance(result, dict) else []
-    if isinstance(result, dict) and result.get("success") is False and not errors:
-        errors = [str(result.get("message") or "The subset could not be made")]
+    made = [plan["action"]] + list(plan["also"])
+    errors: List[str] = []
+    for action in made:
+        # One subset per thing made, each named after what it holds when there are several
+        result = service.runMetadataTableActionService(
+            projectId=payload.projectId, protocolId=int(payload.protocolId), outputName=payload.outputName,
+            tableName=table, action=action, subsetName=name if len(made) == 1 else "%s (%s)" % (name, action),
+            ids=plan["kept"], currentUser=currentUser, mapper=mapper, protocolIdIsScipionId=True)
+        failed = [str(error) for error in (result.get("errors") or [])] if isinstance(result, dict) else []
+        if isinstance(result, dict) and result.get("success") is False and not failed:
+            failed = [str(result.get("message") or "The subset could not be made")]
+        errors += ["%s: %s" % (action, error) if len(made) > 1 else error for error in failed]
     recordAudit(mapper, currentUser, "assistant.actionApplied", "project", payload.projectId, str(payload.protocolId),
-                {"action": "subset", "output": payload.outputName, "table": table, "makes": plan["action"],
+                {"action": "subset", "output": payload.outputName, "table": table, "makes": made,
                  "conditions": plan["conditions"], "limit": plan["limit"], "sortBy": plan["sortBy"],
                  "kept": len(plan["kept"]), "total": plan["total"],
                  "errors": errors[:3]})
     if errors:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="; ".join(errors))
-    return {"ok": True, "kept": len(plan["kept"]), "total": plan["total"]}
+    return {"ok": True, "kept": len(plan["kept"]), "total": plan["total"], "made": made, "classItems": plan["items"]}
 
 
 def _applyChain(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:

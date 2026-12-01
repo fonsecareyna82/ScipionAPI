@@ -99,3 +99,25 @@ def test_TheFirstNAreCountedNotTakenByTheirIds():
         plan(SCHEMA, pages(rows), [], None, limit=2, sortBy="_nope")
     with pytest.raises(SubsetError, match="whole number"):
         plan(SCHEMA, pages(rows), [], None, limit="many")
+
+
+CLASSES = {"columns": [{"name": "id"}, {"name": "enabled"}, {"name": "_size"}],
+           "actions": ["Class2D", "Particle", "Averages"]}
+
+
+def test_TheClassesAndTheirParticlesAreMadeTogether():
+    rows = [{"id": i, "values": [i, True, size]} for i, size in ((1, 800), (2, 120), (3, 1500), (4, 40))]
+    chosen = plan(CLASSES, pages(rows), [{"column": "_size", "op": ">", "value": "500"}], "Class2D",
+                  also=["Particle", "Class2D", "Particle"])
+    assert chosen["kept"] == [1, 3] and chosen["action"] == "Class2D" and chosen["also"] == ["Particle"]
+    # What the kept classes hold, for the card
+    assert chosen["items"] == 2300
+    assert "_size" in chosen["examples"][0]
+    with pytest.raises(SubsetError, match="also makes must be one of"):
+        plan(CLASSES, pages(rows), [{"column": "_size", "op": ">", "value": "500"}], "Class2D", also=["Volumes"])
+
+
+def test_ATableWithoutSizesCountsNoItems():
+    chosen = plan(SCHEMA, pages(ROWS), [{"column": "_resolution", "op": "<", "value": "3.4"}], None)
+    assert chosen["items"] is None and chosen["also"] == []
+    assert "_size" not in chosen["examples"][0]

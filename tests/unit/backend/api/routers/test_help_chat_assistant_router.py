@@ -251,7 +251,7 @@ class _Service:
         return tag
 
     def getMetadataTableSchemaService(self, **kwargs):
-        return {"columns": [{"name": "id"}, {"name": "_resolution"}], "actions": ["CTFModel"]}
+        return {"columns": [{"name": "id"}, {"name": "_resolution"}], "actions": ["CTFModel", "Micrographs"]}
 
     def getMetadataTablePageService(self, page, pageSize, **kwargs):
         rows = [{"id": 1, "values": [1, 3.1]}, {"id": 2, "values": [2, 6.0]}, {"id": 3, "values": [3, 2.8]}]
@@ -470,11 +470,24 @@ def test_ApplySubsetChoosesTheRowsAgainAndUsesTheViewersAction(applying):
             "conditions": [{"column": "_resolution", "op": "<", "value": "5"}], "name": "good CTFs"}
     response = client.post("/help-chat/actions/apply", json=body)
     assert response.status_code == 200, response.text
-    assert response.json() == {"ok": True, "kept": 2, "total": 3}
+    assert response.json() == {"ok": True, "kept": 2, "total": 3, "made": ["CTFModel"], "classItems": None}
     assert _Service.calls == [("subset", [1, 3], "CTFModel", "good CTFs")]
     bad = client.post("/help-chat/actions/apply", json=dict(body, conditions=[{"column": "_nope", "op": "<",
                                                                                "value": "5"}]))
     assert bad.status_code == 409
+
+
+def test_ApplySubsetMakesEachThingAskedFromTheSameRows(applying):
+    client = _client(applying, ["assistant.use"])
+    body = {"action": "subset", "projectId": 7, "protocolId": "5", "outputName": "outputCTF",
+            "conditions": [{"column": "_resolution", "op": "<", "value": "5"}], "name": "good",
+            "makes": "CTFModel", "alsoMakes": ["Micrographs"]}
+    response = client.post("/help-chat/actions/apply", json=body)
+    assert response.status_code == 200, response.text
+    assert response.json()["made"] == ["CTFModel", "Micrographs"]
+    assert _Service.calls == [("subset", [1, 3], "CTFModel", "good (CTFModel)"),
+                              ("subset", [1, 3], "Micrographs", "good (Micrographs)")]
+    assert client.post("/help-chat/actions/apply", json=dict(body, alsoMakes=["Volumes"])).status_code == 409
 
 
 def test_AConversationIsKeptAndTheModelReadsItFromThere(router, monkeypatch):

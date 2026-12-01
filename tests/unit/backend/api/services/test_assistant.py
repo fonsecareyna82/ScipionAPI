@@ -431,3 +431,35 @@ def test_ChoicesAreOfferedAsButtons():
                                                                  "In the project SPA"]}]
     result, _ = agentTools.call("offer_choices", json.dumps({"options": ["only one"]}))
     assert "two options" in json.loads(result)["error"]
+
+
+def test_TheSameProposalAskedAgainIsNotASecondCard():
+    from app.backend.api.services.assistant_agent import _sameProposal
+
+    first = {"kind": "action", "action": "subset", "projectId": 7, "protocolId": "221", "outputName": "outputClasses",
+             "table": "objects", "conditions": [{"column": "_size", "op": ">", "value": 80}], "makes": "Class2D",
+             "also": ["Particle"], "name": "classes and particles", "reason": "a", "classItems": 263}
+    again = dict(first, also=[], name="subset of outputClasses", reason="b")
+    assert _sameProposal(again, first)
+    assert not _sameProposal(dict(again, conditions=[{"column": "_size", "op": ">", "value": 100}]), first)
+    relaunch = {"kind": "action", "action": "relaunch", "projectId": 7, "protocolId": "199", "changes": {"a": 1}}
+    assert _sameProposal(dict(relaunch, reason="other words"), relaunch)
+    assert not _sameProposal(dict(relaunch, protocolId="200"), relaunch)
+    assert not _sameProposal(dict(relaunch, changes={"a": 2}), relaunch)
+
+
+def test_ASubsetOfClassesIsOneCardEvenIfTheModelAsksAgain():
+    card = {"kind": "action", "action": "subset", "projectId": 7, "protocolId": "221", "outputName": "outputClasses",
+            "table": "objects", "conditions": [{"column": "_size", "op": ">", "value": 80}], "makes": "Class2D",
+            "also": ["Particle"], "classItems": 263, "kept": 2, "total": 5, "name": "n", "reason": "r"}
+    asked = []
+    propose = dict(proposeRelaunch=lambda *a: {}, proposeStop=lambda *a: {}, proposeNextStep=lambda *a: {})
+    agentTools = tools(proposeSubset=lambda *args: asked.append(args) or card, **propose)
+    arguments = json.dumps({"projectId": 7, "protocolId": "221", "outputName": "outputClasses", "reason": "r",
+                            "conditions": [{"column": "_size", "op": ">", "value": "80"}],
+                            "makes": "Class2D", "alsoMakes": ["Particle"]})
+    first, _ = agentTools.call("propose_subset", arguments)
+    assert json.loads(first)["shownToTheUser"]["classItems"] == 263
+    again, _ = agentTools.call("propose_subset", arguments)
+    assert json.loads(again).get("alreadyShown") is True
+    assert len(agentTools.proposals) == 1 and asked[0][-1] == {"alsoMakes": ["Particle"]}

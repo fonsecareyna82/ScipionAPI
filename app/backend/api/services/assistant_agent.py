@@ -216,7 +216,10 @@ SUBSET_TOOL = _function(
                       "every condition (e.g. CTFs with a resolution better than 5, 2D classes with more than 1000 "
                       "particles). Read the table's schema first (read_page .../metadata/tables/{table}/schema) "
                       "for the column names and what a subset can make (its actions). The card says how many are "
-                      "kept; a subset protocol is made when the user applies it. A number of items ('the first "
+                      "kept; a subset protocol is made when the user applies it. When the user asks for more "
+                      "than one thing from the same rows (the classes and their particles) put them all, with "
+                      "alsoMakes; when it is unclear which one they want, ask with offer_choices. "
+                      "A number of items ('the first "
                       "200', 'the 500 with the best resolution') is limit, with sortBy for 'best'/'highest': "
                       "never a condition on id (ids have gaps). If the card keeps a number other than the user "
                       "asked, say so.",
@@ -235,6 +238,10 @@ SUBSET_TOOL = _function(
      "descending": {"type": "boolean", "description": "With sortBy: highest values first"},
      "makes": {"type": "string", "description": "One of the schema's actions (what the subset is made of); the "
                                                 "first one if left out"},
+     "alsoMakes": {"type": "array", "items": {"type": "string"},
+                   "description": "Other actions of the schema to make from the same rows, one subset each: "
+                                  "'the classes and their particles' is makes the classes' action and alsoMakes "
+                                  "the particles' one"},
      "name": {"type": "string", "description": "A short name for the new subset"},
      "reason": _REASON},
     ["projectId", "protocolId", "outputName", "reason"])
@@ -623,6 +630,16 @@ def changesOf(value: Any) -> Dict[str, Any]:
     return changes
 
 
+def _sameProposal(card: Dict[str, Any], earlier: Dict[str, Any]) -> bool:
+    """Whether two cards propose the same thing (their wording aside): small models repeat a call. A subset with the
+    same rows is the same one whatever it makes and is named (the first card asked for the most)."""
+    wording = {"reason", "label", "examples"}
+    if card.get("action") == "subset":
+        wording |= {"makes", "also", "name", "classItems"}
+    keys = (set(card) | set(earlier)) - wording
+    return all(card.get(key) == earlier.get(key) for key in keys)
+
+
 class AssistantTools:
     """What the assistant may read, each passed in already limited to what the user may see (tested without a
     server). Every callable raises PermissionError when the user cannot see that project."""
@@ -814,7 +831,8 @@ class AssistantTools:
                 int(args["projectId"]), str(args["protocolId"]), str(args["outputName"]),
                 str(args.get("table") or "objects"), args.get("conditions") or [], args.get("makes") or None,
                 str(args.get("name") or ""), str(args.get("reason") or ""),
-                {key: args[key] for key in ("limit", "sortBy", "descending") if args.get(key) not in (None, "")}))
+                {key: args[key] for key in ("limit", "sortBy", "descending", "alsoMakes")
+                 if args.get(key) not in (None, "", [])}))
         # Deleting only when it is given on top of proposing (the administrator turned it on)
         self.canDelete = self.canPropose and proposeDelete is not None
         if self.canDelete:
@@ -898,11 +916,15 @@ class AssistantTools:
             + (RESULT_TOOLS if self.canProposeResults else [])
 
     def _proposed(self, card: Dict[str, Any]) -> Dict[str, Any]:
+        # The same proposal asked again (small models repeat a call) is not a second card
+        if any(_sameProposal(card, earlier) for earlier in self.proposals):
+            return {"proposed": True, "alreadyShown": True,
+                    "note": "That card is already shown to the user: do not propose it again; answer now."}
         self.proposals.append(card)
         summary = {key: card[key] for key in ("action", "mode", "modes", "changes", "children", "outputs", "links",
                                               "missing", "next", "kept", "removed", "total", "makes", "launch",
                                               "tag", "newTag", "waitFor", "count", "pattern", "missing", "hours",
-                                              "watched", "title", "inputs", "bytes", "launchable",
+                                              "watched", "title", "inputs", "bytes", "launchable", "also", "classItems",
                                               "removeDuplicates", "output", "note", "queue", "limit",
                                               "sortBy") if key in card}
         if "protocols" in card:
@@ -914,7 +936,7 @@ class AssistantTools:
         if "steps" in card:
             summary["stops"] = [step["id"] for step in card["steps"] if step.get("stop")]
         return {"proposed": True, "shownToTheUser": summary,
-                "note": "Nothing happened yet: the user sees a card and decides."}
+                "note": "Nothing happened yet: the user sees a card and decides. Do not propose it again."}
 
     def _inCurrentProject(self, args: Dict[str, Any]) -> Dict[str, Any]:
         """Inside a project, the tools work on it unless the model gives one the user named (small models mix project
