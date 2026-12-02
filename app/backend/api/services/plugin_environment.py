@@ -4,6 +4,10 @@ Plugin installers call "pip", "python3" or "conda" by name (e.g. cryoSPARC's rem
 uninstall", Xmipp's ./xmipp script runs "python3" and needs the xmipp3-installer package of Scipion's Python). Started
 from a service, a worker or a shell where the environment was not activated, those names are other programs, or none,
 and the installation fails. Scipion's own environment goes first in the PATH, as if it were activated.
+
+Builds also read Scipion's folders from the environment: Xmipp links itself into software/em/xmipp (and its bindings
+and libraries) only when SCIPION_SOFTWARE is set. The web workers export it; installations from the command line
+did not, and Xmipp was left unlinked (its protocols then fail to import). It is exported here too.
 """
 import os
 import sys
@@ -14,15 +18,35 @@ def environmentBin() -> str:
     return os.path.join(sys.prefix, "bin")
 
 
-def withEnvironmentPath(environ: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
-    """A copy of environ (os.environ by default) with Scipion's environment first in its PATH."""
+def scipionSoftware() -> Optional[str]:
+    """Scipion's software folder (SCIPION_SOFTWARE), from the environment or from Scipion's configuration."""
+    if os.environ.get("SCIPION_SOFTWARE"):
+        return os.environ["SCIPION_SOFTWARE"]
+    try:
+        from pyworkflow import Config
+
+        return str(Config.SCIPION_SOFTWARE) if getattr(Config, "SCIPION_SOFTWARE", None) else None
+    except Exception:
+        return None
+
+
+def withEnvironmentPath(environ: Optional[Mapping[str, str]] = None, software=scipionSoftware) -> Dict[str, str]:
+    """A copy of environ (os.environ by default) with Scipion's environment first in its PATH and SCIPION_SOFTWARE
+    set."""
     result = dict(os.environ if environ is None else environ)
     first = environmentBin()
     parts = [part for part in str(result.get("PATH") or "").split(os.pathsep) if part and part != first]
     result["PATH"] = os.pathsep.join([first] + parts)
+    if not result.get("SCIPION_SOFTWARE"):
+        folder = software()
+        if folder:
+            result["SCIPION_SOFTWARE"] = folder
     return result
 
 
-def putEnvironmentFirst() -> None:
+def putEnvironmentFirst(software=scipionSoftware) -> None:
     """The same for this process, whose installation commands inherit its environment."""
-    os.environ["PATH"] = withEnvironmentPath()["PATH"]
+    prepared = withEnvironmentPath(software=software)
+    os.environ["PATH"] = prepared["PATH"]
+    if prepared.get("SCIPION_SOFTWARE"):
+        os.environ["SCIPION_SOFTWARE"] = prepared["SCIPION_SOFTWARE"]
