@@ -135,6 +135,21 @@ def test_TemporaryFilesOfTheUpdateGoUnderScipionHome(monkeypatch, tmp_path):
     assert Path(tempfile.mkdtemp()).parent == tmp_path / "work" / "tmp"
 
 
+def test_TheServicesDoNotInheritTheUpdatesTemporaryFolder(monkeypatch, tmp_path):
+    """The update removes its folder when it ends: the services it starts keep the one there was before (with the
+    update's, GPG and flatpak in the plugins worker failed: "No such file or directory")."""
+    monkeypatch.setenv("TMPDIR", "/scratch/tmp")
+    monkeypatch.setattr(tempfile, "tempdir", None)
+    previous = updateModule._useUpdateTemp(tmp_path / "work" / "tmp")
+    updateModule._restoreTemp(previous)
+    assert os.environ["TMPDIR"] == "/scratch/tmp" and tempfile.tempdir is None
+
+    monkeypatch.delenv("TMPDIR")
+    previous = updateModule._useUpdateTemp(tmp_path / "work" / "tmp")
+    updateModule._restoreTemp(previous)
+    assert "TMPDIR" not in os.environ
+
+
 def test_WorkDirectoriesOfEarlierUpdatesAreRemoved(monkeypatch, tmp_path):
     monkeypatch.setattr(updateModule, "_updatesDir", lambda scipionHome: scipionHome / "updates")
     work = tmp_path / "updates" / "work"

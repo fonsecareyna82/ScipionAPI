@@ -848,11 +848,26 @@ def _checkFreeSpace(paths: Dict[str, Path], minFreeBytes: int) -> None:
         )
 
 
-def _useUpdateTemp(tempDir: Path) -> None:
-    """Temporary files of the update (pip builds, the Web archive check) go under scipion_home, not /tmp."""
+def _useUpdateTemp(tempDir: Path) -> Tuple[Optional[str], Optional[str]]:
+    """Temporary files of the update (pip builds, the Web archive check) go under scipion_home, not /tmp. Returns
+    what there was before, for _restoreTemp."""
+    previous = (os.environ.get("TMPDIR"), tempfile.tempdir)
     tempDir.mkdir(parents=True, exist_ok=True)
     os.environ["TMPDIR"] = str(tempDir)
     tempfile.tempdir = str(tempDir)
+    return previous
+
+
+def _restoreTemp(previous: Tuple[Optional[str], Optional[str]]) -> None:
+    """Back to the temporary folder there was before the update: the services it starts inherit this process's
+    environment, and the update's own folder is removed when it ends (they then failed to make any temporary file:
+    GPG, flatpak, pip builds...)."""
+    environTmp, tempdir = previous
+    if environTmp is None:
+        os.environ.pop("TMPDIR", None)
+    else:
+        os.environ["TMPDIR"] = environTmp
+    tempfile.tempdir = tempdir
 
 
 def _cleanupWorkDirs(scipionHome: Path, keep: Optional[Path] = None) -> None:
@@ -1007,7 +1022,7 @@ def updateCommand(
     extractDir = workRoot / "extract"
     downloadsDir.mkdir(parents=True, exist_ok=True)
     extractDir.mkdir(parents=True, exist_ok=True)
-    _useUpdateTemp(workRoot / "tmp")
+    previousTemp = _useUpdateTemp(workRoot / "tmp")
 
     apiZipPath = downloadsDir / Path(apiFile).name
     webZipPath = downloadsDir / Path(webFile).name
@@ -1118,6 +1133,7 @@ def updateCommand(
             _printWarning("Services were left stopped because --no-restart was used.")
         else:
             _printStep("Starting services")
+            _restoreTemp(previousTemp)
             startCommand()
             _printSuccess("Services started.")
 
