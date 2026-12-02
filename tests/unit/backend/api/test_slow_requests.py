@@ -74,3 +74,16 @@ def test_PhasesOfSlowWorkAreLogged():
         clock.now += 0.2
     fast.logIfSlow()
     assert len(logged) == 1
+
+
+def test_MarksSplitTheTimeBetweenThem():
+    from app.backend.api.slow_requests import PhaseTimer
+
+    clock, logged = _Clock(), []
+    timer = PhaseTimer("Form context of ProtX", seconds=1.0, clock=clock, log=lambda *args: logged.append(args))
+    clock.now += 0.5
+    timer.mark("help")
+    clock.now += 9.0
+    timer.mark("viewers")
+    timer.logIfSlow()
+    assert logged[0][0] % logged[0][1:] == "Slow: Form context of ProtX took 9.50 s: help 0.50 s, viewers 9.00 s"

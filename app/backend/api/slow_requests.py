@@ -70,6 +70,7 @@ class PhaseTimer:
         self.clock = clock
         self.log = log or logger.warning
         self.took: Dict[str, float] = {}
+        self._made = clock()
 
     def phase(self, name: str):
         timer = self
@@ -83,6 +84,13 @@ class PhaseTimer:
                 return False
 
         return _Phase()
+
+    def mark(self, name: str) -> None:
+        """The time since the previous mark (or since this timer was made) is phase ``name``."""
+        now = self.clock()
+        last = getattr(self, "_last", None)
+        self.took[name] = self.took.get(name, 0.0) + now - (last if last is not None else self._made)
+        self._last = now
 
     def logIfSlow(self) -> None:
         total = sum(self.took.values())

@@ -133,6 +133,10 @@ class ProtocolContextService:
         It does not persist protocols, modify parent protocols or mutate
         protocol outputs.
         """
+        # Which step makes a slow form slow (logged only when slow, see slow_requests)
+        from app.backend.api.slow_requests import PhaseTimer
+
+        steps = PhaseTimer("Form context of %s" % type(protocol).__name__)
         headerParams = [
             "runName",
             "_objComment",
@@ -212,6 +216,7 @@ class ProtocolContextService:
             ),
         }
 
+        steps.mark("header and info")
         references = protocol.citations()
         protocolHelp = protocol.getHelpText() + "\n\n"
 
@@ -224,14 +229,17 @@ class ProtocolContextService:
             "help": protocolHelp,
         }
 
+        steps.mark("help and citations")
         wizards = findProtocolWizardsWeb(
             project,
             protocol,
         )
+        steps.mark("wizards")
 
         # Preserve the current viewer discovery call even though its
         # result is not currently included in the returned context.
         viewers = findViewersWebCallback(protocol)
+        steps.mark("viewers")
 
         protocolFormSerializer = ProtocolFormSerializer()
 
@@ -247,6 +255,7 @@ class ProtocolContextService:
             )
         )
 
+        steps.mark("inputs")
         persistedOutputs = {}
 
         if mapper is not None:
@@ -272,6 +281,7 @@ class ProtocolContextService:
             )
         )
 
+        steps.mark("outputs")
         paramsData, paramsValue = (
             protocolFormSerializer
             .serializeProtocolSections(
@@ -346,7 +356,9 @@ class ProtocolContextService:
                             "help": "Restart the protocol execution from scratch (keeps current params)."},
             }
 
+        steps.mark("params and execute modes")
         emptyInput, openSetPointer, emptyPointers = protocol.getInputStatus()
+        steps.mark("input status")
 
         unavailablePostgresqlInputs = self._hasUnavailablePostgresqlInputs(
             mapper=mapper,
@@ -385,4 +397,6 @@ class ProtocolContextService:
         context["form"] = form
         context["values"] = paramsValue
 
+        steps.mark("unavailable inputs and the rest")
+        steps.logIfSlow()
         return context
