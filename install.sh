@@ -47,6 +47,10 @@ JOIN_QUEUE=""
 JOIN_CONCURRENCY=""
 JOIN_HOST=""
 INSTALL_DIR_EXPLICIT=0
+# Conda: when none is found, Miniforge (conda-forge only, no Anaconda terms) can be installed beside the
+# installation. "" asks, 1 installs it, 0 never does.
+INSTALL_MINIFORGE="${SCIPIONWEB_INSTALL_MINIFORGE:-}"
+CONDA_DIR="${SCIPIONWEB_CONDA_DIR:-}"
 
 DOWNLOAD_TOOL=""
 CONDA_EXE=""
@@ -90,6 +94,12 @@ Options:
   --api-port PORT      Optional fixed API/Web port. If omitted, provision decides.
   --create-alias       Add a managed 'scipionapi' alias to ~/.bashrc.
   --no-create-alias    Do not create the shell alias.
+  --install-miniforge  If conda is not found, install Miniforge without asking (conda from conda-forge,
+                       free of Anaconda's terms). Asked otherwise; needed with --non-interactive.
+  --no-install-miniforge
+                       Never install Miniforge; stop if conda is not found.
+  --conda-dir PATH     Where Miniforge goes. Default: beside the installation directory
+                       (e.g. /data/scipionweb/miniforge3 for /data/scipionweb/scipionweb).
   --check-only         Only validate system prerequisites and exit.
   --join PATH          Make this machine a compute node of the installation at PATH (the main
                        node's, on a shared disk at the same path): nothing is installed, the node
@@ -105,6 +115,8 @@ Options:
 
 Environment equivalents:
   SCIPIONWEB_INSTALL_DIR
+  SCIPIONWEB_INSTALL_MINIFORGE (1 or 0)
+  SCIPIONWEB_CONDA_DIR
   SCIPIONWEB_ADMIN_USER
   SCIPIONWEB_ADMIN_EMAIL
   SCIPIONWEB_ADMIN_PASSWORD
@@ -176,6 +188,9 @@ while [[ $# -gt 0 ]]; do
     --create-alias) CREATE_CLI_ALIAS="1"; shift ;;
     --no-create-alias) CREATE_CLI_ALIAS="0"; shift ;;
     --check-only) CHECK_ONLY=1; shift ;;
+    --install-miniforge) INSTALL_MINIFORGE="1"; shift ;;
+    --no-install-miniforge) INSTALL_MINIFORGE="0"; shift ;;
+    --conda-dir) need_arg "$1" "${2:-}"; CONDA_DIR="$2"; shift 2 ;;
     --join) need_arg "$1" "${2:-}"; JOIN_DIR="$2"; shift 2 ;;
     --queue) need_arg "$1" "${2:-}"; JOIN_QUEUE="$2"; shift 2 ;;
     --concurrency) need_arg "$1" "${2:-}"; JOIN_CONCURRENCY="$2"; shift 2 ;;
@@ -188,12 +203,25 @@ done
 
 normalize_base_url() { BASE_URL="${BASE_URL%/}/"; }
 
+# Where Miniforge goes: --conda-dir, else beside the installation directory
+default_conda_dir() {
+  if [[ -n "${CONDA_DIR}" ]]; then
+    printf '%s\n' "${CONDA_DIR/#\~/${HOME}}"
+    return
+  fi
+  local dir="${INSTALL_DIR/#\~/${HOME}}"
+  printf '%s\n' "$(dirname "${dir%/}")/miniforge3"
+}
+
 resolve_conda() {
   local candidate=""
   local candidates=(
     "${SCIPIONAPI_CONDA_EXE:-}"
     "${CONDA_EXE:-}"
     "$(command -v conda 2>/dev/null || true)"
+    "$(default_conda_dir)/bin/conda"
+    "${HOME}/miniforge3/bin/conda"
+    "${HOME}/mambaforge/bin/conda"
     "${HOME}/miniconda3/bin/conda"
     "${HOME}/anaconda3/bin/conda"
   )
@@ -216,6 +244,57 @@ resolve_conda_python() {
     return 0
   fi
   return 1
+}
+
+# Install Miniforge (conda from conda-forge) into default_conda_dir and use it
+install_miniforge() {
+  local target arch url installer
+  target="$(default_conda_dir)"
+  arch="$(uname -m)"
+  case "${arch}" in
+    x86_64|aarch64|ppc64le) ;;
+    *) print_error "Miniforge is not available for this machine (${arch}): install conda and run this again."; return 1 ;;
+  esac
+  url="https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-${arch}.sh"
+  print_step "Installing Miniforge into ${target}"
+  if [[ -e "${target}" ]]; then
+    print_error "${target} exists but holds no working conda: remove it or choose another --conda-dir."
+    return 1
+  fi
+  mkdir -p "$(dirname "${target}")" || return 1
+  installer="$(mktemp -t miniforge-XXXXXX.sh)" || return 1
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 3 --connect-timeout 20 -o "${installer}" "${url}" || { rm -f "${installer}"; return 1; }
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q --tries=3 --timeout=30 -O "${installer}" "${url}" || { rm -f "${installer}"; return 1; }
+  else
+    rm -f "${installer}"; print_error "curl or wget is needed to download Miniforge."; return 1
+  fi
+  if ! bash "${installer}" -b -p "${target}" >/dev/null; then
+    rm -f "${installer}"; print_error "Miniforge could not be installed into ${target}."; return 1
+  fi
+  rm -f "${installer}"
+  CONDA_EXE="${target}/bin/conda"
+  export SCIPIONAPI_CONDA_EXE="${CONDA_EXE}"
+  print_ok "Miniforge installed: ${CONDA_EXE}"
+}
+
+# Conda is needed: when none is found, Miniforge is offered (or installed with --install-miniforge)
+ensure_conda() {
+  resolve_conda && return 0
+  [[ ${CHECK_ONLY} -eq 1 || "${INSTALL_MINIFORGE}" == "0" ]] && return 0
+  if [[ "${INSTALL_MINIFORGE}" != "1" ]]; then
+    if [[ ${NON_INTERACTIVE} -eq 1 ]]; then
+      return 0
+    fi
+    local answer=""
+    read -r -p "Conda was not found. Install Miniforge (conda-forge) into $(default_conda_dir)? [Y/n] " answer || true
+    case "${answer}" in
+      ""|y|Y|yes|YES|s|S|si|SI) ;;
+      *) return 0 ;;
+    esac
+  fi
+  install_miniforge
 }
 
 command_missing() { MISSING_REQUIREMENTS+=("$1"); }
@@ -314,8 +393,8 @@ Then ensure services are running:
   sudo systemctl enable --now postgresql
   sudo systemctl enable --now valkey-server
 
-If Conda is missing, install Miniconda or Anaconda first, reopen your shell,
-and run this installer again. You may also set:
+If Conda is missing, run this installer again with --install-miniforge (it installs Miniforge,
+conda from conda-forge, beside the installation), or install Miniforge yourself. You may also set:
   SCIPIONAPI_CONDA_EXE=/absolute/path/to/conda
 HINTS
   return 1
@@ -1000,6 +1079,7 @@ main() {
     exit 1
   fi
 
+  if ! ensure_conda; then exit 1; fi
   if ! check_prerequisites; then exit 1; fi
   if [[ ${CHECK_ONLY} -eq 1 ]]; then echo; print_ok "Prerequisite check completed successfully."; exit 0; fi
 

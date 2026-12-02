@@ -163,3 +163,48 @@ def test_installer_says_so_when_no_server_has_the_release(tmp_path):
     result, _ = runInstallerFunctions(tmp_path, {}, RESOLVE)
     assert result.returncode == 1
     assert "Could not resolve release latest from GitHub nor from" in result.stderr
+
+
+MINIFORGE_URL = "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-%s.sh"
+# A Miniforge installer that only makes the conda it would install ($3 is the -p prefix)
+FAKE_MINIFORGE = 'mkdir -p "$3/bin"; printf \'#!/bin/sh\\necho "conda 26.9.4"\\n\' > "$3/bin/conda"; chmod +x "$3/bin/conda"\n'
+
+
+def _noConda(tmp_path):
+    """No conda anywhere: an empty home and a PATH without it."""
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    return {"HOME": str(home), "PATH": "/usr/bin:/bin"}
+
+
+def test_miniforge_goes_beside_the_installation(tmp_path):
+    import platform
+    served = {MINIFORGE_URL % platform.machine(): FAKE_MINIFORGE}
+    commands = ('INSTALL_DIR=%s/data/scipionweb/scipionweb; INSTALL_MINIFORGE=1; ensure_conda; echo "CONDA ${CONDA_EXE}"'
+                % tmp_path)
+    result, requests = runInstallerFunctions(tmp_path, served, commands, _noConda(tmp_path))
+    expected = tmp_path / "data" / "scipionweb" / "miniforge3" / "bin" / "conda"
+    assert result.returncode == 0, result.stderr
+    assert "CONDA %s" % expected in result.stdout and expected.exists()
+    assert requests[0] == "GET " + MINIFORGE_URL % platform.machine()
+
+
+def test_conda_dir_says_where_and_found_conda_is_not_replaced(tmp_path):
+    result, _ = runInstallerFunctions(tmp_path, {}, 'CONDA_DIR=/opt/forge; default_conda_dir', _noConda(tmp_path))
+    assert result.stdout.strip() == "/opt/forge"
+    # A conda already there: nothing is downloaded
+    existing = tmp_path / "home" / "miniforge3" / "bin"
+    existing.mkdir(parents=True)
+    (existing / "conda").write_text('#!/bin/sh\necho "conda 1"\n')
+    (existing / "conda").chmod(0o755)
+    result, requests = runInstallerFunctions(tmp_path, {}, 'INSTALL_MINIFORGE=1; ensure_conda; echo "CONDA ${CONDA_EXE}"',
+                                             _noConda(tmp_path))
+    assert "CONDA %s" % (existing / "conda") in result.stdout and requests == []
+
+
+def test_without_answer_nothing_is_installed(tmp_path):
+    """Non-interactive without --install-miniforge, or --no-install-miniforge: conda stays missing (the check says so)."""
+    for setting in ("NON_INTERACTIVE=1", 'INSTALL_MINIFORGE=0'):
+        result, requests = runInstallerFunctions(
+            tmp_path, {}, '%s; ensure_conda; echo "CONDA [${CONDA_EXE}]"' % setting, _noConda(tmp_path))
+        assert "CONDA []" in result.stdout and requests == []

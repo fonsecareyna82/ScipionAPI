@@ -42,6 +42,21 @@ condaExe="${SCIPIONAPI_CONDA_EXE:-${CONDA_EXE:-}}"
 if [[ -z "${condaExe}" ]]; then
   condaExe="$(command -v conda || true)"
 fi
+# Not in the PATH (conda never activated in this shell): the conda the installation was made with, which the
+# installer keeps in scipion_home/.env (CONDA_EXE=...), else the usual places
+if [[ -z "${condaExe}" ]]; then
+  envFile="${scipionHomeValue:-${repoRoot}/scipion_home}/.env"
+  if [[ -f "${envFile}" ]]; then
+    condaExe="$(sed -n -E 's/^[[:space:]]*(export[[:space:]]+)?CONDA_EXE[[:space:]]*=[[:space:]]*["'"'"']?([^"'"'"']*)["'"'"']?[[:space:]]*$/\2/p' "${envFile}" | tail -1)"
+    [[ -x "${condaExe}" ]] || condaExe=""
+  fi
+fi
+if [[ -z "${condaExe}" ]]; then
+  for candidate in "$(dirname "${repoRoot}")/miniforge3/bin/conda" "${HOME}/miniforge3/bin/conda" \
+                   "${HOME}/mambaforge/bin/conda" "${HOME}/miniconda3/bin/conda" "${HOME}/anaconda3/bin/conda"; do
+    if [[ -x "${candidate}" ]]; then condaExe="${candidate}"; break; fi
+  done
+fi
 
 if [[ -z "${condaExe}" ]]; then
   echo "ERROR: conda is required but was not found in PATH." >&2
