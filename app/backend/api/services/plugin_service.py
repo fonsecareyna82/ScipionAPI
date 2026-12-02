@@ -772,6 +772,16 @@ class PluginService:
                 return plugin
         return None
 
+    @staticmethod
+    def _cleanLeftovers(pipName: str, modules: List[str], taskId: Optional[str] = None) -> None:
+        """Move out of site-packages what an earlier installation of this plugin left (see plugin_leftovers)."""
+        from app.backend.api.services import plugin_leftovers
+
+        # Only what is moved is told in the task's log
+        plugin_leftovers.clean(pipName, [module for module in modules if module],
+                               log=lambda message: writePluginTaskMessage(taskId, message) if taskId
+                               else logger.info(message))
+
     def installPlugin(
             self,
             pluginName: str,
@@ -822,6 +832,8 @@ class PluginService:
                     taskId,
                     "Installing pip module...",
                 )
+
+            self._cleanLeftovers(pluginName, [str(getattr(plugin, "dirName", "") or "")], taskId)
 
             pipStartedAt = monotonic()
 
@@ -1264,6 +1276,9 @@ class PluginService:
                 if taskId:
                     writePluginTaskStep(taskId, "Uninstalling pip module...")
 
+                from app.backend.api.services import plugin_leftovers
+
+                modules = plugin_leftovers.modulesOf(pluginName)
                 plugin.uninstallPip()
 
                 if taskId:
@@ -1274,6 +1289,8 @@ class PluginService:
                         "Plugin pip package is still installed after uninstall: %s"
                         % pluginName
                     )
+
+                self._cleanLeftovers(pluginName, modules, taskId)
             else:
                 if taskId:
                     writePluginTaskStep(taskId, "Plugin is not installed. Nothing to do.")

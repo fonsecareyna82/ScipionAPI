@@ -444,6 +444,14 @@ def test_uninstall_plugin_refreshes_after_confirmed_pip_removal(tmp_path, monkey
         uninstallPip,
     )
 
+    # Its modules are known before pip removes it; what it left is cleaned after
+    from app.backend.api.services import plugin_leftovers
+
+    cleaned = []
+    monkeypatch.setattr(plugin_leftovers, "modulesOf", lambda pipName: ["testplugin"])
+    monkeypatch.setattr(plugin_leftovers, "clean", lambda pipName, modules, log: cleaned.append(
+        (pipName, modules, installedState["installed"])))
+
     result = service.uninstallPlugin("scipion-em-test")
 
     assert result == {
@@ -452,6 +460,7 @@ def test_uninstall_plugin_refreshes_after_confirmed_pip_removal(tmp_path, monkey
 
     assert plugin.uninstallBinsCalls == 1
     assert plugin.uninstallPipCalls == 1
+    assert cleaned == [("scipion-em-test", ["testplugin"], False)]
     assert service.pluginDevelService.listDevelPlugins() == []
     assert clearCacheCalls == [True]
 

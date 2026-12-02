@@ -445,6 +445,13 @@ class PluginDevelService:
         elif force and taskId:
             writePluginTaskStep(taskId, "force requested, but no SCIPIONAPI_DEVEL_FORCE_ARG is configured.")
 
+        # What an earlier installation of it left in site-packages would be imported instead of the checkout
+        from app.backend.api.services import plugin_leftovers
+
+        plugin_leftovers.clean(pipName, plugin_leftovers.packagesIn(resolvedPath),
+                               log=lambda message: writePluginTaskMessage(taskId, message) if taskId
+                               else logger.info(message))
+
         if taskId:
             writePluginTaskStep(taskId, "Running Scipion devel plugin installer...")
 
