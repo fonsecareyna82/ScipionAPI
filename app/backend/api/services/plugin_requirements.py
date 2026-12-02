@@ -21,6 +21,9 @@ REQUIREMENTS: Dict[str, Dict[str, Any]] = {
         "programs": ["flatpak"],
         # Asked at a terminal; on the web always for the user that runs it
         "fixed": {"CHIMERA_INSTALL_SCOPE": "user"},
+        # Installed already on this machine (for this user or for all, e.g. by an administrator): nothing is
+        # downloaded, so its license is not asked again (whoever installed it accepted it)
+        "installedWhen": ["flatpak", "info", "edu.ucsf.rbvi.ChimeraX"],
     },
 }
 
@@ -33,24 +36,47 @@ def requirementsFor(pipName: Optional[str]) -> Optional[Dict[str, Any]]:
     return REQUIREMENTS.get(str(pipName or "").strip())
 
 
-def describe(pipName: str, which=shutil.which) -> Dict[str, Any]:
-    """{needsLicense, license: {title, url}, missingPrograms} of a plugin, for the page to ask before installing."""
+def _runsOk(command: List[str]) -> bool:
+    import subprocess
+
+    try:
+        return subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=20).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def programInstalled(pipName: Optional[str], runsOk=None) -> bool:
+    """Whether the program a plugin downloads is installed already on this machine."""
+    command = (requirementsFor(pipName) or {}).get("installedWhen")
+    return bool(command) and (runsOk or _runsOk)(list(command))
+
+
+def describe(pipName: str, which=shutil.which, runsOk=None) -> Dict[str, Any]:
+    """{needsLicense, license: {title, url}, missingPrograms, alreadyInstalled} of a plugin, for the page to ask
+    before installing."""
     found = requirementsFor(pipName)
     if not found:
-        return {"needsLicense": False, "license": None, "missingPrograms": []}
+        return {"needsLicense": False, "license": None, "missingPrograms": [], "alreadyInstalled": False}
+    if programInstalled(pipName, runsOk):
+        return {"needsLicense": False, "license": None, "missingPrograms": [], "alreadyInstalled": True}
     licence = found.get("license")
     return {"needsLicense": bool(licence),
             "license": {"title": licence["title"], "url": licence["url"]} if licence else None,
-            "missingPrograms": [program for program in found.get("programs") or [] if which(program) is None]}
+            "missingPrograms": [program for program in found.get("programs") or [] if which(program) is None],
+            "alreadyInstalled": False}
 
 
-def answersEnvironment(pipName: Optional[str], acceptLicense: bool = False) -> Dict[str, str]:
+def answersEnvironment(pipName: Optional[str], acceptLicense: bool = False, runsOk=None) -> Dict[str, str]:
     """The variables the installer reads, from the answers; raises AnswersMissing when one is missing."""
     found = requirementsFor(pipName)
     if not found:
         return {}
     environment = dict(found.get("fixed") or {})
     licence = found.get("license")
+    if licence and not acceptLicense and programInstalled(pipName, runsOk):
+        # Nothing to download: the installer only makes what Scipion needs to run the installed program
+        return environment
     if licence:
         if not acceptLicense:
             raise AnswersMissing("Installing it needs its license accepted first: %s" % licence["title"])

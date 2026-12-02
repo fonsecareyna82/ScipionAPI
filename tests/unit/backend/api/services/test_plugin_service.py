@@ -1178,6 +1178,7 @@ def test_install_plugin_gives_the_installer_the_accepted_license(tmp_path, monke
 
     from app.backend.api.services import plugin_requirements
 
+    monkeypatch.setattr(plugin_requirements, "_runsOk", lambda command: False)
     service = makeService(tmp_path)
     seen = []
     monkeypatch.setattr(service, "_installPlugin", lambda pluginName, **kwargs: seen.append(

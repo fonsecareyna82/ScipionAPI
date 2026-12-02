@@ -1730,6 +1730,9 @@ def test_APluginWhoseInstallerAsksForALicenseNeedsItAccepted(
         monkeypatch,
 ):
     """ChimeraX's installer asks to accept UCSF's license at a terminal: the web asks it first, refused without."""
+    from app.backend.api.services import plugin_requirements
+
+    monkeypatch.setattr(plugin_requirements, "_runsOk", lambda command: False)
     fakeTask = FakeCeleryTask()
     monkeypatch.setattr(pluginRouterModule, "_celeryAppAvailable", True)
     monkeypatch.setattr(pluginRouterModule, "_celeryInstallAvailable", True)
@@ -1739,7 +1742,7 @@ def test_APluginWhoseInstallerAsksForALicenseNeedsItAccepted(
     asked = pluginClient.get("/plugins/scipion-em-chimera/install-requirements").json()
     assert asked["needsLicense"] is True and asked["license"]["url"].startswith("https://")
     assert pluginClient.get("/plugins/scipion-em-relion/install-requirements").json() == {
-        "needsLicense": False, "license": None, "missingPrograms": []}
+        "needsLicense": False, "license": None, "missingPrograms": [], "alreadyInstalled": False}
 
     refused = pluginClient.post("/plugins/install/scipion-em-chimera")
     assert refused.status_code == 409 and "license" in refused.json()["detail"]
