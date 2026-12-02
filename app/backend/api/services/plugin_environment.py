@@ -14,6 +14,30 @@ import sys
 from typing import Dict, Mapping, Optional
 
 
+# Folders a process only uses when they exist: one that points nowhere breaks every temporary file of the programs
+# it starts (GPG, flatpak, pip builds, protocols). Left over e.g. by an update that started the services with its
+# own temporary folder and then removed it.
+FOLDER_VARIABLES = ("TMPDIR", "TMP", "TEMP", "XDG_RUNTIME_DIR", "XDG_CACHE_HOME", "GNUPGHOME")
+
+
+def withoutMissingFolders(environ: Mapping[str, str], isDir=os.path.isdir) -> Dict[str, str]:
+    """A copy of environ without the FOLDER_VARIABLES that point to a folder that does not exist."""
+    return {name: value for name, value in environ.items()
+            if name not in FOLDER_VARIABLES or (value and isDir(value))}
+
+
+def dropMissingFolders(isDir=os.path.isdir) -> list:
+    """The same for this process (and Python's own temporary folder); the names dropped."""
+    import tempfile
+
+    dropped = [name for name in FOLDER_VARIABLES if name in os.environ and not (os.environ[name] and isDir(os.environ[name]))]
+    for name in dropped:
+        os.environ.pop(name, None)
+    if tempfile.tempdir and not isDir(tempfile.tempdir):
+        tempfile.tempdir = None
+    return dropped
+
+
 def environmentBin() -> str:
     return os.path.join(sys.prefix, "bin")
 
@@ -33,7 +57,7 @@ def scipionSoftware() -> Optional[str]:
 def withEnvironmentPath(environ: Optional[Mapping[str, str]] = None, software=scipionSoftware) -> Dict[str, str]:
     """A copy of environ (os.environ by default) with Scipion's environment first in its PATH and SCIPION_SOFTWARE
     set."""
-    result = dict(os.environ if environ is None else environ)
+    result = withoutMissingFolders(os.environ if environ is None else environ)
     first = environmentBin()
     parts = [part for part in str(result.get("PATH") or "").split(os.pathsep) if part and part != first]
     result["PATH"] = os.pathsep.join([first] + parts)
@@ -46,6 +70,7 @@ def withEnvironmentPath(environ: Optional[Mapping[str, str]] = None, software=sc
 
 def putEnvironmentFirst(software=scipionSoftware) -> None:
     """The same for this process, whose installation commands inherit its environment."""
+    dropMissingFolders()
     prepared = withEnvironmentPath(software=software)
     os.environ["PATH"] = prepared["PATH"]
     if prepared.get("SCIPION_SOFTWARE"):

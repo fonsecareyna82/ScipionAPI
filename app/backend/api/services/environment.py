@@ -182,6 +182,17 @@ def removeCustomEnvironmentVariables(
 
 def prepareEnvironment():
     """Prepare the Scipion environment with all variables"""
+    # A temporary or runtime folder that no longer exists (left by whoever started this process) breaks every
+    # temporary file of what runs here: it is dropped, and the usual one is used
+    import logging
+
+    from app.backend.api.services.plugin_environment import dropMissingFolders
+
+    dropped = dropMissingFolders()
+    if dropped:
+        logging.getLogger(__name__).warning("Dropped environment variables pointing to missing folders: %s",
+                                            ", ".join(dropped))
+
     from scipion.__main__ import Vars
 
     variables = Vars.init()

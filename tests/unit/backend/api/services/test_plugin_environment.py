@@ -29,3 +29,25 @@ def test_BuildsKnowScipionsSoftwareFolder(monkeypatch):
     monkeypatch.delenv("SCIPION_SOFTWARE", raising=False)
     plugin_environment.putEnvironmentFirst(software=lambda: "/scipion/software")
     assert os.environ["SCIPION_SOFTWARE"] == "/scipion/software"
+
+
+def test_FoldersThatNoLongerExistAreDropped(monkeypatch, tmp_path):
+    """An update once started the services with its own TMPDIR and removed it: GPG, flatpak and every temporary
+    file of the workers failed ("No such file or directory")."""
+    import tempfile
+
+    gone = str(tmp_path / "removed")
+    kept = str(tmp_path)
+    environ = {"TMPDIR": gone, "XDG_RUNTIME_DIR": kept, "GNUPGHOME": "", "PATH": "/usr/bin", "OTHER": gone}
+    clean = plugin_environment.withoutMissingFolders(environ)
+    # Only folder variables are looked at
+    assert clean == {"XDG_RUNTIME_DIR": kept, "PATH": "/usr/bin", "OTHER": gone}
+
+    monkeypatch.setenv("TMPDIR", gone)
+    monkeypatch.setenv("XDG_CACHE_HOME", kept)
+    monkeypatch.setattr(tempfile, "tempdir", gone)
+    assert plugin_environment.dropMissingFolders() == ["TMPDIR"]
+    assert "TMPDIR" not in os.environ and os.environ["XDG_CACHE_HOME"] == kept and tempfile.tempdir is None
+    # The installers' environment is cleaned too
+    monkeypatch.setenv("TMPDIR", gone)
+    assert "TMPDIR" not in plugin_environment.withEnvironmentPath(software=lambda: None)
