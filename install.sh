@@ -47,8 +47,10 @@ JOIN_QUEUE=""
 JOIN_CONCURRENCY=""
 JOIN_HOST=""
 INSTALL_DIR_EXPLICIT=0
-# Conda: when none is found, Miniforge (conda-forge only, no Anaconda terms) can be installed beside the
-# installation. "" asks, 1 installs it, 0 never does.
+# Conda: ScipionWeb gets its own Miniforge (conda-forge only, no Anaconda terms) beside the installation, even if
+# the machine has another conda: the plugins make conda environments with fixed names (relion-5.0, cryolo-1.9.9...)
+# and, in a conda shared with a classic Scipion, they would replace or remove that Scipion's. Another conda is used
+# only when given (--conda-exe or SCIPIONAPI_CONDA_EXE). 0 never installs Miniforge (a conda must then be given).
 INSTALL_MINIFORGE="${SCIPIONWEB_INSTALL_MINIFORGE:-}"
 CONDA_DIR="${SCIPIONWEB_CONDA_DIR:-}"
 
@@ -94,12 +96,14 @@ Options:
   --api-port PORT      Optional fixed API/Web port. If omitted, provision decides.
   --create-alias       Add a managed 'scipionapi' alias to ~/.bashrc.
   --no-create-alias    Do not create the shell alias.
-  --install-miniforge  If conda is not found, install Miniforge without asking (conda from conda-forge,
-                       free of Anaconda's terms). Asked otherwise; needed with --non-interactive.
+  --conda-dir PATH     Where ScipionWeb's own Miniforge goes (conda from conda-forge, free of Anaconda's
+                       terms). Default: beside the installation directory, named after it (e.g.
+                       /data/scipionweb/scipionweb-miniforge3). Installed there even
+                       if the machine has another conda, so the plugins' environments never touch the
+                       ones of a classic Scipion; reused when it is already there.
+  --conda-exe PATH     Use this conda instead (shared on purpose). Same as SCIPIONAPI_CONDA_EXE.
   --no-install-miniforge
-                       Never install Miniforge; stop if conda is not found.
-  --conda-dir PATH     Where Miniforge goes. Default: beside the installation directory
-                       (e.g. /data/scipionweb/miniforge3 for /data/scipionweb/scipionweb).
+                       Never install Miniforge: --conda-exe must then be given.
   --check-only         Only validate system prerequisites and exit.
   --join PATH          Make this machine a compute node of the installation at PATH (the main
                        node's, on a shared disk at the same path): nothing is installed, the node
@@ -188,7 +192,8 @@ while [[ $# -gt 0 ]]; do
     --create-alias) CREATE_CLI_ALIAS="1"; shift ;;
     --no-create-alias) CREATE_CLI_ALIAS="0"; shift ;;
     --check-only) CHECK_ONLY=1; shift ;;
-    --install-miniforge) INSTALL_MINIFORGE="1"; shift ;;
+    --install-miniforge) INSTALL_MINIFORGE="1"; shift ;;  # the default now; kept for older commands
+    --conda-exe) need_arg "$1" "${2:-}"; export SCIPIONAPI_CONDA_EXE="$2"; shift 2 ;;
     --no-install-miniforge) INSTALL_MINIFORGE="0"; shift ;;
     --conda-dir) need_arg "$1" "${2:-}"; CONDA_DIR="$2"; shift 2 ;;
     --join) need_arg "$1" "${2:-}"; JOIN_DIR="$2"; shift 2 ;;
@@ -203,14 +208,17 @@ done
 
 normalize_base_url() { BASE_URL="${BASE_URL%/}/"; }
 
-# Where Miniforge goes: --conda-dir, else beside the installation directory
+# Where ScipionWeb's own Miniforge goes: --conda-dir, else beside the installation directory, named after it
+# (/data/scipionweb/scipionweb -> /data/scipionweb/scipionweb-miniforge3; ~/scipionweb -> ~/scipionweb-miniforge3),
+# never a ~/miniforge3 someone may already use
 default_conda_dir() {
   if [[ -n "${CONDA_DIR}" ]]; then
     printf '%s\n' "${CONDA_DIR/#\~/${HOME}}"
     return
   fi
   local dir="${INSTALL_DIR/#\~/${HOME}}"
-  printf '%s\n' "$(dirname "${dir%/}")/miniforge3"
+  dir="${dir%/}"
+  printf '%s\n' "$(dirname "${dir}")/$(basename "${dir}")-miniforge3"
 }
 
 resolve_conda() {
@@ -279,20 +287,33 @@ install_miniforge() {
   print_ok "Miniforge installed: ${CONDA_EXE}"
 }
 
-# Conda is needed: when none is found, Miniforge is offered (or installed with --install-miniforge)
+# The conda ScipionWeb uses: the one given (--conda-exe / SCIPIONAPI_CONDA_EXE), else its own Miniforge beside the
+# installation, installed now if missing. Never another conda found on the machine (see INSTALL_MINIFORGE).
 ensure_conda() {
-  resolve_conda && return 0
-  [[ ${CHECK_ONLY} -eq 1 || "${INSTALL_MINIFORGE}" == "0" ]] && return 0
-  if [[ "${INSTALL_MINIFORGE}" != "1" ]]; then
-    if [[ ${NON_INTERACTIVE} -eq 1 ]]; then
+  local given="${SCIPIONAPI_CONDA_EXE:-}" own=""
+  if [[ -n "${given}" ]]; then
+    if [[ -x "${given}" ]] && "${given}" --version >/dev/null 2>&1; then
+      CONDA_EXE="${given}"
+      print_ok "Using the conda given: ${CONDA_EXE}"
       return 0
     fi
-    local answer=""
-    read -r -p "Conda was not found. Install Miniforge (conda-forge) into $(default_conda_dir)? [Y/n] " answer || true
-    case "${answer}" in
-      ""|y|Y|yes|YES|s|S|si|SI) ;;
-      *) return 0 ;;
-    esac
+    print_error "The conda given is not a working conda: ${given}"
+    return 1
+  fi
+  own="$(default_conda_dir)/bin/conda"
+  if [[ -x "${own}" ]] && "${own}" --version >/dev/null 2>&1; then
+    CONDA_EXE="${own}"
+    export SCIPIONAPI_CONDA_EXE="${CONDA_EXE}"
+    print_ok "Using ScipionWeb's own Miniforge: ${CONDA_EXE}"
+    return 0
+  fi
+  if [[ ${CHECK_ONLY} -eq 1 ]]; then
+    print_ok "Miniforge will be installed into $(default_conda_dir)"
+    return 0
+  fi
+  if [[ "${INSTALL_MINIFORGE}" == "0" ]]; then
+    print_error "--no-install-miniforge was given: give the conda to use with --conda-exe."
+    return 1
   fi
   install_miniforge
 }
@@ -393,8 +414,8 @@ Then ensure services are running:
   sudo systemctl enable --now postgresql
   sudo systemctl enable --now valkey-server
 
-If Conda is missing, run this installer again with --install-miniforge (it installs Miniforge,
-conda from conda-forge, beside the installation), or install Miniforge yourself. You may also set:
+ScipionWeb installs its own Miniforge (conda from conda-forge) beside the installation. To use another
+conda on purpose, give it with --conda-exe or set:
   SCIPIONAPI_CONDA_EXE=/absolute/path/to/conda
 HINTS
   return 1

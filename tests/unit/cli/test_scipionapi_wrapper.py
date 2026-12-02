@@ -39,7 +39,7 @@ def test_TheCondaKeptInTheInstallationsEnvFile(tmp_path):
 
 def test_MiniforgeBesideTheInstallation(tmp_path):
     root = _installation(tmp_path)
-    conda = _conda(tmp_path / "miniforge3" / "bin" / "conda")
+    conda = _conda(tmp_path / "scipionweb-miniforge3" / "bin" / "conda")
     result = _help(root, tmp_path / "home")
     assert result.returncode == 0 and str(conda) in result.stdout
 
