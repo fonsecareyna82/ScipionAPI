@@ -95,6 +95,11 @@ def _buildApiApp() -> FastAPI:
     # The audit log keeps where each request came from
     apiApp.add_middleware(ClientAddressMiddleware)
 
+    # Requests slow to answer are kept in the log (see slow_requests)
+    from app.backend.api.slow_requests import SlowRequestMiddleware
+
+    apiApp.add_middleware(SlowRequestMiddleware)
+
     apiApp.add_middleware(
         CORSMiddleware,
         allow_origins=[

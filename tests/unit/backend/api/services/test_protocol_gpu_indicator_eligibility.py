@@ -28,13 +28,13 @@ def test_RuntimeGpuIndicatorRespectsProtocolGpuConfiguration(monkeypatch):
             return [{'protocolId': protocolId, 'status': status, 'params': params}
                     for protocolId, status, params, _, _ in configurations]
 
-        def getProjectProtocolStepSummaryByProtocolId(self, projectId):
+        def getProjectProtocolStepSummaryByProtocolId(self, projectId, protocolIds=None):
             self.summaryCalls.append(projectId)
             return {protocolId: {'stepsDone': 1, 'numberOfSteps': 3, 'hasRunningGpuStep': hasStep}
                     for protocolId, _, _, hasStep, _ in configurations}
 
     class EmptyOutputSummaries:
-        def loadPersistedOutputSummariesByProtocolId(self, mapper, projectId):
+        def loadPersistedOutputSummariesByProtocolId(self, mapper, projectId, protocolIds=None):
             assert projectId == 7
             return {}
 

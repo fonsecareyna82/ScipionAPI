@@ -24,7 +24,7 @@ def test_123_RuntimePollingUsesOutputSummariesInsteadOfSetIntegrityScan(authTest
                 },
             }]
 
-        def getProjectProtocolStepSummaryByProtocolId(self, projectId):
+        def getProjectProtocolStepSummaryByProtocolId(self, projectId, protocolIds=None):
             assert projectId == 15
             return {'25': {'stepsDone': 2, 'numberOfSteps': 2}}
 
@@ -34,7 +34,7 @@ def test_123_RuntimePollingUsesOutputSummariesInsteadOfSetIntegrityScan(authTest
                 'Live runtime polling must not compute MD5/JSONB item integrity signatures'
             )
 
-        def loadPersistedOutputSummariesByProtocolId(self, mapper, projectId):
+        def loadPersistedOutputSummariesByProtocolId(self, mapper, projectId, protocolIds=None):
             calls.append((mapper, projectId))
             return {'25': {'outputParticles': {
                 'className': 'SetOfParticles',

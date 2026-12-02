@@ -20,7 +20,7 @@ def test_RuntimeSummariesExposeRunningGpuStepsWithoutStaleActivity(monkeypatch):
                 {'protocolId': '23', 'status': 'finished', 'params': {}},
             ]
 
-        def getProjectProtocolStepSummaryByProtocolId(self, projectId):
+        def getProjectProtocolStepSummaryByProtocolId(self, projectId, protocolIds=None):
             self.stepSummaryCalls.append(projectId)
             return {
                 '21': {'stepsDone': 1, 'numberOfSteps': 3, 'hasRunningGpuStep': True},
@@ -29,7 +29,7 @@ def test_RuntimeSummariesExposeRunningGpuStepsWithoutStaleActivity(monkeypatch):
             }
 
     class EmptyOutputSummaries:
-        def loadPersistedOutputSummariesByProtocolId(self, mapper, projectId):
+        def loadPersistedOutputSummariesByProtocolId(self, mapper, projectId, protocolIds=None):
             assert projectId == 7
             return {}
 

@@ -527,7 +527,10 @@ class ScipionObjectPostgresqlMapper:
             (int(projectId), int(protocolDbId), int(projectId), int(protocolDbId)),
         ) or []
 
-    def listProjectTreeOutputRows(self, projectId: int) -> List[Dict[str, Any]]:
+    def listProjectTreeOutputRows(self, projectId: int,
+                                  protocolIds: Optional[List[Any]] = None) -> List[Dict[str, Any]]:
+        """The outputs of a project that are not sets, or only of these protocols."""
+        onlyThese = protocolIds is not None
         query = """
             SELECT
                 protocol_row."protocolId",
@@ -552,9 +555,11 @@ class ScipionObjectPostgresqlMapper:
                       FROM scipion_sets stored_set
                      WHERE stored_set."objectId" = object_row.id
                )
+        """ + (' AND protocol_row."protocolId" = ANY(%s::text[])' if onlyThese else '') + """
              ORDER BY protocol_row."protocolId", object_row.path
         """
-        return self.db.fetchAll(query, (int(projectId),)) or []
+        values = (int(projectId), [str(item) for item in protocolIds]) if onlyThese else (int(projectId),)
+        return self.db.fetchAll(query, values) or []
 
     def deleteProtocolOutputSnapshots(
             self,

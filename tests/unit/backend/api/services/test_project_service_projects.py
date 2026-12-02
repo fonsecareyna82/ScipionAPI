@@ -1716,7 +1716,7 @@ def test_GetProtocolRuntimeSummariesPreservesOutputClassHierarchy(
     )
 
     mapper.getProjectProtocolStepSummaryByProtocolId = (
-        lambda projectId: {}
+        lambda projectId, protocolIds=None: {}
     )
 
     class RuntimeOutputPersistenceStub:
@@ -1724,6 +1724,7 @@ def test_GetProtocolRuntimeSummariesPreservesOutputClassHierarchy(
                 self,
                 mapper,
                 projectId,
+                protocolIds=None,
         ):
             return {
                 "10": {
@@ -1785,7 +1786,7 @@ def test_GetProtocolRuntimeSummariesWorksForProtocolWithoutOutputsYet(
     )
 
     mapper.getProjectProtocolStepSummaryByProtocolId = (
-        lambda projectId: {}
+        lambda projectId, protocolIds=None: {}
     )
 
     class RuntimeOutputPersistenceStub:
@@ -1793,6 +1794,7 @@ def test_GetProtocolRuntimeSummariesWorksForProtocolWithoutOutputsYet(
                 self,
                 mapper,
                 projectId,
+                protocolIds=None,
         ):
             return {}
 
@@ -2086,10 +2088,10 @@ def test_NestedPointerItemContractLightweightUpdatesKeepItemHierarchy(
             {"protocolId": "10", "status": "running", "params": {}},
         ]
     )
-    mapper.getProjectProtocolStepSummaryByProtocolId = lambda projectId: {}
+    mapper.getProjectProtocolStepSummaryByProtocolId = lambda projectId, protocolIds=None: {}
 
     class RuntimeOutputPersistenceStub:
-        def loadPersistedOutputSummariesByProtocolId(self, mapper, projectId):
+        def loadPersistedOutputSummariesByProtocolId(self, mapper, projectId, protocolIds=None):
             return {
                 "10": {
                     "outputParticles": {

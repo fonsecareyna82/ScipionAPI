@@ -2355,7 +2355,10 @@ class ScipionSetPostgresqlMapper(ScipionObjectPostgresqlMapper):
         """
         return self.db.fetchAll(query, (int(projectId),)) or []
 
-    def listProjectSetOutputSummaryRows(self, projectId: int) -> List[Dict[str, Any]]:
+    def listProjectSetOutputSummaryRows(self, projectId: int,
+                                        protocolIds: Optional[List[Any]] = None) -> List[Dict[str, Any]]:
+        """The stored output sets of a project, or only of these protocols."""
+        onlyThese = protocolIds is not None
         return self.db.fetchAll(
             """
             SELECT
@@ -2376,9 +2379,10 @@ class ScipionSetPostgresqlMapper(ScipionObjectPostgresqlMapper):
                        s.properties ->> 'runtimeReserved',
                        'false'
                    ) <> 'true'
+            """ + (' AND p."protocolId" = ANY(%s::text[])' if onlyThese else '') + """
              ORDER BY p."protocolId", s."outputName"
             """,
-            (int(projectId),),
+            (int(projectId), [str(item) for item in protocolIds]) if onlyThese else (int(projectId),),
         ) or []
 
     def listProjectTomogramCandidateItemRows(

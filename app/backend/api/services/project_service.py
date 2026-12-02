@@ -6900,15 +6900,19 @@ class ProjectService:
         if not rows:
             return []
 
+        # Polled every few seconds while protocols run: only the protocols asked about are read, not the whole
+        # project
+        liveIds = [str(row.get("protocolId")) for row in rows if row.get("protocolId") is not None]
         stepSummaries = (
             mapper
             .getProjectProtocolStepSummaryByProtocolId(
                 projectId=projectId,
+                protocolIds=liveIds,
             )
         )
 
-        persistedOutputsByProtocolId = RuntimeProtocolOutputPersistenceService().loadPersistedOutputSummariesByProtocolId(mapper=mapper,
-                                                                                                                  projectId=projectId)
+        persistedOutputsByProtocolId = RuntimeProtocolOutputPersistenceService().loadPersistedOutputSummariesByProtocolId(
+            mapper=mapper, projectId=projectId, protocolIds=liveIds)
         classRegistry = ScipionClassHierarchyResolver.loadScipionObjectClasses()
 
         result = []

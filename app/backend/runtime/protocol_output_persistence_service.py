@@ -1905,7 +1905,9 @@ class RuntimeProtocolOutputPersistenceService:
             self,
             mapper: PostgresqlFlatMapper,
             projectId: int,
+            protocolIds: Optional[List[Any]] = None,
     ) -> Dict[str, Dict[str, Dict[str, Any]]]:
+        """The stored outputs of every protocol of a project, or only of these protocols."""
         def toOptionalInt(value: Any) -> Optional[int]:
             if value is None or value == "":
                 return None
@@ -1936,7 +1938,8 @@ class RuntimeProtocolOutputPersistenceService:
         setRows = (
             setMapper
             .listProjectSetOutputSummaryRows(
-                projectId=projectId
+                projectId=projectId,
+                **({"protocolIds": protocolIds} if protocolIds is not None else {}),
             )
         )
 
@@ -2056,7 +2059,8 @@ class RuntimeProtocolOutputPersistenceService:
         treeRows = (
             objectMapper
             .listProjectTreeOutputRows(
-                projectId=projectId
+                projectId=projectId,
+                **({"protocolIds": protocolIds} if protocolIds is not None else {}),
             )
         )
 

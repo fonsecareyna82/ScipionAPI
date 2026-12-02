@@ -3849,7 +3849,11 @@ class PostgresqlFlatMapper(Mapper):
     def getProjectProtocolStepSummaryByProtocolId(
             self,
             projectId: int,
+            protocolIds: Optional[List[Any]] = None,
     ) -> Dict[str, Dict[str, Any]]:
+        """The steps' summary of every protocol of a project, or only of these protocols (the live ones a page
+        polls: the rest of the project is not read every few seconds)."""
+        onlyThese = protocolIds is not None
         rows = self.db.fetchAll(
             f"""
             WITH effective_steps AS (
@@ -3863,7 +3867,7 @@ class PostgresqlFlatMapper(Mapper):
                         PROTOCOL_STEP_EFFECTIVE_ELAPSED_SQL
                     } AS "effectiveElapsedSeconds"
                 FROM protocol_steps
-                WHERE "projectId" = %s
+                WHERE "projectId" = %s{' AND "protocolId" = ANY(%s::text[])' if onlyThese else ''}
             )
             SELECT
                 "protocolId",
@@ -3909,7 +3913,7 @@ class PostgresqlFlatMapper(Mapper):
             ORDER BY "protocolId"
             """,
             (
-                projectId,
+                (projectId, [str(item) for item in protocolIds]) if onlyThese else (projectId,)
             ),
         )
 
