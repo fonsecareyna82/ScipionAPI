@@ -18,6 +18,8 @@ from app.backend.api.services.plugin_task_log import (
     writePluginTaskStep,
 )
 
+from app.backend.api.services.plugin_environment import withEnvironmentPath
+
 logger = logging.getLogger(__name__)
 
 
@@ -390,7 +392,7 @@ class PluginDevelService:
                     if logFile is not None
                     else None
                 ),
-                env=os.environ.copy(),
+                env=withEnvironmentPath(),
             )
 
             returnCode = process.wait()

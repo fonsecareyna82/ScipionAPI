@@ -13,6 +13,8 @@ from typing import List, Dict, Optional, Any
 from urllib.parse import urljoin
 
 from packaging.version import parse as parseVersion  # type: ignore
+
+from app.backend.api.services.plugin_environment import putEnvironmentFirst
 from packaging.utils import canonicalize_name
 
 from pyworkflow.config import Config
@@ -792,6 +794,8 @@ class PluginService:
         plugin: Optional[Any] = None
         journal = None
         startedAt = monotonic()
+        # The installer's commands find Scipion's own pip and python first
+        putEnvironmentFirst()
 
         try:
             if taskId:
@@ -1007,6 +1011,7 @@ class PluginService:
             raise RuntimeError(
                 f"Plugin is not installed: {pluginName}"
             )
+        putEnvironmentFirst()
 
         if taskId:
             writePluginTaskStep(
@@ -1172,6 +1177,7 @@ class PluginService:
             raise RuntimeError(
                 f"Plugin is not installed: {pluginName}"
             )
+        putEnvironmentFirst()
 
         if taskId:
             writePluginTaskStep(
@@ -1256,6 +1262,7 @@ class PluginService:
             taskId: Optional[str] = None,
             refreshDomain: bool = True,
     ) -> Dict[str, Any]:
+        putEnvironmentFirst()
         try:
             if taskId:
                 writePluginTaskStep(taskId, "Resolving plugin...")
