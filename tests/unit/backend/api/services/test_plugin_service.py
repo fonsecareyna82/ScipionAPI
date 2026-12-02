@@ -28,6 +28,8 @@ from threading import Lock
 
 import pytest
 
+from app.backend.api.services.plugin_environment import installJobs
+
 import app.backend.api.services.plugin_service as pluginServiceModule
 from app.backend.api.services.plugin_service import PluginService
 
@@ -792,7 +794,7 @@ def test_install_plugin_binary_executes_only_requested_target(
             "args": [
                 "imod-4.11.25",
                 "-j",
-                "3",
+                str(installJobs()),
             ]
         }
     ]
@@ -1020,7 +1022,7 @@ def test_install_plugin_reports_detailed_task_progress(
     assert plugin.installBinCalls == [{
         "args": [
             "-j",
-            "3",
+            str(installJobs()),
         ]
     }]
 

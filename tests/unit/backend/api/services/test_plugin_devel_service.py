@@ -28,6 +28,8 @@ from pathlib import Path
 
 import pytest
 
+from app.backend.api.services.plugin_environment import installJobs
+
 from app.backend.api.services import (
     plugin_devel_service as develModule,
 )
@@ -191,6 +193,8 @@ version = "1.0.0"
         "-p",
         str(pluginPath),
         "--devel",
+        "-j",
+        str(installJobs()),
         "--noBin",
     ]
 
@@ -260,6 +264,8 @@ version = "1.0.0"
         "-p",
         str(pluginPath),
         "--devel",
+        "-j",
+        str(installJobs()),
     ]
 
 def test_DevelInstallerPrefersScipion3FromCurrentPythonEnvironment(monkeypatch, tmp_path):

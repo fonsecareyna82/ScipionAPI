@@ -51,3 +51,14 @@ def test_FoldersThatNoLongerExistAreDropped(monkeypatch, tmp_path):
     # The installers' environment is cleaned too
     monkeypatch.setenv("TMPDIR", gone)
     assert "TMPDIR" not in plugin_environment.withEnvironmentPath(software=lambda: None)
+
+
+def test_InstallJobsFollowTheMachine():
+    """Half of the cores, at most 16, at least 1; SCIPIONWEB_INSTALL_JOBS sets it."""
+    assert plugin_environment.installJobs({}, cpuCount=lambda: 128) == 16
+    assert plugin_environment.installJobs({}, cpuCount=lambda: 8) == 4
+    assert plugin_environment.installJobs({}, cpuCount=lambda: 1) == 1
+    assert plugin_environment.installJobs({}, cpuCount=lambda: None) == 1
+    assert plugin_environment.installJobs({"SCIPIONWEB_INSTALL_JOBS": "32"}, cpuCount=lambda: 128) == 32
+    assert plugin_environment.installJobs({"SCIPIONWEB_INSTALL_JOBS": "x"}, cpuCount=lambda: 8) == 4
+    assert plugin_environment.installJobs({"SCIPIONWEB_INSTALL_JOBS": "0"}, cpuCount=lambda: 8) == 4

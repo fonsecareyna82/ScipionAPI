@@ -14,7 +14,7 @@ from urllib.parse import urljoin
 
 from packaging.version import parse as parseVersion  # type: ignore
 
-from app.backend.api.services.plugin_environment import putEnvironmentFirst
+from app.backend.api.services.plugin_environment import installJobs, putEnvironmentFirst
 from packaging.utils import canonicalize_name
 
 from pyworkflow.config import Config
@@ -894,7 +894,7 @@ class PluginService:
 
                         writePluginTaskMessage(
                             taskId,
-                            "Starting plugin binary installation with 3 parallel jobs.",
+                            "Starting plugin binary installation with %d parallel jobs." % installJobs(),
                         )
 
                     binariesStartedAt = monotonic()
@@ -911,14 +911,14 @@ class PluginService:
                         plugin.installBin({
                             "args": [
                                 "-j",
-                                "3",
+                                str(installJobs()),
                             ]
                         })
                     elif installable:
                         plugin.installBin({
                             "args": installable + [
                                 "-j",
-                                "3",
+                                str(installJobs()),
                             ]
                         })
 
@@ -1102,7 +1102,7 @@ class PluginService:
                 "args": [
                     cleanTarget,
                     "-j",
-                    "3",
+                    str(installJobs()),
                 ]
             })
 

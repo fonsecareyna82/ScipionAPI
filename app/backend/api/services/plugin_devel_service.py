@@ -18,7 +18,7 @@ from app.backend.api.services.plugin_task_log import (
     writePluginTaskStep,
 )
 
-from app.backend.api.services.plugin_environment import withEnvironmentPath
+from app.backend.api.services.plugin_environment import installJobs, withEnvironmentPath
 
 logger = logging.getLogger(__name__)
 
@@ -438,6 +438,9 @@ class PluginDevelService:
                       "-p",
                       str(resolvedPath),
                       "--devel",
+                      # Its binaries are built with several cores (Scipion's installp builds with 1 by default)
+                      "-j",
+                      str(installJobs()),
                   ]
 
         if skipBinaries:

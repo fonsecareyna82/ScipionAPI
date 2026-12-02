@@ -75,3 +75,20 @@ def putEnvironmentFirst(software=scipionSoftware) -> None:
     os.environ["PATH"] = prepared["PATH"]
     if prepared.get("SCIPION_SOFTWARE"):
         os.environ["SCIPION_SOFTWARE"] = prepared["SCIPION_SOFTWARE"]
+
+
+# Build jobs (-j) for plugin binaries: half of the machine's cores, at most MAX_INSTALL_JOBS (building in parallel
+# also takes memory, and protocols may be running); SCIPIONWEB_INSTALL_JOBS sets it. Without -j, a devel installation
+# compiled with one core (RELION or Xmipp on 1 of 128 cores).
+MAX_INSTALL_JOBS = 16
+
+
+def installJobs(environ: Optional[Mapping[str, str]] = None, cpuCount=os.cpu_count) -> int:
+    value = str((os.environ if environ is None else environ).get("SCIPIONWEB_INSTALL_JOBS") or "").strip()
+    if value:
+        try:
+            if int(value) >= 1:
+                return int(value)
+        except ValueError:
+            pass
+    return max(1, min(MAX_INSTALL_JOBS, (cpuCount() or 2) // 2))
