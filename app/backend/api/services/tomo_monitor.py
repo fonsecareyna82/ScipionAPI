@@ -523,7 +523,9 @@ def projectAlertRuns(mapper, projectId: int, now: Optional[datetime] = None) -> 
         return cached[1]
     allOutputs = _outputs(mapper, projectId)
     runs: List[Dict[str, Any]] = []
-    if any(output["stage"] in ("tiltseries", "tiltseriesmovies") for output in allOutputs):
+    # Nothing open in streaming: no new tilt series to watch, nothing is read
+    if any(output["stage"] in ("tiltseries", "tiltseriesmovies") for output in allOutputs) \
+            and any(output.get("streaming") for output in allOutputs):
         now = now or datetime.now(timezone.utc)
         inputs = spa._inputsOf(mapper, projectId, allOutputs)
         thresholds = spa.thresholdsWith(spa.storedThresholds(mapper, projectId))

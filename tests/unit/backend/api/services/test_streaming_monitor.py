@@ -472,6 +472,24 @@ def test_the_alerts_of_a_project_are_worked_out_once_for_every_open_tab():
     assert again == first and len(db.calls) == calls
 
 
+def test_the_bell_reads_nothing_when_nothing_streams():
+    """Only a refinement runs, every set closed: no new micrographs can start an alert, so nothing is worked out."""
+    db = preprocessing(items=[ctfItem(1, **ASTIGMATIC)])
+    for row in db.outputs:
+        row["properties"]["streamState"] = 2
+    callsBefore = len(db.calls)
+
+    assert monitor.projectAlertRuns(Mapper(db), 7) == []
+    # Only the outputs were listed
+    assert len(db.calls) - callsBefore == 1
+
+    # Open again: alerts are worked out as before
+    monitor._alertCache.clear()
+    for row in db.outputs:
+        row["properties"]["streamState"] = 1
+    assert monitor.projectAlertRuns(Mapper(db), 7) != []
+
+
 def picks(setId, micsAndCounts, firstRow=1):
     """Rows of a coordinates or particles Set: ``count`` rows for each micrograph, in this order."""
     rows, rowId = [], firstRow

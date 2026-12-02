@@ -1124,6 +1124,10 @@ def projectAlertRuns(mapper, projectId: int, now: Optional[datetime] = None) -> 
         return cached[1]
     now = now or datetime.now(timezone.utc)
     allOutputs = _outputs(mapper, projectId)
+    if not any(output.get("streaming") for output in allOutputs):
+        # Nothing open in streaming: no new micrographs to watch (e.g. only a refinement runs), nothing is read
+        _alertCache[int(projectId)] = (time.monotonic(), [])
+        return []
     inputs = _inputsOf(mapper, projectId, allOutputs)
     acquisitions = _acquisitions(allOutputs, inputs)
     lastItems = _lastItems(mapper, acquisitions, now)
