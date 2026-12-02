@@ -11,7 +11,7 @@ import re
 import logging
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
-from app.backend.api.services import assistant_custom
+from app.backend.api.services import assistant_custom, assistant_plugins
 from app.backend.api.services.assistant_actions import ProposalError
 from app.backend.api.services.assistant_provider import AssistantProvider, AssistantProviderError
 
@@ -173,6 +173,26 @@ SHARE_TOOL = _function(
                                "and delete it. work unless the user said"},
      "reason": _REASON},
     ["projectId", "names", "reason"])
+
+PLUGIN_TOOL = _function(
+    "propose_install_plugin", "Propose installing plugins of the catalog, for programs or protocols the user wants "
+                              "that are not installed (search_help and the protocol lists only know the installed "
+                              "ones). Give the plugins or programs as the user named them (e.g. ['relion', "
+                              "'crYOLO']): the card shows the plugins found and the user picks and installs them. "
+                              "You hear which plugins were found and whether they are installed already.",
+    {"names": {"type": "array", "items": {"type": "string"},
+               "description": "The plugins or programs to install, as the user named them"},
+     "reason": _REASON},
+    ["names", "reason"])
+
+UNINSTALL_PLUGIN_TOOL = _function(
+    "propose_uninstall_plugin", "Propose uninstalling one installed plugin. The card says how many protocols of "
+                                "it there are in the projects (they cannot be relaunched after) and the user "
+                                "confirms by writing its name; it cannot be uninstalled while its protocols run or "
+                                "other installed plugins need it. Plugins installed from a local folder are left "
+                                "to an administrator.",
+    {"name": {"type": "string", "description": "The plugin as the user named it"}, "reason": _REASON},
+    ["name", "reason"])
 
 RESULT_TOOLS = [
     _function("propose_mark_result", "Propose marking an output as a final result of the project ('this is my final "
@@ -615,6 +635,8 @@ STEP_LABELS = {
     "search_projects": "Searched your projects for \"{words}\"",
     "search_resolutions": "Looked at the resolutions reached in your projects",
     "propose_share": "Proposed sharing project {projectId}",
+    "propose_install_plugin": "Proposed installing plugins",
+    "propose_uninstall_plugin": "Proposed uninstalling a plugin",
     "prepare_report": "Prepared the report of project {projectId}",
     "compare_protocols": "Compared protocols of project {projectId}",
     "show_in_graph": "Showed protocol {protocolId} in the graph",
@@ -746,7 +768,9 @@ class AssistantTools:
                  diskUsage: Optional[Callable[[int], Dict[str, Any]]] = None,
                  listQueues: Optional[Callable[[], Dict[str, Any]]] = None,
                  proposeResult: Optional[Callable[..., Dict[str, Any]]] = None,
-                 proposeShare: Optional[Callable[..., Dict[str, Any]]] = None):
+                 proposeShare: Optional[Callable[..., Dict[str, Any]]] = None,
+                 proposeInstallPlugin: Optional[Callable[..., Dict[str, Any]]] = None,
+                 proposeUninstallPlugin: Optional[Callable[..., Dict[str, Any]]] = None):
         self._calls = {
             "list_projects": lambda args: {"projects": listProjects()},
             "list_protocols": lambda args: {"protocols": listProtocols(int(args["projectId"]))},
@@ -884,6 +908,15 @@ class AssistantTools:
             self._calls["propose_share"] = lambda args: self._proposed(proposeShare(
                 int(args["projectId"]), args.get("names"), args.get("access") or "work",
                 str(args.get("reason") or "")))
+        # Installing plugins, for who may manage them
+        self.canProposePlugins = self.canPropose and proposeInstallPlugin is not None
+        if self.canProposePlugins:
+            self._calls["propose_install_plugin"] = lambda args: self._proposed(proposeInstallPlugin(
+                args.get("names"), str(args.get("reason") or "")))
+        self.canProposeUninstall = self.canProposePlugins and proposeUninstallPlugin is not None
+        if self.canProposeUninstall:
+            self._calls["propose_uninstall_plugin"] = lambda args: self._proposed(proposeUninstallPlugin(
+                args.get("name"), str(args.get("reason") or "")))
         self.canProposeResults = self.canPropose and proposeResult is not None
         if self.canProposeResults:
             self._calls["propose_mark_result"] = lambda args: self._proposed(proposeResult(args, False))
@@ -1010,7 +1043,9 @@ class AssistantTools:
             + ([IMPORT_TOOL] if self.canProposeImport else []) \
             + ([UNION_TOOL] if self.canProposeUnion else []) \
             + (RESULT_TOOLS if self.canProposeResults else []) \
-            + ([SHARE_TOOL] if self.canProposeShare else [])
+            + ([SHARE_TOOL] if self.canProposeShare else []) \
+            + ([PLUGIN_TOOL] if self.canProposePlugins else []) \
+            + ([UNINSTALL_PLUGIN_TOOL] if self.canProposeUninstall else [])
 
     def _proposed(self, card: Dict[str, Any]) -> Dict[str, Any]:
         # The same proposal asked again (small models repeat a call) is not a second card
@@ -1037,6 +1072,10 @@ class AssistantTools:
             summary = {"action": "share", "level": card.get("level"),
                        "found": [{"asked": item["asked"], "matches": len(item["matches"])}
                                  for item in card.get("found") or []]}
+        if card.get("action") == "installplugin":
+            summary = assistant_plugins.summary(card)
+        if card.get("action") == "uninstallplugin":
+            summary = assistant_plugins.uninstallSummary(card)
         return {"proposed": True, "shownToTheUser": summary,
                 "note": "Nothing happened yet: the user sees a card and decides. Do not propose it again."}
 

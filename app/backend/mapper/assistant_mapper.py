@@ -194,6 +194,14 @@ UPDATE_CHAIN_SQL = """
 
 
 # Every protocol of a project with what it made (one row per output; none when it made nothing yet), for the tutor
+# How many protocols of these classes there are in all the projects, and how many are running or waiting to
+CLASS_USAGE_SQL = """
+    SELECT COUNT(*) AS protocols, COUNT(DISTINCT "projectId") AS projects,
+           COUNT(*) FILTER (WHERE LOWER(COALESCE(status, '')) IN ('launched', 'running', 'scheduled')) AS live
+      FROM protocols
+     WHERE "protocolClassName" = ANY(%s)
+"""
+
 PROJECT_OUTPUTS_SQL = """
     SELECT p.id AS "dbId", p."protocolId", p."protocolClassName" AS "className",
            LOWER(COALESCE(p.status, '')) AS status,
@@ -246,6 +254,14 @@ class AssistantPostgresqlMapper:
         """(protocol, the protocol it takes an input from) of a whole project."""
         return [(str(row["protocolId"]), str(row["parentProtocolId"]))
                 for row in self.db.fetchAll(INPUT_EDGES_SQL, (int(projectId),)) or []]
+
+    def classUsage(self, classNames: List[str]) -> Dict[str, int]:
+        """{protocols, projects, live} of the protocols of these classes in every project (live: running, launched
+        or scheduled)."""
+        if not classNames:
+            return {"protocols": 0, "projects": 0, "live": 0}
+        row = self.db.fetchOne(CLASS_USAGE_SQL, (list(classNames),)) or {}
+        return {key: int(row.get(key) or 0) for key in ("protocols", "projects", "live")}
 
     def topProtocolId(self, projectId: int) -> int:
         row = self.db.fetchOne(MAX_PROTOCOL_ID_SQL, (int(projectId),)) or {}

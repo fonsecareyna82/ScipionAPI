@@ -10,7 +10,7 @@ from app.backend.api.audit import recordAudit
 from app.backend.api.dependencies import getCurrentUser
 from app.backend.api.permissions import checkProjectAccess, hasPermission, requirePermission
 from app.backend.api.services import help_index
-from app.backend.api.services import assistant_prepare, assistant_share
+from app.backend.api.services import assistant_plugins, assistant_prepare, assistant_share
 from app.backend.api.services import (assistant_actions, assistant_custom, assistant_new_project, assistant_queues,
                                       assistant_union, custom_code, search_projects, streaming_watch,
                                       tutorial_progress)
@@ -619,6 +619,14 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
         name = str(project.get("name") or "").rstrip("/").split("/")[-1]
         return assistant_share.card(projectId, name, found, assistant_share.level(access), reason)
 
+    def proposeInstallPlugin(names: Any, reason: str):
+        return assistant_plugins.card(assistant_plugins.find(names, _pluginCatalog()), reason)
+
+    def proposeUninstallPlugin(name: Any, reason: str):
+        plugin = assistant_plugins.installedPlugin(name, _pluginCatalog())
+        usage, dependents = _pluginUse(mapper, plugin)
+        return assistant_plugins.uninstallCard(plugin, usage, dependents, reason)
+
     def proposeContinue(projectId: int, chainId: int, stopProtocolId: Optional[str], reason: str):
         if stopProtocolId:
             workable(projectId, stopProtocolId)
@@ -637,6 +645,10 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
                           proposeAlert=proposeAlert, proposeClean=proposeClean, proposeImport=proposeImport,
                           proposeUnion=proposeUnion, proposeResult=proposeResult,
                           proposeShare=proposeShare if hasPermission(currentUser, "projects.share") else None,
+                          proposeInstallPlugin=proposeInstallPlugin
+                          if hasPermission(currentUser, "plugins.manage") else None,
+                          proposeUninstallPlugin=proposeUninstallPlugin
+                          if hasPermission(currentUser, "plugins.manage") else None,
                           **reading)
 
 
@@ -787,6 +799,10 @@ def applyAction(payload: ActionPayload, currentUser: dict = Depends(getCurrentUs
     service = ProjectService()
     if payload.action == "newproject":
         return _applyNewProject(payload, service, mapper, currentUser)
+    if payload.action == "installplugin":
+        return _applyInstallPlugin(payload, currentUser)
+    if payload.action == "uninstallplugin":
+        return _applyUninstallPlugin(payload, mapper, currentUser)
     project = service.getProjectDbRow(mapper, payload.projectId, currentUser)
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -1355,6 +1371,69 @@ def _applyShare(payload: ActionPayload, service, mapper, currentUser, project: D
     except Exception:
         logger.warning("Could not tell the users project %s was shared with", payload.projectId, exc_info=True)
     return {"ok": True, "level": access, "users": len(picked["userIds"]), "groups": len(picked["groupIds"])}
+
+
+def _pluginCatalog() -> List[Dict[str, Any]]:
+    """The plugins of the catalog, as the Plugins page lists them (installed or not)."""
+    return _pluginRouter().service.getPlugins() or []
+
+
+def _pluginRouter():
+    import importlib
+
+    return importlib.import_module("app.backend.api.routers.plugin_router")
+
+
+def _startPluginInstall(pluginName: str, currentUser) -> Dict[str, Any]:
+    """Start a plugin's installation as the Plugins page's button does (its task, log and audit)."""
+    import functools
+
+    import anyio
+
+    started = anyio.from_thread.run(functools.partial(_pluginRouter().installPlugin, pluginName=pluginName,
+                                                      skipBinaries=False, currentUser=currentUser))
+    return {"pipName": pluginName, "taskId": getattr(started, "taskId", None)}
+
+
+def _applyInstallPlugin(payload: ActionPayload, currentUser) -> Dict[str, Any]:
+    """Install the plugins the user picked on the card, each as its own task of the plugins worker."""
+    if not hasPermission(currentUser, "plugins.manage"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You may not install plugins")
+    try:
+        picked = assistant_plugins.chosen((payload.fields or {}).get("pipNames"), _pluginCatalog())
+    except ProposalError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    tasks = [_startPluginInstall(name, currentUser) for name in picked]
+    return {"ok": True, "installing": tasks}
+
+
+def _pluginUse(mapper, plugin: Dict[str, Any]):
+    """({protocols, projects, live} of a plugin's protocols in every project, the installed plugins needing it)."""
+    classes = assistant_plugins.classesOf(plugin, help_index.protocolsHelp())
+    return (AssistantPostgresqlMapper(mapper.db).classUsage(classes),
+            assistant_plugins.dependentsOf(str(plugin["pipName"])))
+
+
+def _applyUninstallPlugin(payload: ActionPayload, mapper, currentUser) -> Dict[str, Any]:
+    """Uninstall the plugin the user confirmed by writing its name, checked again as things are now."""
+    import functools
+
+    import anyio
+
+    if not hasPermission(currentUser, "plugins.manage"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You may not uninstall plugins")
+    fields = payload.fields or {}
+    plugins = _pluginCatalog()
+    plugin = next((item for item in plugins if item.get("pipName") == str(fields.get("pipName") or "")), None)
+    try:
+        usage, dependents = _pluginUse(mapper, plugin) if plugin is not None else ({}, [])
+        card = assistant_plugins.checkUninstall(fields.get("pipName"), fields.get("confirm"), plugins, usage,
+                                                dependents)
+    except ProposalError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    started = anyio.from_thread.run(functools.partial(_pluginRouter().uninstallPlugin, pluginName=card["pipName"],
+                                                      currentUser=currentUser))
+    return {"ok": True, "pipName": card["pipName"], "taskId": getattr(started, "taskId", None)}
 
 
 def _applyPrepare(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:

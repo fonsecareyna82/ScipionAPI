@@ -107,7 +107,7 @@ for _className, _cls in sorted(_protocols.items()):
         except Exception:
             _found = []
         _scipionPayload.append({"className": _className, "label": str(_label), "doc": str(_doc).strip(),
-                                "params": _found})
+                                "params": _found, "package": str(_cls.__module__ or "").split(".")[0]})
     except Exception:
         continue
 """
@@ -120,7 +120,7 @@ def _read() -> List[Dict[str, Any]]:
 
 def protocolsHelp(read=_read) -> List[Dict[str, Any]]:
     """[{className, label, doc, params: [{name, label, help, section, group, pointer, choices?, pointerClass?,
-    multiple?, default?}]}] of the installed protocols."""
+    multiple?, default?}], package}] of the installed protocols (package: the module the plugin's code is in)."""
     revision = int(getPluginsRevision() or 0)
     with _lock:
         if _cache["protocols"] is not None and _cache["revision"] == revision:

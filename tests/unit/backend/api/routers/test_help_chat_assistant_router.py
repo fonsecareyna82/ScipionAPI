@@ -1107,3 +1107,63 @@ def test_AProjectNamedInAnEarlierMessageIsNotReachableAfterMovingToAnother(apply
     client.post("/help-chat/ask", json={"question": "and in Workflow_2D_Xmipp?", "projectId": 30,
                                         "history": history})
     assert seen[-1] == (30, {7})
+
+
+def test_ThePluginsPickedAreInstalledAsThePluginsPageDoes(applying, monkeypatch):
+    import sys
+    import types
+
+    started = []
+
+    async def installPlugin(pluginName, skipBinaries, currentUser):
+        started.append((pluginName, skipBinaries, currentUser["id"]))
+        return types.SimpleNamespace(taskId="task-%s" % pluginName)
+
+    catalog = [{"pipName": "scipion-em-topaz", "name": "topaz", "installed": False},
+               {"pipName": "scipion-em-relion", "name": "relion", "installed": True}]
+    fake = types.SimpleNamespace(service=types.SimpleNamespace(getPlugins=lambda: catalog),
+                                 installPlugin=installPlugin)
+    monkeypatch.setitem(sys.modules, "app.backend.api.routers.plugin_router", fake)
+    body = {"action": "installplugin", "projectId": 0, "protocolId": "",
+            "fields": {"pipNames": ["scipion-em-topaz"]}}
+    # Only who may manage plugins
+    refused = _client(applying, ["assistant.use"]).post("/help-chat/actions/apply", json=body)
+    assert refused.status_code == 403 and refused.json()["detail"] == "You may not install plugins"
+    client = _client(applying, ["assistant.use", "plugins.manage"])
+    response = client.post("/help-chat/actions/apply", json=body)
+    assert response.json() == {"ok": True, "installing": [{"pipName": "scipion-em-topaz",
+                                                           "taskId": "task-scipion-em-topaz"}]}, response.text
+    assert started == [("scipion-em-topaz", False, 3)]
+    # One installed already is refused before anything starts
+    again = client.post("/help-chat/actions/apply", json=dict(body, fields={"pipNames": ["scipion-em-relion"]}))
+    assert again.status_code == 409 and len(started) == 1
+
+
+def test_APluginIsUninstalledOnlyWhenConfirmedAndUnused(applying, monkeypatch):
+    import sys
+    import types
+
+    removed = []
+
+    async def uninstallPlugin(pluginName, currentUser):
+        removed.append(pluginName)
+        return types.SimpleNamespace(taskId="task-1")
+
+    catalog = [{"pipName": "scipion-em-gctf", "name": "gctf", "installed": True, "dirName": "gctf"}]
+    fake = types.SimpleNamespace(service=types.SimpleNamespace(getPlugins=lambda: catalog),
+                                 uninstallPlugin=uninstallPlugin)
+    monkeypatch.setitem(sys.modules, "app.backend.api.routers.plugin_router", fake)
+    use = {"usage": {"protocols": 2, "projects": 1, "live": 0}, "dependents": []}
+    monkeypatch.setattr(applying, "_pluginUse", lambda mapper, plugin: (use["usage"], use["dependents"]))
+    client = _client(applying, ["assistant.use", "plugins.manage"])
+    body = {"action": "uninstallplugin", "projectId": 0, "protocolId": "",
+            "fields": {"pipName": "scipion-em-gctf", "confirm": "gctf"}}
+    use["usage"] = {"protocols": 2, "projects": 1, "live": 1}
+    assert client.post("/help-chat/actions/apply", json=body).status_code == 409 and not removed
+    use["usage"]["live"] = 0
+    wrong = client.post("/help-chat/actions/apply", json=dict(body, fields=dict(body["fields"], confirm="x")))
+    assert wrong.status_code == 409 and not removed
+    response = client.post("/help-chat/actions/apply", json=body)
+    assert response.json() == {"ok": True, "pipName": "scipion-em-gctf", "taskId": "task-1"}, response.text
+    assert removed == ["scipion-em-gctf"]
+    assert _client(applying, ["assistant.use"]).post("/help-chat/actions/apply", json=body).status_code == 403
