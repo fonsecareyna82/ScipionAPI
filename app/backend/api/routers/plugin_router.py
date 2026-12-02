@@ -127,6 +127,7 @@ class InstallDevelPluginRequest(BaseModel):
     path: str = Field(..., description="Local path to a Scipion plugin source directory")
     skipBinaries: bool = Field(False, description="Skip binaries when supported by the configured Scipion installer")
     force: bool = Field(False, description="Force reinstall when supported by the configured Scipion installer")
+    acceptLicense: bool = Field(False, description="The plugin's license was accepted (installers that ask for one)")
 
 
 class InstallPluginsBatchRequest(BaseModel):
@@ -347,6 +348,35 @@ def _startCeleryPluginSystemTask(
         backend="celery",
     )
 
+def _licenseArgs(acceptLicense) -> List[bool]:
+    """The task's extra argument only when a license was accepted: tasks started before it existed stay the same."""
+    return [True] if acceptLicense else []
+
+
+def _licensePayload(acceptLicense) -> Dict[str, bool]:
+    return {"acceptLicense": True} if acceptLicense else {}
+
+
+def _requireAnswers(pipName: Optional[str], acceptLicense: bool, skipBinaries: bool = False) -> None:
+    """Refuse at once an installation that needs a license accepted (see plugin_requirements)."""
+    from app.backend.api.services import plugin_requirements
+
+    if skipBinaries:
+        return
+    try:
+        plugin_requirements.answersEnvironment(pipName, acceptLicense)
+    except plugin_requirements.AnswersMissing as error:
+        raise HTTPException(status_code=409, detail=str(error))
+
+
+@router.get("/{pluginName}/install-requirements", response_model=Any)
+def pluginInstallRequirements(pluginName: str, currentUser=Depends(requirePermission("plugins.manage"))):
+    """{needsLicense, license: {title, url}, missingPrograms}: what to ask before installing it."""
+    from app.backend.api.services import plugin_requirements
+
+    return plugin_requirements.describe(pluginName)
+
+
 @router.get("/", response_model=Any)
 def loadPlugins(currentUser=Depends(getCurrentUser)):
     return service.getPlugins()
@@ -399,13 +429,16 @@ def listDevelPluginBrowserDirectory(path: str = Query("", description="Relative 
 
 
 @router.post("/devel/install", response_model=TaskStartResponse)
-@audited("plugins.installed", "plugin", lambda kw: (kw["payload"].path, kw["payload"].path, {"devel": True}))
+@audited("plugins.installed", "plugin", lambda kw: (kw["payload"].path, kw["payload"].path,
+                                                    {"devel": True, "licenseAccepted": bool(kw["payload"].acceptLicense)}))
 async def installDevelPlugin(payload: InstallDevelPluginRequest, currentUser=Depends(requirePermission("plugins.manage"))):
     try:
         validation = develService.validateDevelPluginPath(payload.path)
 
         if not validation.get("valid"):
             raise HTTPException(status_code=400, detail=validation)
+
+        _requireAnswers(validation.get("pipName"), payload.acceptLicense, payload.skipBinaries)
 
         pluginLabel = str(
             validation.get("pipName")
@@ -436,6 +469,7 @@ async def installDevelPlugin(payload: InstallDevelPluginRequest, currentUser=Dep
                     "path": payload.path,
                     "skipBinaries": bool(payload.skipBinaries),
                     "force": bool(payload.force),
+                    **_licensePayload(payload.acceptLicense),
                 },
                 logPath=str(logPath),
             )
@@ -446,7 +480,7 @@ async def installDevelPlugin(payload: InstallDevelPluginRequest, currentUser=Dep
                         payload.path,
                         payload.skipBinaries,
                         payload.force,
-                    ],
+                    ] + _licenseArgs(payload.acceptLicense),
                     task_id=taskId,
                 )
             except Exception as error:
@@ -469,6 +503,7 @@ async def installDevelPlugin(payload: InstallDevelPluginRequest, currentUser=Dep
             "install-devel",
             skipBinaries=payload.skipBinaries,
             force=payload.force,
+            **_licensePayload(payload.acceptLicense),
         )
 
     except HTTPException:
@@ -661,16 +696,21 @@ def loadPlugin(pluginName: str, currentUser=Depends(getCurrentUser)):
     "/{pluginName}/binaries/{binaryTarget}/install",
     response_model=TaskStartResponse,
 )
-@audited("plugins.binaryInstalled", "plugin", lambda kw: (kw["pluginName"], kw["pluginName"], {"binary": kw["binaryTarget"]}))
+@audited("plugins.binaryInstalled", "plugin", lambda kw: (kw["pluginName"], kw["pluginName"],
+                                                          {"binary": kw["binaryTarget"],
+                                                           "licenseAccepted": bool(kw.get("acceptLicense"))}))
 async def installPluginBinary(
         pluginName: str,
         binaryTarget: str,
+        acceptLicense: bool = False,
     currentUser=Depends(requirePermission("plugins.manage")),
 ):
+    _requireAnswers(pluginName, acceptLicense)
     try:
         payload = {
             "pluginName": pluginName,
             "binaryTarget": binaryTarget,
+            **_licensePayload(acceptLicense),
         }
 
         if (
@@ -683,7 +723,7 @@ async def installPluginBinary(
                 args=[
                     pluginName,
                     binaryTarget,
-                ],
+                ] + _licenseArgs(acceptLicense),
                 operation="install-binary",
                 subject=pluginName,
                 payload=payload,
@@ -694,6 +734,7 @@ async def installPluginBinary(
             pluginName,
             "install-binary",
             binaryTarget=binaryTarget,
+            **_licensePayload(acceptLicense),
         )
 
     except Exception as error:
@@ -915,9 +956,11 @@ async def retryPluginTask(taskId: str, currentUser=Depends(requirePermission("pl
                 payload.get("skipBinaries", False)
             )
 
+            acceptLicense = bool(payload.get("acceptLicense", False))
             retryPayload = {
                 "pluginName": pluginName,
                 "skipBinaries": skipBinaries,
+                **_licensePayload(acceptLicense),
             }
 
             if (
@@ -930,7 +973,7 @@ async def retryPluginTask(taskId: str, currentUser=Depends(requirePermission("pl
                     args=[
                         pluginName,
                         skipBinaries,
-                    ],
+                    ] + _licenseArgs(acceptLicense),
                     operation="install",
                     subject=pluginName,
                     payload=retryPayload,
@@ -943,6 +986,7 @@ async def retryPluginTask(taskId: str, currentUser=Depends(requirePermission("pl
                 "install",
                 retryOfTaskId=taskId,
                 skipBinaries=skipBinaries,
+                **_licensePayload(acceptLicense),
             )
 
         if operation == "install-batch":
@@ -1044,10 +1088,12 @@ async def retryPluginTask(taskId: str, currentUser=Depends(requirePermission("pl
                 payload.get("force", False)
             )
 
+            acceptLicense = bool(payload.get("acceptLicense", False))
             retryPayload = {
                 "path": path,
                 "skipBinaries": skipBinaries,
                 "force": force,
+                **_licensePayload(acceptLicense),
             }
 
             if (
@@ -1061,7 +1107,7 @@ async def retryPluginTask(taskId: str, currentUser=Depends(requirePermission("pl
                         path,
                         skipBinaries,
                         force,
-                    ],
+                    ] + _licenseArgs(acceptLicense),
                     operation="install-devel",
                     subject=pluginLabel,
                     payload=retryPayload,
@@ -1075,6 +1121,7 @@ async def retryPluginTask(taskId: str, currentUser=Depends(requirePermission("pl
                 retryOfTaskId=taskId,
                 skipBinaries=skipBinaries,
                 force=force,
+                **_licensePayload(acceptLicense),
             )
         if operation == "install-binary":
             pluginName = str(
@@ -1100,9 +1147,11 @@ async def retryPluginTask(taskId: str, currentUser=Depends(requirePermission("pl
                     detail="Original binary install task has no binary target",
                 )
 
+            acceptLicense = bool(payload.get("acceptLicense", False))
             retryPayload = {
                 "pluginName": pluginName,
                 "binaryTarget": binaryTarget,
+                **_licensePayload(acceptLicense),
             }
 
             if (
@@ -1115,7 +1164,7 @@ async def retryPluginTask(taskId: str, currentUser=Depends(requirePermission("pl
                     args=[
                         pluginName,
                         binaryTarget,
-                    ],
+                    ] + _licenseArgs(acceptLicense),
                     operation="install-binary",
                     subject=pluginName,
                     payload=retryPayload,
@@ -1128,6 +1177,7 @@ async def retryPluginTask(taskId: str, currentUser=Depends(requirePermission("pl
                 "install-binary",
                 retryOfTaskId=taskId,
                 binaryTarget=binaryTarget,
+                **_licensePayload(acceptLicense),
             )
 
         if operation == "uninstall-binary":
@@ -1330,6 +1380,16 @@ async def installPluginsBatch(payload: InstallPluginsBatchRequest, currentUser=D
                 detail="No plugins selected",
             )
 
+        if not payload.skipBinaries:
+            from app.backend.api.services import plugin_requirements
+
+            asking = [name for name in plugins if (plugin_requirements.requirementsFor(name) or {}).get("license")]
+            if asking:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Install these on their own, to accept their license first: %s" % ", ".join(asking),
+                )
+
         if (
                 _celeryAppAvailable
                 and _celeryInstallBatchAvailable
@@ -1404,8 +1464,11 @@ async def installPluginsBatch(payload: InstallPluginsBatchRequest, currentUser=D
 
 @router.post("/install/{pluginName}", response_model=TaskStartResponse)
 @audited("plugins.installed", "plugin", lambda kw: (kw["pluginName"], kw["pluginName"],
-                                                    {"skipBinaries": bool(kw.get("skipBinaries"))}))
-async def installPlugin(pluginName: str, skipBinaries: bool = False, currentUser=Depends(requirePermission("plugins.manage"))):
+                                                    {"skipBinaries": bool(kw.get("skipBinaries")),
+                                                     "licenseAccepted": bool(kw.get("acceptLicense"))}))
+async def installPlugin(pluginName: str, skipBinaries: bool = False, acceptLicense: bool = False,
+                        currentUser=Depends(requirePermission("plugins.manage"))):
+    _requireAnswers(pluginName, acceptLicense, skipBinaries)
     try:
         if _celeryAppAvailable and _celeryInstallAvailable and installPluginTask is not None:
             taskId = uuid4().hex
@@ -1421,13 +1484,14 @@ async def installPlugin(pluginName: str, skipBinaries: bool = False, currentUser
                 payload={
                     "pluginName": pluginName,
                     "skipBinaries": bool(skipBinaries),
+                    **_licensePayload(acceptLicense),
                 },
                 logPath=str(logPath),
             )
 
             try:
                 installPluginTask.apply_async(
-                    args=[pluginName, skipBinaries],
+                    args=[pluginName, skipBinaries] + _licenseArgs(acceptLicense),
                     task_id=taskId,
                 )
             except Exception as error:
@@ -1449,6 +1513,7 @@ async def installPlugin(pluginName: str, skipBinaries: bool = False, currentUser
             pluginName,
             "install",
             skipBinaries=skipBinaries,
+            **_licensePayload(acceptLicense),
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

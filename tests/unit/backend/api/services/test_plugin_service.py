@@ -1171,3 +1171,26 @@ def test_clear_cache_can_skip_domain_refresh(
     )
 
 
+
+
+def test_install_plugin_gives_the_installer_the_accepted_license(tmp_path, monkeypatch):
+    import os
+
+    from app.backend.api.services import plugin_requirements
+
+    service = makeService(tmp_path)
+    seen = []
+    monkeypatch.setattr(service, "_installPlugin", lambda pluginName, **kwargs: seen.append(
+        os.environ.get("CHIMERA_LICENSE_ACCEPTED")) or {"installed": "SUCCESS"})
+    monkeypatch.delenv("CHIMERA_LICENSE_ACCEPTED", raising=False)
+
+    with pytest.raises(plugin_requirements.AnswersMissing):
+        service.installPlugin("scipion-em-chimera")
+    assert seen == []
+
+    assert service.installPlugin("scipion-em-chimera", acceptLicense=True) == {"installed": "SUCCESS"}
+    assert seen == ["1"]
+    assert "CHIMERA_LICENSE_ACCEPTED" not in os.environ
+    # Without its binaries nothing is asked nor given
+    service.installPlugin("scipion-em-chimera", skipBinaries=True)
+    assert seen == ["1", None]

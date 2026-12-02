@@ -361,6 +361,7 @@ class PluginDevelService:
             command: Sequence[str],
             cwd: Path,
             taskId: Optional[str],
+            environment: Optional[Dict[str, str]] = None,
     ) -> None:
         if taskId:
             appendPluginTaskLog(
@@ -392,7 +393,7 @@ class PluginDevelService:
                     if logFile is not None
                     else None
                 ),
-                env=withEnvironmentPath(),
+                env=dict(withEnvironmentPath(), **(environment or {})),
             )
 
             returnCode = process.wait()
@@ -417,6 +418,7 @@ class PluginDevelService:
         taskId: Optional[str] = None,
         skipBinaries: bool = False,
         force: bool = False,
+        acceptLicense: bool = False,
     ) -> Dict[str, Any]:
         validation = self.validateDevelPluginPath(pluginPath)
         if not validation.get("valid"):
@@ -447,6 +449,11 @@ class PluginDevelService:
         elif force and taskId:
             writePluginTaskStep(taskId, "force requested, but no SCIPIONAPI_DEVEL_FORCE_ARG is configured.")
 
+        # A plugin whose installer asks something (a license) gets the answers given, refused without them
+        from app.backend.api.services import plugin_requirements
+
+        answers = {} if skipBinaries else plugin_requirements.answersEnvironment(pipName, acceptLicense)
+
         # What an earlier installation of it left in site-packages would be imported instead of the checkout
         from app.backend.api.services import plugin_leftovers
 
@@ -466,7 +473,10 @@ class PluginDevelService:
             logger.warning("Could not record the environment before installing devel %s", pipName, exc_info=True)
             journal = None
         try:
-            self._runCommand(command, cwd=resolvedPath, taskId=taskId)
+            if answers:
+                self._runCommand(command, cwd=resolvedPath, taskId=taskId, environment=answers)
+            else:
+                self._runCommand(command, cwd=resolvedPath, taskId=taskId)
         except Exception as error:
             if journal is None:
                 raise

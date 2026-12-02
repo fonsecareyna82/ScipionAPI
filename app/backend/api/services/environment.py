@@ -203,6 +203,11 @@ def prepareEnvironment():
     # Custom variables must be available before loading plugins/protocols.
     os.environ.update(customEnvironment)
 
+    # Installers that would ask at a terminal get the answers never asked on the web
+    from app.backend.api.services.plugin_requirements import setUnattendedDefaults
+
+    setUnattendedDefaults()
+
     pyworkflow.Config.setDomain("pwem")
     domain = pyworkflow.Config.getDomain()
 

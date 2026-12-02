@@ -180,7 +180,7 @@ class InstallPluginTask(Task):
 
 
 @celeryApp.task(base=InstallPluginTask, bind=True, name="app.tasks.installPluginTask")
-def installPluginTask(self, pip_name: str, skip_binaries: bool = False) -> str:
+def installPluginTask(self, pip_name: str, skip_binaries: bool = False, accept_license: bool = False) -> str:
     taskId = str(self.request.id)
 
     with pluginTaskLogCapture(taskId):
@@ -203,6 +203,7 @@ def installPluginTask(self, pip_name: str, skip_binaries: bool = False) -> str:
                 taskId=taskId,
                 skipBinaries=skip_binaries,
                 refreshDomain=False,
+                acceptLicense=accept_license,
             )
         except Exception:
             # The rollback may have left something changed: the API and the workers look again
@@ -321,6 +322,7 @@ def installDevelPluginTask(
     plugin_path: str,
     skip_binaries: bool = False,
     force: bool = False,
+    accept_license: bool = False,
 ) -> str:
     taskId = str(self.request.id)
 
@@ -342,6 +344,7 @@ def installDevelPluginTask(
             taskId=taskId,
             skipBinaries=skip_binaries,
             force=force,
+            acceptLicense=accept_license,
         )
 
         self.update_state(state="PROGRESS", meta={"step": "Refreshing plugin metadata..."})
@@ -414,6 +417,7 @@ def installPluginBinaryTask(
         self,
         pip_name: str,
         binary_target: str,
+        accept_license: bool = False,
 ) -> str:
     taskId = str(self.request.id)
 
@@ -467,6 +471,7 @@ def installPluginBinaryTask(
             pip_name,
             binary_target,
             taskId=taskId,
+            acceptLicense=accept_license,
         )
 
         self.update_state(

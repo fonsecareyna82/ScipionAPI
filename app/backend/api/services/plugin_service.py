@@ -790,6 +790,23 @@ class PluginService:
             taskId: Optional[str] = None,
             skipBinaries: bool = False,
             refreshDomain: bool = True,
+            acceptLicense: bool = False,
+    ) -> Dict[str, Any]:
+        """Install a plugin; one whose installer asks something (a license) needs the answers given here (see
+        plugin_requirements), refused otherwise before anything is done."""
+        from app.backend.api.services import plugin_requirements
+
+        environment = {} if skipBinaries else plugin_requirements.answersEnvironment(pluginName, acceptLicense)
+        with plugin_requirements.answered(environment):
+            return self._installPlugin(pluginName, taskId=taskId, skipBinaries=skipBinaries,
+                                       refreshDomain=refreshDomain)
+
+    def _installPlugin(
+            self,
+            pluginName: str,
+            taskId: Optional[str] = None,
+            skipBinaries: bool = False,
+            refreshDomain: bool = True,
     ) -> Dict[str, Any]:
         plugin: Optional[Any] = None
         journal = None
@@ -1002,6 +1019,19 @@ class PluginService:
             raise
 
     def installPluginBinary(
+            self,
+            pluginName: str,
+            binaryTarget: str,
+            taskId: Optional[str] = None,
+            acceptLicense: bool = False,
+    ) -> Dict[str, Any]:
+        from app.backend.api.services import plugin_requirements
+
+        environment = plugin_requirements.answersEnvironment(pluginName, acceptLicense)
+        with plugin_requirements.answered(environment):
+            return self._installPluginBinary(pluginName, binaryTarget, taskId=taskId)
+
+    def _installPluginBinary(
             self,
             pluginName: str,
             binaryTarget: str,

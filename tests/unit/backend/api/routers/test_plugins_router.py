@@ -1721,3 +1721,39 @@ def test_AcknowledgePluginTasksRejectsRunningStatus(
     )
 
 
+
+
+def test_APluginWhoseInstallerAsksForALicenseNeedsItAccepted(
+        pluginClient,
+        pluginRouterModule,
+        fakeSystemTaskService,
+        monkeypatch,
+):
+    """ChimeraX's installer asks to accept UCSF's license at a terminal: the web asks it first, refused without."""
+    fakeTask = FakeCeleryTask()
+    monkeypatch.setattr(pluginRouterModule, "_celeryAppAvailable", True)
+    monkeypatch.setattr(pluginRouterModule, "_celeryInstallAvailable", True)
+    monkeypatch.setattr(pluginRouterModule, "installPluginTask", fakeTask)
+    monkeypatch.setattr(pluginRouterModule, "initializePluginTaskLog", lambda taskId, pluginName, operation: "log")
+
+    asked = pluginClient.get("/plugins/scipion-em-chimera/install-requirements").json()
+    assert asked["needsLicense"] is True and asked["license"]["url"].startswith("https://")
+    assert pluginClient.get("/plugins/scipion-em-relion/install-requirements").json() == {
+        "needsLicense": False, "license": None, "missingPrograms": []}
+
+    refused = pluginClient.post("/plugins/install/scipion-em-chimera")
+    assert refused.status_code == 409 and "license" in refused.json()["detail"]
+    assert fakeTask.calls == []
+
+    # Without its binaries nothing is asked
+    assert pluginClient.post("/plugins/install/scipion-em-chimera?skipBinaries=true").status_code == 200
+
+    accepted = pluginClient.post("/plugins/install/scipion-em-chimera?acceptLicense=true")
+    assert accepted.status_code == 200
+    assert fakeTask.calls[-1]["args"] == ["scipion-em-chimera", False, True]
+    assert fakeSystemTaskService.createCalls[-1]["payload"] == {
+        "pluginName": "scipion-em-chimera", "skipBinaries": False, "acceptLicense": True}
+
+    # Several at once cannot accept it: installed on its own
+    batch = pluginClient.post("/plugins/install-batch", json={"plugins": ["scipion-em-relion", "scipion-em-chimera"]})
+    assert batch.status_code == 409
