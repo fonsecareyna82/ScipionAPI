@@ -877,12 +877,17 @@ class ProtocolGraphRepository:
             projectId: int,
             parentProtocolDbId: int,
             outputName: str,
+            countItems: bool = True,
     ) -> Dict[str, Any]:
         """
         Resolve a persisted parent output from PostgreSQL.
 
         This is used by runtime input resolution so child protocols do not depend
         exclusively on the parent runtime db exposing the output as a live attribute.
+
+        countItems=False skips counting the Set's rows (itemsCount then comes from its stored properties): to know
+        only whether the output exists, as a form does for each input, counting hundreds of thousands of rows took
+        seconds.
         """
         row = mapper.db.fetchOne(
             """
@@ -999,7 +1004,7 @@ class ProtocolGraphRepository:
         tablesCount = None
         tableItemsCount = None
 
-        if setId is not None:
+        if setId is not None and countItems:
             try:
                 countRow = mapper.db.fetchOne(
                     """

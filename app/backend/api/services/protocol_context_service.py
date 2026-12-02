@@ -102,6 +102,8 @@ class ProtocolContextService:
                 projectId=projectId,
                 parentProtocolDbId=int(parentProtocolDbId),
                 outputName=rootOutputName,
+                # Only whether it is there: counting its rows took seconds on big Sets
+                countItems=False,
             )
 
             if not outputInfo.get("exists") or outputInfo.get("runtimeObjectId") in (None, ""):
