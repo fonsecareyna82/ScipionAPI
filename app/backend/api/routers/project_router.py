@@ -671,11 +671,15 @@ def loadProtocol(
     mapper: PostgresqlFlatMapper = Depends(getMapper),
     service: ProjectService = Depends(getProjectService),
 ):
-    project = service.loadPostgresqlRuntimeProjectForMutation(
-        mapper=mapper,
-        projectId=projectId,
-        currentUser=currentUser,
-    )
+    from app.backend.api.slow_requests import PhaseTimer
+
+    phases = PhaseTimer("Opening protocol %s of project %s" % (protocolId, projectId))
+    with phases.phase("load project"):
+        project = service.loadPostgresqlRuntimeProjectForMutation(
+            mapper=mapper,
+            projectId=projectId,
+            currentUser=currentUser,
+        )
 
     if not project:
         raise HTTPException(
@@ -683,11 +687,14 @@ def loadProtocol(
             detail="Project not found",
         )
 
-    return service.getProtocolParams(
-        mapper=mapper,
-        projectId=projectId,
-        protocolId=protocolId,
-    )
+    with phases.phase("protocol params"):
+        params = service.getProtocolParams(
+            mapper=mapper,
+            projectId=projectId,
+            protocolId=protocolId,
+        )
+    phases.logIfSlow()
+    return params
 
 
 class ProtocolStepStatusUpdate(BaseModel):

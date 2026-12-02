@@ -55,3 +55,22 @@ def test_ZeroTurnsItOffAndTheThresholdComesFromTheEnvironment():
 
     _run(SlowRequestMiddleware(app, seconds=0, log=lambda *args: logged.append(args)), "/any")
     assert logged == []
+
+
+def test_PhasesOfSlowWorkAreLogged():
+    from app.backend.api.slow_requests import PhaseTimer
+
+    clock, logged = _Clock(), []
+    timer = PhaseTimer("Protocol 60 of project 3", seconds=1.0, clock=clock, log=lambda *args: logged.append(args))
+    with timer.phase("load protocol"):
+        clock.now += 9.8
+    with timer.phase("build form context"):
+        clock.now += 1.2
+    timer.logIfSlow()
+    assert logged[0][0] % logged[0][1:] == ("Slow: Protocol 60 of project 3 took 11.00 s: load protocol 9.80 s, "
+                                           "build form context 1.20 s")
+    fast = PhaseTimer("x", seconds=1.0, clock=clock, log=lambda *args: logged.append(args))
+    with fast.phase("a"):
+        clock.now += 0.2
+    fast.logIfSlow()
+    assert len(logged) == 1

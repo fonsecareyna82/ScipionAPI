@@ -57,3 +57,35 @@ class SlowRequestMiddleware:
             if took >= self.seconds:
                 self.log("Slow request: %s took %.2f s (status %s); %d other requests in progress when it started, "
                          "%d when it ended", what, took, answered["status"], startedWith, len(self.inFlight))
+
+
+class PhaseTimer:
+    """How long each phase of a slow piece of work took, logged only when the whole passes the slow request
+    threshold: e.g. "Slow: Protocol 60 of project 3 (ProtCryoSparcNewNonUniformRefine3D) took 10.97 s: load protocol
+    9.80 s, build form context 1.15 s"."""
+
+    def __init__(self, subject: str, seconds: float = None, clock=time.monotonic, log=None):
+        self.subject = subject
+        self.seconds = threshold() if seconds is None else seconds
+        self.clock = clock
+        self.log = log or logger.warning
+        self.took: Dict[str, float] = {}
+
+    def phase(self, name: str):
+        timer = self
+
+        class _Phase:
+            def __enter__(self):
+                self.started = timer.clock()
+
+            def __exit__(self, *exc):
+                timer.took[name] = timer.took.get(name, 0.0) + timer.clock() - self.started
+                return False
+
+        return _Phase()
+
+    def logIfSlow(self) -> None:
+        total = sum(self.took.values())
+        if self.seconds and total >= self.seconds:
+            self.log("Slow: %s took %.2f s: %s", self.subject, total,
+                     ", ".join("%s %.2f s" % (name, took) for name, took in self.took.items()))

@@ -1987,12 +1987,17 @@ class ProjectService:
                 protocolId=protocolId,
             )
 
+        from app.backend.api.slow_requests import PhaseTimer
+
+        phases = PhaseTimer("Protocol %s of project %s" % (scipionProtocolId, projectId))
         if protocol is None:
-            protocol = self._getScipionProtocolByRuntimeId(scipionProtocolId)
+            with phases.phase("load protocol"):
+                protocol = self._getScipionProtocolByRuntimeId(scipionProtocolId)
 
         if protocol is None:
             raise RuntimeError(
                 "Cannot synchronize PostgreSQL runtime protocol %s: protocol was not found in PostgreSQL" % scipionProtocolId)
+        phases.subject += " (%s)" % type(protocol).__name__
 
         storedRow = (
             mapper
@@ -2040,22 +2045,25 @@ class ProjectService:
                 )
             )
 
-        protocolContext = self._buildProtocolContext(
-            projectId,
-            protocol,
-            mapper,
-            protocolStatusOverride=persistedStatus,
-        )
+        with phases.phase("build form context"):
+            protocolContext = self._buildProtocolContext(
+                projectId,
+                protocol,
+                mapper,
+                protocolStatusOverride=persistedStatus,
+            )
 
         if not authoritativeProtocolState:
-            protocolContext = (
-                self
-                ._preserveStoredProtocolParamsInRuntimeContext(
-                    protocolContext=protocolContext,
-                    storedRow=storedRow,
-                    protocol=protocol,
+            with phases.phase("keep stored params"):
+                protocolContext = (
+                    self
+                    ._preserveStoredProtocolParamsInRuntimeContext(
+                        protocolContext=protocolContext,
+                        storedRow=storedRow,
+                        protocol=protocol,
+                    )
                 )
-            )
+        phases.logIfSlow()
 
         protocolInfo = protocolContext.setdefault(
             "info",
