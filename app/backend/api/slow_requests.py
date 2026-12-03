@@ -6,11 +6,18 @@ slow one can make the others (opening a protocol's form) wait. Each request slow
 
 The time is until the answer starts (what the browser shows as waiting): a long download is not slow. The query
 string is never logged (signed links carry tokens there).
+
+Each slow request also says where its time went ("busy in: ..."): while it runs past half the threshold, the thread
+that runs its route is looked at every few hundredths of a second, and the places it was found most are logged (the
+innermost line of the API's own code, and the line outside it that was running, such as a read of a file).
 """
+import collections
 import logging
 import os
+import sys
+import threading
 import time
-from typing import Dict
+from typing import Dict, Optional
 
 logger = logging.getLogger("scipionweb.slow_requests")
 
@@ -22,14 +29,100 @@ def threshold(environ=os.environ) -> float:
         return 1.0
 
 
+_APP_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + os.sep
+
+
+def _shortPlace(frame, appRoot: str = _APP_ROOT) -> str:
+    path = frame.f_code.co_filename
+    if path.startswith(appRoot):
+        path = path[len(appRoot):]
+    else:
+        path = "/".join(path.split(os.sep)[-2:])
+    return "%s:%d %s" % (path, frame.f_lineno, frame.f_code.co_name)
+
+
+class StackSampler:
+    """Where the routes of slow requests spend their time, seen from their threads' stacks."""
+
+    def __init__(self, after: float, interval: float = 0.05, appRoot: str = _APP_ROOT, clock=time.monotonic,
+                 frames=sys._current_frames):
+        self.after = after
+        self.interval = interval
+        self.appRoot = appRoot.rstrip(os.sep) + os.sep
+        self.clock = clock
+        self.frames = frames
+        self.requests: Dict[int, dict] = {}
+        self.lock = threading.Lock()
+        self.thread: Optional[threading.Thread] = None
+
+    def begin(self, key: int, scope: dict) -> None:
+        with self.lock:
+            self.requests[key] = {"scope": scope, "started": self.clock(), "samples": collections.Counter()}
+            if self.thread is None:
+                self.thread = threading.Thread(target=self._run, name="slow-request-sampler", daemon=True)
+                self.thread.start()
+
+    def end(self, key: int) -> collections.Counter:
+        with self.lock:
+            request = self.requests.pop(key, None)
+        return request["samples"] if request else collections.Counter()
+
+    def _run(self) -> None:
+        while True:
+            time.sleep(self.interval)
+            try:
+                self.sampleOnce()
+            except Exception:  # never let a look at the stacks stop the sampling
+                pass
+
+    def sampleOnce(self) -> None:
+        now = self.clock()
+        with self.lock:
+            due = [r for r in self.requests.values() if now - r["started"] >= self.after]
+        if not due:
+            return
+        stacks = self.frames()
+        for request in due:
+            code = getattr(request["scope"].get("endpoint"), "__code__", None)
+            if code is None:
+                continue
+            for frame in stacks.values():
+                place = self._placeIn(frame, code)
+                if place:
+                    request["samples"][place] += 1
+                    break
+
+    def _placeIn(self, innermost, code) -> Optional[str]:
+        """Where a thread running the route ``code`` is: its innermost line of the API, and the line outside it
+        it is running (a library, a file read), or None when the thread does not run that route."""
+        ours = None
+        frame = innermost
+        while frame is not None:
+            if frame.f_code.co_filename.startswith(self.appRoot) and ours is None:
+                ours = frame
+            if frame.f_code is code:
+                where = _shortPlace(ours or frame, self.appRoot)
+                if ours is not None and ours is not innermost:
+                    where += " > " + _shortPlace(innermost, self.appRoot)
+                return where
+            frame = frame.f_back
+        return None
+
+
+def busySummary(samples: collections.Counter, top: int = 4) -> str:
+    total = sum(samples.values())
+    return ", ".join("%s %d%%" % (place, round(100.0 * count / total)) for place, count in samples.most_common(top))
+
+
 class SlowRequestMiddleware:
-    def __init__(self, app, seconds: float = None, clock=time.monotonic, log=None):
+    def __init__(self, app, seconds: float = None, clock=time.monotonic, log=None, sampler=None):
         self.app = app
         self.seconds = threshold() if seconds is None else seconds
         self.clock = clock
         self.log = log or logger.warning
         self.inFlight: Dict[int, str] = {}
         self._next = 0
+        self.sampler = sampler if sampler is not None else (StackSampler(self.seconds / 2) if self.seconds else None)
 
     async def __call__(self, scope, receive, send):
         if scope.get("type") != "http" or not self.seconds:
@@ -40,6 +133,8 @@ class SlowRequestMiddleware:
         what = "%s %s" % (scope.get("method", ""), scope.get("path", ""))
         startedWith = len(self.inFlight)
         self.inFlight[key] = what
+        if self.sampler is not None:
+            self.sampler.begin(key, scope)
         started = self.clock()
         answered = {"at": None, "status": None}
 
@@ -53,10 +148,12 @@ class SlowRequestMiddleware:
             await self.app(scope, receive, timedSend)
         finally:
             self.inFlight.pop(key, None)
+            samples = self.sampler.end(key) if self.sampler is not None else None
             took = (answered["at"] if answered["at"] is not None else self.clock()) - started
             if took >= self.seconds:
+                busy = "; busy in: " + busySummary(samples) if samples else ""
                 self.log("Slow request: %s took %.2f s (status %s); %d other requests in progress when it started, "
-                         "%d when it ended", what, took, answered["status"], startedWith, len(self.inFlight))
+                         "%d when it ended%s", what, took, answered["status"], startedWith, len(self.inFlight), busy)
 
 
 class PhaseTimer:

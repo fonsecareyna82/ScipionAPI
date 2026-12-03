@@ -87,3 +87,63 @@ def test_MarksSplitTheTimeBetweenThem():
     timer.mark("viewers")
     timer.logIfSlow()
     assert logged[0][0] % logged[0][1:] == "Slow: Form context of ProtX took 9.50 s: help 0.50 s, viewers 9.00 s"
+
+
+def _waitInsideAHelper(started, release):
+    started.set()
+    release.wait(5)
+
+
+def _route(started, release):
+    _waitInsideAHelper(started, release)
+
+
+def test_ASlowRequestSaysWhereItsRouteWasBusy():
+    import os
+    import threading
+    from app.backend.api.slow_requests import StackSampler
+
+    sampler = StackSampler(after=0.0, interval=0.01, appRoot=os.path.dirname(os.path.abspath(__file__)))
+    started, release = threading.Event(), threading.Event()
+    worker = threading.Thread(target=_route, args=(started, release))
+    worker.start()
+    started.wait(5)
+    sampler.begin(1, {"endpoint": _route})
+    # A request of another route, running nowhere, gets nothing
+    sampler.begin(2, {"endpoint": test_ZeroTurnsItOffAndTheThresholdComesFromTheEnvironment})
+    for _ in range(5):
+        sampler.sampleOnce()
+    release.set()
+    worker.join()
+    samples, other = sampler.end(1), sampler.end(2)
+    assert other == {} and sum(samples.values()) == 5
+    (place,) = samples
+    # The innermost line of our code, and the line outside it that was running
+    assert place.startswith("test_slow_requests.py:") and " _waitInsideAHelper > " in place
+    assert "threading.py" in place
+    assert sampler.requests == {}
+
+
+def test_TheBusyPlacesGoInTheSlowRequestLine():
+    import collections
+
+    clock, logged = _Clock(), []
+
+    class Sampler:
+        def begin(self, key, scope):
+            pass
+
+        def end(self, key):
+            return collections.Counter({"api/services/project_service.py:10 render": 3,
+                                        "api/services/project_service.py:20 open": 1})
+
+    async def app(scope, receive, send):
+        clock.now += 3.0
+        await send({"type": "http.response.start", "status": 200})
+
+    middleware = SlowRequestMiddleware(app, seconds=1.0, clock=clock, log=lambda *args: logged.append(args),
+                                       sampler=Sampler())
+    _run(middleware, "/slow")
+    message = logged[0][0] % logged[0][1:]
+    assert message.endswith("; busy in: api/services/project_service.py:10 render 75%, "
+                            "api/services/project_service.py:20 open 25%")
