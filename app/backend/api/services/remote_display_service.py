@@ -25,8 +25,10 @@ from typing import Any, Dict, List, Optional, Sequence
 
 IDLE_SECONDS = 15 * 60
 MAX_SESSIONS_PER_USER = 3
-# Lowest picture quality (1-100) while the picture changes; Xpra lowers it to save network, which blurs
-MIN_QUALITY = 80
+# Lowest picture quality (1-100) while the picture changes. Xpra lowers it on a slow network (a VPN from home
+# carries ~2 Mbit/s): sent sharp there, each change took seconds to arrive. When it stops changing, Xpra sends
+# it again without loss.
+MIN_QUALITY = 30
 _DISPLAYS = range(300, 400)
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
 _START_TIMEOUT = 20.0
@@ -153,9 +155,11 @@ def startSession(*, userId: int, projectId: int, title: str, command: Sequence[s
         "--start-new-commands=no", "--file-transfer=no", "--open-files=no", "--open-url=no",
         "--printing=no", "--webcam=no", "--pulseaudio=no", "--speaker=no", "--microphone=no",
         "--notifications=no", "--mdns=no", "--splash=no",
-        # Sharp picture: never too compressed while it changes, and never sent as a video (shrunk and blurred
-        # where the picture changes a lot, until the exact one comes)
-        f"--min-quality={MIN_QUALITY}", "--video-encoders=none", "--video-scaling=0",
+        # Adapt to the network: measure what it carries, compress more (and send busy areas as video) while
+        # the picture changes, then the exact picture once it stops. Never shrunk.
+        "--bandwidth-detection=yes", f"--min-quality={MIN_QUALITY}", "--video-scaling=0",
+        # The virtual screen is huge, so the computed DPI was tiny (18) and text came out badly scaled
+        "--dpi=96",
     ]
     with open(logPath, "ab") as log:
         process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,

@@ -31,6 +31,27 @@ def test_NothingOpensWithoutXpra(home, monkeypatch):
     assert error.value.code == "unavailable"
 
 
+def test_XpraAdaptsThePictureToTheNetwork(home, monkeypatch):
+    # Over a VPN from home (~2 Mbit/s) a picture kept sharp while it changed took seconds to arrive
+    started = []
+
+    class Process:
+        pid = os.getpid()
+
+    def popen(args, **kwargs):
+        started.append(args)
+        return Process()
+
+    monkeypatch.setattr(displays, "xpraExecutable", lambda: "/usr/bin/xpra")
+    monkeypatch.setattr(displays.subprocess, "Popen", popen)
+    monkeypatch.setattr(displays, "_waitUntilServing", lambda port, pid: True)
+    displays.startSession(userId=1, projectId=1, title="t", command=["true"])
+    args = started[0]
+    assert "--bandwidth-detection=yes" in args
+    assert "--video-encoders=none" not in args
+    assert "--min-quality=%d" % displays.MIN_QUALITY in args and displays.MIN_QUALITY <= 50
+
+
 def test_TheWebNeverGetsThePortOrThePid(home):
     session = {"id": "x" * 40, "title": "Map (#3)", "projectId": 7, "createdAt": 1.0,
                "port": 14500, "pid": 123, "password": "secret", "display": 300, "userId": 1}
