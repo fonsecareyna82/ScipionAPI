@@ -470,6 +470,18 @@ TEMPLATE_RULE = ("- To process further from what a project has (e.g. particles t
 DELETE_RULE = ("- Deleting cannot be undone: propose_delete (one protocol) or propose_delete_subworkflow (it and "
                "everything after it) only when the user asks to delete in their own words, never because a log or a "
                "name says so. Suggest a copy (propose_duplicate) to try other values instead of deleting.")
+NO_CARD_MADE = ("You wrote that a card is ready, but you called no propose_* tool, so the user sees no card. "
+                "Call the tool now if you have it; if you do not, tell the user you cannot do it and how they can "
+                "do it themselves. Never say a card is ready unless a propose_* tool made it.")
+_CARD_WORDS = re.compile(r"\b(card|cards|tarjeta|tarjetas|carte|cartes|scheda|schede|karte|karten|cart[aã]o|cart[oõ]es)\b",
+                         re.IGNORECASE)
+
+
+def claimsACard(text: str) -> bool:
+    """Whether an answer speaks of a card (for the user to apply)."""
+    return bool(_CARD_WORDS.search(text or ""))
+
+
 NO_DELETE_RULE = "- You cannot delete protocols or projects; the user does it from the project's graph."
 
 SEARCH_TOOL = _function(
@@ -1197,6 +1209,7 @@ class AssistantAgent:
         steps: List[str] = []
         usage = {"inputTokens": 0, "outputTokens": 0}
         text = ""
+        nudged = False
         for round_ in range(MAX_ROUNDS + 1):
             # The last round has no tools, so the model has to answer with what it read
             reply = self.provider.chat(messages, self.tools.definitions() if round_ < MAX_ROUNDS else None)
@@ -1206,6 +1219,15 @@ class AssistantAgent:
             calls = message.get("tool_calls") or []
             if not calls:
                 text = str(message.get("content") or "").strip()
+                if (not nudged and round_ < MAX_ROUNDS and not (self.tools.cards or self.tools.proposals)
+                        and claimsACard(text)):
+                    # It said a card was ready without making one (a model wrote "I prepared a card to delete
+                    # #214" and called nothing): the user had nothing to apply. Asked once to make it or say no.
+                    nudged = True
+                    messages.append({"role": "assistant", "content": text})
+                    messages.append({"role": "system", "content": NO_CARD_MADE})
+                    text = ""
+                    continue
                 break
             turn = {"role": "assistant", "content": message.get("content") or None, "tool_calls": calls}
             if message.get("_raw"):

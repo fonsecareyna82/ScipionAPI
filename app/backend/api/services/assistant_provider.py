@@ -6,6 +6,7 @@ of one.
 """
 import json
 import logging
+import re
 import time
 from typing import Any, Dict, List, Optional
 
@@ -90,6 +91,18 @@ RETRY_WAITS = (2.0, 5.0)
 RETRY_STATUSES = (500, 502, 503, 504)
 
 
+_THINKING = re.compile(r"<think>.*?</think>", re.DOTALL)
+
+
+def withoutReasoning(text: str) -> str:
+    """The answer without the reasoning some models write into it: "<think>...</think>answer", or only the closing
+    "...</think>answer" when the server took the opening tag away. Shown, it read as part of the answer."""
+    text = _THINKING.sub("", text)
+    if "</think>" in text:
+        text = text.rsplit("</think>", 1)[1]
+    return text.strip()
+
+
 def _retryable(statusCode: int, body: str) -> bool:
     if statusCode in RETRY_STATUSES:
         return True
@@ -165,8 +178,11 @@ class AssistantProvider:
         if not choices:
             raise AssistantProviderError("The provider gave no answer")
         usage = data.get("usage") or {}
+        message = dict(choices[0].get("message") or {})
+        if isinstance(message.get("content"), str):
+            message["content"] = withoutReasoning(message["content"])
         return {
-            "message": choices[0].get("message") or {},
+            "message": message,
             "finishReason": choices[0].get("finish_reason"),
             "usage": {"inputTokens": int(usage.get("prompt_tokens") or 0),
                       "outputTokens": int(usage.get("completion_tokens") or 0)},

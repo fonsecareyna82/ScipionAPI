@@ -141,6 +141,18 @@ def test_ProviderChatReturnsTheMessageAndTokens():
     assert "Authorization" not in http.calls[0]["headers"]
 
 
+def test_TheModelsReasoningIsNotPartOfItsAnswer():
+    # What a CSIC-hosted model answered to the test: its reasoning, a closing tag, then the answer
+    for content in ('We need to answer only with the word "ready". So final should be exactly that.</think>ready',
+                    "<think>\nOnly one word.\n</think>\n\nready", "ready"):
+        http = FakeHttp(body={"choices": [{"message": {"content": content}, "finish_reason": "stop"}]})
+        reply = AssistantProvider("http://x/v1", "", "m", http=http).chat([{"role": "user", "content": "hi"}])
+        assert reply["message"]["content"] == "ready"
+    # A reply with only tools to use has no text to clean
+    http = FakeHttp(body={"choices": [{"message": {"content": None, "tool_calls": [{"id": "1"}]}}]})
+    assert AssistantProvider("http://x/v1", "", "m", http=http).chat([])["message"]["content"] is None
+
+
 # Agent -------------------------------------------------------------------------------------------------------
 
 class ScriptedModel:
@@ -495,3 +507,22 @@ def test_AProjectIsOpenedWithACardNeverOnlySaid():
     agentTools.namedProjectIds = set()
     agentTools.call("open_project", json.dumps({"projectId": 9}))
     assert agentTools.cards == [{"kind": "openProject", "projectId": 3, "name": "Workflow_2D_Xmipp"}]
+
+
+def test_ACardSaidButNotMadeIsAskedFor():
+    # A model answered "I prepared a card to delete #214, apply it" and called no tool: there was nothing to apply
+    card = {"kind": "action", "action": "delete", "projectId": 7, "protocolId": "214"}
+    propose = dict(proposeRelaunch=lambda *a: {}, proposeStop=lambda *a: {}, proposeNextStep=lambda *a: {})
+    model = ScriptedModel([{"content": "Te he preparado una tarjeta para eliminar el protocolo #214. Aplícala."},
+                           toolCall("propose_delete", {"projectId": 7, "protocolId": "214"}),
+                           {"content": "Aquí tienes la tarjeta."}])
+    answer = AssistantAgent(model, tools(proposeDelete=lambda *a: card, **propose)).answer("elimina el 214", "")
+    assert "you called no propose_* tool" in model.sent[1]["messages"][-1]["content"]
+    assert answer["text"] == "Aquí tienes la tarjeta." and len(answer["cards"]) == 1
+    # Asked once: a model that still makes none says so in its own words
+    model = ScriptedModel([{"content": "Card ready."}, {"content": "I cannot delete protocols here."}])
+    answer = AssistantAgent(model, tools(**propose)).answer("delete 214", "")
+    assert answer["text"] == "I cannot delete protocols here." and answer["cards"] == []
+    model = ScriptedModel([{"content": "Card ready."}, {"content": "Card ready."}])
+    assert AssistantAgent(model, tools(**propose)).answer("delete 214", "")["text"] == "Card ready."
+    assert len(model.sent) == 2
