@@ -29,10 +29,13 @@ from pathlib import Path
 from shutil import which
 from typing import Dict, Optional, Tuple
 
+from scipionapi_cli import progress as _progress
 from scipionapi_cli.shell import runCmd
 
 
 def _printInfo(message: str) -> None:
+    if _progress.handle("info", message, source=__name__):
+        return
     # printDbInfo
     print(f"[db] {message}", flush=True)
 
@@ -88,7 +91,17 @@ def _validateSudoAccess(env: Dict[str, str], commandEnv: Dict[str, str]) -> None
     _printInfo("PostgreSQL bootstrap needs sudo access to run psql as the postgres user.")
     _printInfo("If sudo asks for your password, enter your Linux user password.")
 
-    proc = runCmd(command, env=commandEnv, live=True, timeout=timeoutSec)
+    session = _progress.active()
+    if session is not None and runCmd(["sudo", "-n", "-v"], env=commandEnv, capture=True,
+                                      timeout=timeoutSec).returncode == 0:
+        proc = runCmd(command, env=commandEnv, live=True, timeout=timeoutSec)
+    elif session is not None:
+        # sudo will ask for the password: the living line steps aside meanwhile
+        with _progress.paused():
+            session.notice("PostgreSQL setup needs sudo: if it asks, enter your Linux user password.")
+            proc = runCmd(command, env=commandEnv, live=True, timeout=timeoutSec)
+    else:
+        proc = runCmd(command, env=commandEnv, live=True, timeout=timeoutSec)
     if proc.returncode == 0:
         _printInfo("sudo access validated")
         return

@@ -28,10 +28,13 @@
 
 from __future__ import annotations
 
+from scipionapi_cli import progress as _progress
+
 import json
 import os
 import shutil
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, Optional, List, Any, Tuple
 
@@ -54,6 +57,8 @@ except Exception:
 
 
 def _printPanel(title: str, body: str = "") -> None:
+    if _progress.handle("panel", title, body, source=__name__):
+        return
     # printPanel
     if _HAS_RICH:
         _console.print(Panel.fit(body or "", title=title, border_style="cyan"))
@@ -64,6 +69,8 @@ def _printPanel(title: str, body: str = "") -> None:
 
 
 def _printInfo(message: str) -> None:
+    if _progress.handle("info", message, source=__name__):
+        return
     # printInfo
     if _HAS_RICH:
         _console.print(f"[bold cyan]INFO[/bold cyan] {message}")
@@ -72,6 +79,8 @@ def _printInfo(message: str) -> None:
 
 
 def _printSuccess(message: str) -> None:
+    if _progress.handle("success", message, source=__name__):
+        return
     # printSuccess
     if _HAS_RICH:
         _console.print(f"[bold green]SUCCESS[/bold green] {message}")
@@ -80,6 +89,8 @@ def _printSuccess(message: str) -> None:
 
 
 def _printWarning(message: str) -> None:
+    if _progress.handle("warning", message, source=__name__):
+        return
     # printWarning
     if _HAS_RICH:
         _console.print(f"[bold yellow]WARNING[/bold yellow] {message}")
@@ -87,7 +98,16 @@ def _printWarning(message: str) -> None:
         print(f"WARNING {message}", flush=True)
 
 
+def _printPhase(step: str, detail: str = "") -> None:
+    # A heading over other steps: only in the log of the compact view
+    if _progress.handle("panel", f"{step} {detail}".strip(), "", source=__name__):
+        return
+    _printStep(step, detail)
+
+
 def _printStep(step: str, detail: str = "") -> None:
+    if _progress.handle("step", step, detail, source=__name__):
+        return
     # printStep
     if _HAS_RICH:
         if detail:
@@ -102,6 +122,8 @@ def _printStep(step: str, detail: str = "") -> None:
 
 
 def _printKeyValueTable(title: str, rows: List[Tuple[str, Any]]) -> None:
+    if _progress.handle("table", title, rows, source=__name__):
+        return
     # printKeyValueTable
     if _HAS_RICH:
         table = Table(title=title, header_style="bold magenta")
@@ -117,6 +139,8 @@ def _printKeyValueTable(title: str, rows: List[Tuple[str, Any]]) -> None:
 
 
 def _printSummaryTable(rows: List[Tuple[str, Any]]) -> None:
+    if _progress.handle("table", "Summary", rows, source=__name__):
+        return
     # printSummaryTable
     if _HAS_RICH:
         table = Table(title="Provision summary", header_style="bold magenta")
@@ -289,8 +313,39 @@ def provisionCommand(
     pythonVersion: str = DEFAULT_PYTHON_VERSION,
     installScipionCore: bool = True,
     scipionCorePackages: str = "scipion-pyworkflow scipion-em scipion-app",
+    verbose: bool = False,
 ) -> None:
-    # provisionCommandOneShot
+    # provisionCommandOneShot: compact view unless verbose; everything goes to the log
+    arguments = dict(adminUser=adminUser, adminEmail=adminEmail, adminPassword=adminPassword, webDist=webDist,
+                     apiMountPath=apiMountPath, apiBaseUrl=apiBaseUrl, apiPort=apiPort, runBootstrap=runBootstrap,
+                     envName=envName, pythonVersion=pythonVersion, installScipionCore=installScipionCore,
+                     scipionCorePackages=scipionCorePackages)
+    if verbose:
+        _provisionCommand(**arguments)
+        return
+    repoRoot = resolveRepoRoot()
+    scipionHome = Path(os.environ.get("SCIPION_HOME") or (repoRoot / "scipion_home")).expanduser().resolve()
+    logPath = scipionHome / "logs" / f"install-{datetime.now().strftime('%Y%m%d-%H%M%S')}.log"
+    with _progress.session("ScipionWeb installation", logPath,
+                           ["scipionapi_cli.provision", "scipionapi_cli.bootstrap", "scipionapi_cli.install"],
+                           doneTitle="Installation completed", failedTitle="Installation failed"):
+        _provisionCommand(**arguments)
+
+
+def _provisionCommand(
+    adminUser: str,
+    adminEmail: str,
+    adminPassword: str,
+    webDist: Optional[str] = None,
+    apiMountPath: str = "/api",
+    apiBaseUrl: Optional[str] = None,
+    apiPort: Optional[int] = None,
+    runBootstrap: bool = True,
+    envName: str = "scipion4Web",
+    pythonVersion: str = DEFAULT_PYTHON_VERSION,
+    installScipionCore: bool = True,
+    scipionCorePackages: str = "scipion-pyworkflow scipion-em scipion-app",
+) -> None:
     from scipionapi_cli.install import installCommand
     from scipionapi_cli.runtime import startCommand
 
@@ -318,7 +373,7 @@ def provisionCommand(
             raise RuntimeError(f"webDist does not exist: {webDistPath}")
 
     if runBootstrap:
-        _printStep("Running bootstrap phase")
+        _printPhase("Running bootstrap phase")
         from scipionapi_cli.bootstrap import bootstrapCommand
 
         bootstrapCommand(
@@ -332,7 +387,7 @@ def provisionCommand(
         _printWarning("Skipping bootstrap phase")
 
     repoRoot = resolveRepoRoot()
-    _printStep("Resolving repository root", str(repoRoot))
+    _printPhase("Resolving repository root", str(repoRoot))
 
     defaultScipionHome = (repoRoot / "scipion_home").resolve()
     defaultEnvPath = defaultScipionHome / ".env"
@@ -351,7 +406,7 @@ def provisionCommand(
         ],
     )
 
-    _printStep("Running install phase")
+    _printPhase("Running install phase")
     installCommand(
         adminUser=adminUser,
         adminEmail=adminEmail,
@@ -387,7 +442,7 @@ def provisionCommand(
             "WEB_DIST_PATH": str(distPath),
             "WEB_API_BASE_URL": resolvedApiBaseUrl,
         }
-        _printStep("Updating environment for integrated web mode", str(envPath))
+        _printPhase("Updating environment for integrated web mode", str(envPath))
         writeEnvFile(envPath, updates)
         exportEnvToOs(envPath)
         env = readEnvFile(envPath)
@@ -400,7 +455,7 @@ def provisionCommand(
                 "SERVE_WEB": "0",
                 "API_MOUNT_PATH": resolvedApiMountPath,
             }
-            _printStep("Updating environment for API-only mode", str(envPath))
+            _printPhase("Updating environment for API-only mode", str(envPath))
             writeEnvFile(envPath, updates)
             exportEnvToOs(envPath)
             env = readEnvFile(envPath)
@@ -409,7 +464,7 @@ def provisionCommand(
             updates = {
                 "API_MOUNT_PATH": resolvedApiMountPath,
             }
-            _printStep("Keeping existing web mode because no webDist was provided", str(envPath))
+            _printPhase("Keeping existing web mode because no webDist was provided", str(envPath))
             writeEnvFile(envPath, updates)
             exportEnvToOs(envPath)
             env = readEnvFile(envPath)
@@ -445,5 +500,13 @@ def provisionCommand(
         summaryRows.append(("WEB_DIST_PATH", env.get("WEB_DIST_PATH", "")))
         summaryRows.append(("WEB_API_BASE_URL", env.get("WEB_API_BASE_URL", "")))
 
-    _printSummaryTable(summaryRows)
+    shownRows: List[Tuple[str, Any]] = []
+    if serveWeb:
+        shownRows.append(("Web", f"http://{displayHost}:{resolvedApiPort}/"))
+    shownRows.append(("API docs", dict(summaryRows)["API docs"]))
+    shownRows.append(("Admin user", adminUser))
+    if _progress.handle("result", shownRows, source=__name__):
+        _progress.handle("table", "Summary", summaryRows, source=__name__)
+    else:
+        _printSummaryTable(summaryRows)
     _printPanel("Provision completed", "Bootstrap, install, optional web deploy, and runtime startup finished.")

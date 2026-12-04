@@ -28,6 +28,8 @@ import subprocess
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
+from scipionapi_cli import progress
+
 
 def _isRepoRoot(path: Path) -> bool:
     # Check whether a path looks like the ScipionAPI repository root.
@@ -121,7 +123,9 @@ def runCmd(
         try:
             assert proc.stdout is not None
             for line in proc.stdout:
-                print(line, end="", flush=True)
+                # During an install or update the output goes to its log and living line (progress)
+                if not progress.outputLine(line):
+                    print(line, end="", flush=True)
                 lines.append(line)
 
             proc.wait(timeout=timeout)

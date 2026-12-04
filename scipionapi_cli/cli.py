@@ -358,6 +358,13 @@ def provision(
         help="Space-separated list of Scipion core packages to install.",
         show_default=True,
     ),
+    verbose: bool = typer.Option(
+        False,
+        "--verbose",
+        envvar="SCIPIONAPI_VERBOSE",
+        help="Show every command output instead of the compact progress view.",
+        show_default=True,
+    ),
 ) -> None:
     # provisionOneShot
     adminPassword = _resolveAdminPassword(password, passwordEnv)
@@ -375,6 +382,7 @@ def provision(
         installScipionCore=installScipionCore,
         scipionCorePackages=scipionCorePackages,
         apiPort=apiPort,
+        verbose=verbose,
     )
 
 
@@ -442,6 +450,12 @@ def update(
         help="Reinstall even if the current API version matches the target version.",
         show_default=True,
     ),
+    verbose: bool = typer.Option(
+        False,
+        "--verbose",
+        help="Show every command output instead of the compact progress view.",
+        show_default=True,
+    ),
 ) -> None:
     # updateExistingInstallation
     updateCommand(
@@ -454,6 +468,7 @@ def update(
         dryRun=dryRun,
         noRestart=noRestart,
         force=force,
+        verbose=verbose,
     )
 
 

@@ -59,6 +59,7 @@ CONDA_EXE=""
 CONDA_PYTHON=""
 TMP_DIR=""
 INSTALL_STARTED=0
+VERBOSE="${SCIPIONWEB_VERBOSE:-0}"
 
 MISSING_REQUIREMENTS=()
 FAILED_REQUIREMENTS=()
@@ -71,10 +72,51 @@ print_header() {
 ============================================================
 HEADER
 }
-print_step() { printf '\n--> %s\n' "$1"; }
-print_ok() { printf '[OK]     %s\n' "$1"; }
-print_warn() { printf '[WARN]   %s\n' "$1"; }
-print_error() { printf '[ERROR]  %s\n' "$1" >&2; }
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+  C_BOLD=$'\033[1m'; C_DIM=$'\033[2m'; C_CYAN=$'\033[36m'; C_GREEN=$'\033[32m'
+  C_YELLOW=$'\033[33m'; C_RED=$'\033[31m'; C_OFF=$'\033[0m'
+else
+  C_BOLD=""; C_DIM=""; C_CYAN=""; C_GREEN=""; C_YELLOW=""; C_RED=""; C_OFF=""
+fi
+print_step() { printf '\n%s▸ %s%s\n' "${C_BOLD}${C_CYAN}" "$1" "${C_OFF}"; }
+print_ok() { printf '%s✓%s %s\n' "${C_GREEN}${C_BOLD}" "${C_OFF}" "$1"; }
+print_warn() { printf '%s! %s%s\n' "${C_YELLOW}" "$1" "${C_OFF}"; }
+print_error() { printf '%s✗ %s%s\n' "${C_RED}${C_BOLD}" "$1" "${C_OFF}" >&2; }
+
+# Runs a quiet command with a spinner and its elapsed time (plain lines without a terminal or with
+# --verbose); its output goes to a file and is shown only when it fails.
+run_quietly() {
+  local message="$1" output pid status=0 started i=0
+  local frames=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+  shift
+  if [[ "${VERBOSE}" -eq 1 ]]; then
+    "$@" || return $?
+    return 0
+  fi
+  output="$(mktemp -t scipionweb-step-XXXXXX.log)" || return 1
+  started=${SECONDS}
+  "$@" >"${output}" 2>&1 &
+  pid=$!
+  if [[ -t 1 ]]; then
+    while kill -0 "${pid}" 2>/dev/null; do
+      printf '\r  %s%s%s %s %s(%ss)%s ' "${C_CYAN}" "${frames[i++ % 10]}" "${C_OFF}" "${message}" \
+        "${C_DIM}" "$((SECONDS - started))" "${C_OFF}"
+      sleep 0.1
+    done
+    printf '\r\033[K'
+  else
+    printf '  %s …\n' "${message}"
+  fi
+  wait "${pid}" || status=$?
+  if [[ ${status} -ne 0 ]]; then
+    print_error "${message} failed. Last lines:"
+    tail -n 30 "${output}" >&2
+  else
+    print_ok "${message} ${C_DIM}($((SECONDS - started))s)${C_OFF}"
+  fi
+  rm -f "${output}"
+  return "${status}"
+}
 
 usage() {
   cat <<USAGE
@@ -115,6 +157,8 @@ Options:
                        whose protocols go to this node's queue, e.g. gpu-nodes
   --non-interactive    Do not prompt for missing values. Password must be supplied
                        through SCIPIONWEB_ADMIN_PASSWORD.
+  --verbose            Show every command's output instead of one living line per step
+                       (the full output is always in scipion_home/logs).
   -h, --help           Show this help and exit.
 
 Environment equivalents:
@@ -201,6 +245,7 @@ while [[ $# -gt 0 ]]; do
     --concurrency) need_arg "$1" "${2:-}"; JOIN_CONCURRENCY="$2"; shift 2 ;;
     --host) need_arg "$1" "${2:-}"; JOIN_HOST="$2"; shift 2 ;;
     --non-interactive) NON_INTERACTIVE=1; shift ;;
+    --verbose) VERBOSE=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) print_error "Unknown option: $1"; usage >&2; exit 2 ;;
   esac
@@ -278,7 +323,7 @@ install_miniforge() {
   else
     rm -f "${installer}"; print_error "curl or wget is needed to download Miniforge."; return 1
   fi
-  if ! bash "${installer}" -b -p "${target}" >/dev/null; then
+  if ! run_quietly "Installing Miniforge" bash "${installer}" -b -p "${target}"; then
     rm -f "${installer}"; print_error "Miniforge could not be installed into ${target}."; return 1
   fi
   rm -f "${installer}"
@@ -861,7 +906,7 @@ extract_api() {
   local api_zip="$1" extract_dir="${TMP_DIR}/api-extracted" marker="" api_root=""
   print_step "Extracting ScipionAPI"
   mkdir -p "${extract_dir}"
-  unzip -q "${api_zip}" -d "${extract_dir}"
+  run_quietly "Unpacking the archive" unzip -q "${api_zip}" -d "${extract_dir}" || exit 1
 
   if [[ -f "${extract_dir}/pyproject.toml" && -f "${extract_dir}/alembic.ini" ]]; then
     api_root="${extract_dir}"
@@ -973,10 +1018,9 @@ run_provision() {
   local web_zip="$1"
   local provision_args=(provision --user "${ADMIN_USER}" --email "${ADMIN_EMAIL}" --password-env SCIPIONWEB_INSTALL_ADMIN_PASS --web-dist "${web_zip}")
   if [[ -n "${API_PORT}" ]]; then provision_args+=(--api-port "${API_PORT}"); fi
+  if [[ "${VERBOSE}" -eq 1 ]]; then provision_args+=(--verbose); fi
 
-  print_step "Running ScipionWeb provision"
-  print_line "The installer now delegates bootstrap, database setup, migrations,"
-  print_line "web deployment and service startup to scripts/scipionapi provision."
+  print_step "Installing ScipionWeb"
 
   INSTALL_STARTED=1
   export SCIPIONAPI_CONDA_EXE="${CONDA_EXE}"

@@ -25,6 +25,8 @@
 # ******************************************************************************
 from __future__ import annotations
 
+from scipionapi_cli import progress as _progress
+
 import os
 import re
 import subprocess
@@ -50,7 +52,13 @@ except Exception:
 
 def _run(cmd: List[str], cwd: Optional[Path] = None) -> None:
     # runCommandOrFail
-    proc = subprocess.run(cmd, cwd=str(cwd) if cwd else None, text=True)
+    if _progress.active() is not None:
+        # The output goes to the install log and living line
+        from scipionapi_cli.shell import runCmd
+
+        proc = runCmd(cmd, cwd=cwd, live=True)
+    else:
+        proc = subprocess.run(cmd, cwd=str(cwd) if cwd else None, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"Command failed ({proc.returncode}): {' '.join(cmd)}")
 
@@ -278,6 +286,8 @@ def _pythonImportOk(condaExe: str, envName: str, moduleName: str) -> bool:
 
 
 def _printLine(message: str = "") -> None:
+    if _progress.handle("line", message, source=__name__):
+        return
     # printLine
     if _HAS_RICH:
         _console.print(message)
@@ -286,6 +296,8 @@ def _printLine(message: str = "") -> None:
 
 
 def _printPanel(title: str, body: str = "") -> None:
+    if _progress.handle("panel", title, body, source=__name__):
+        return
     # printPanel
     if _HAS_RICH:
         _console.print(Panel.fit(body or "", title=title, border_style="cyan"))
@@ -296,6 +308,8 @@ def _printPanel(title: str, body: str = "") -> None:
 
 
 def _printInfo(message: str) -> None:
+    if _progress.handle("info", message, source=__name__):
+        return
     # printInfo
     if _HAS_RICH:
         _console.print(f"[bold cyan]INFO[/bold cyan] {message}")
@@ -304,6 +318,8 @@ def _printInfo(message: str) -> None:
 
 
 def _printSuccess(message: str) -> None:
+    if _progress.handle("success", message, source=__name__):
+        return
     # printSuccess
     if _HAS_RICH:
         _console.print(f"[bold green]SUCCESS[/bold green] {message}")
@@ -312,6 +328,8 @@ def _printSuccess(message: str) -> None:
 
 
 def _printWarning(message: str) -> None:
+    if _progress.handle("warning", message, source=__name__):
+        return
     # printWarning
     if _HAS_RICH:
         _console.print(f"[bold yellow]WARNING[/bold yellow] {message}")
@@ -320,6 +338,8 @@ def _printWarning(message: str) -> None:
 
 
 def _printStep(step: str, detail: str = "") -> None:
+    if _progress.handle("step", step, detail, source=__name__):
+        return
     # printStep
     if _HAS_RICH:
         if detail:
@@ -342,6 +362,8 @@ def _printSummaryTable(
     scipionCorePackages: str,
     recreateEnv: bool,
 ) -> None:
+    if _progress.handle("panel", "Bootstrap plan", "", source=__name__):
+        return
     # printSummaryTable
     if _HAS_RICH:
         table = Table(title="Bootstrap configuration", header_style="bold magenta")

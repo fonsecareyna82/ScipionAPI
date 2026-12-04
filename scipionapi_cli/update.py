@@ -25,6 +25,8 @@
 # ******************************************************************************
 from __future__ import annotations
 
+from scipionapi_cli import progress as _progress
+
 import hashlib
 import json
 import os
@@ -122,6 +124,8 @@ def _formatChecksum(value: Optional[str]) -> str:
 
 
 def _printLine(message: str = "") -> None:
+    if _progress.handle("line", message, source=__name__):
+        return
     # printLine
     if _HAS_RICH:
         _console.print(message)
@@ -130,6 +134,8 @@ def _printLine(message: str = "") -> None:
 
 
 def _printPanel(title: str, body: str = "") -> None:
+    if _progress.handle("panel", title, body, source=__name__):
+        return
     # printPanel
     if _HAS_RICH:
         _console.print(Panel.fit(body or "", title=title, border_style="cyan"))
@@ -140,6 +146,8 @@ def _printPanel(title: str, body: str = "") -> None:
 
 
 def _printInfo(message: str) -> None:
+    if _progress.handle("info", message, source=__name__):
+        return
     # printInfo
     if _HAS_RICH:
         _console.print(f"[bold cyan]INFO[/bold cyan] {message}")
@@ -148,6 +156,8 @@ def _printInfo(message: str) -> None:
 
 
 def _printSuccess(message: str) -> None:
+    if _progress.handle("success", message, source=__name__):
+        return
     # printSuccess
     if _HAS_RICH:
         _console.print(f"[bold green]SUCCESS[/bold green] {message}")
@@ -156,6 +166,8 @@ def _printSuccess(message: str) -> None:
 
 
 def _printWarning(message: str) -> None:
+    if _progress.handle("warning", message, source=__name__):
+        return
     # printWarning
     if _HAS_RICH:
         _console.print(f"[bold yellow]WARNING[/bold yellow] {message}")
@@ -164,6 +176,8 @@ def _printWarning(message: str) -> None:
 
 
 def _printStep(step: str, detail: str = "") -> None:
+    if _progress.handle("step", step, detail, source=__name__):
+        return
     # printStep
     global _UPDATE_STEP_INDEX
     _UPDATE_STEP_INDEX += 1
@@ -182,6 +196,8 @@ def _printStep(step: str, detail: str = "") -> None:
 
 
 def _printKeyValueTable(title: str, rows: List[Tuple[str, Any]]) -> None:
+    if _progress.handle("table", title, rows, source=__name__):
+        return
     # printKeyValueTable
     if _HAS_RICH:
         table = Table(title=title, header_style="bold magenta")
@@ -444,6 +460,7 @@ def _downloadFile(url: str, destPath: Path, timeoutSec: float) -> None:
     req = Request(url, headers={"User-Agent": "scipionapi-cli/update"})
     downloadedBytes = 0
     lastProgressAt = time.monotonic()
+    startedAt = lastProgressAt
 
     with urlopen(req, timeout=timeoutSec) as response:
         contentLength = response.headers.get("Content-Length")
@@ -464,7 +481,19 @@ def _downloadFile(url: str, destPath: Path, timeoutSec: float) -> None:
                 downloadedBytes += len(chunk)
 
                 now = time.monotonic()
-                if now - lastProgressAt >= 5.0:
+                if _progress.active() is not None:
+                    if now - lastProgressAt >= 0.3:
+                        speed = downloadedBytes / max(1e-6, now - startedAt)
+                        if totalBytes:
+                            _progress.outputLine(
+                                f"{destPath.name}: {_humanSize(downloadedBytes)} / {_humanSize(totalBytes)} "
+                                f"({downloadedBytes * 100.0 / totalBytes:.0f}%) · {_humanSize(int(speed))}/s"
+                            )
+                        else:
+                            _progress.outputLine(f"{destPath.name}: {_humanSize(downloadedBytes)} · "
+                                                 f"{_humanSize(int(speed))}/s")
+                        lastProgressAt = now
+                elif now - lastProgressAt >= 5.0:
                     if totalBytes:
                         percent = (downloadedBytes / totalBytes) * 100.0
                         _printInfo(
@@ -920,7 +949,39 @@ def _intEnv(env: Dict[str, str], key: str, default: int) -> int:
         return default
 
 
+def _printResult(rows: List[Tuple[str, Any]]) -> None:
+    # What the compact view shows at the end; a table otherwise
+    if _progress.handle("result", rows, source=__name__):
+        return
+    _printKeyValueTable("Update summary", rows)
+
+
 def updateCommand(
+    version: str = "latest",
+    baseUrl: Optional[str] = None,
+    apiZipUrl: Optional[str] = None,
+    webZipUrl: Optional[str] = None,
+    apiOnly: bool = False,
+    webOnly: bool = False,
+    dryRun: bool = False,
+    noRestart: bool = False,
+    force: bool = False,
+    verbose: bool = False,
+) -> None:
+    # updateCommand: compact view unless verbose or a dry run; everything goes to the log
+    arguments = dict(version=version, baseUrl=baseUrl, apiZipUrl=apiZipUrl, webZipUrl=webZipUrl,
+                     apiOnly=apiOnly, webOnly=webOnly, dryRun=dryRun, noRestart=noRestart, force=force)
+    if verbose or dryRun:
+        _updateCommand(**arguments)
+        return
+    scipionHome, _envPath, _env = _loadCurrentEnv(resolveRepoRoot())
+    logPath = scipionHome / "logs" / f"update-{datetime.now().strftime('%Y%m%d-%H%M%S')}.log"
+    with _progress.session("ScipionWeb update", logPath, ["scipionapi_cli.update"],
+                           doneTitle="Update completed", failedTitle="Update failed"):
+        _updateCommand(**arguments)
+
+
+def _updateCommand(
     version: str = "latest",
     baseUrl: Optional[str] = None,
     apiZipUrl: Optional[str] = None,
@@ -964,6 +1025,7 @@ def updateCommand(
             "Run `scipionapi install` or `scipionapi provision` before update."
         )
 
+    _printStep("Finding the release", requestedVersion)
     effectiveBaseUrl, release, fallbackBaseUrl = _resolveSource(explicitBaseUrl, env, requestedVersion, timeoutSec)
     targetVersion, apiFile, webFile, apiSha256, webSha256 = release
 
@@ -1090,7 +1152,6 @@ def updateCommand(
                 _applyApiUpdate(repoRoot, apiSourceRoot)
                 _printSuccess("API managed files updated.")
 
-                _printStep("Installing updated API")
                 _installUpdatedApi(repoRoot)
                 _printSuccess("Updated API package installed.")
 
@@ -1154,16 +1215,13 @@ def updateCommand(
         _cleanupOldBackups(scipionHome, keepBackups)
         _cleanupWorkDirs(scipionHome)
 
-        _printKeyValueTable(
-            "Update summary",
+        _printResult(
             [
-                ("Target version", targetVersion),
+                ("Version", targetVersion),
                 ("API updated", "yes" if includeApi else "no"),
                 ("Web updated", "yes" if includeWeb else "no"),
                 ("Backup", backupRoot),
-                ("Work directory", "removed"),
                 ("Services", "stopped" if noRestart else "started"),
-                ("Metadata", envPath),
             ],
         )
         _printPanel("Update completed", "ScipionAPI update finished successfully.")

@@ -42,6 +42,7 @@ from rich.text import Text
 from scipionapi_cli.shell import resolveRepoRoot
 from scipionapi_cli.envfile import readEnvFile, exportEnvToOs
 from scipionapi_cli import nodes
+from scipionapi_cli import progress as _progress
 
 
 console = Console()
@@ -491,11 +492,15 @@ def _statusStyle(state: str) -> str:
 
 
 def _printPanel(title: str, body: str = "") -> None:
+    if _progress.handle("panel", title, body, source=__name__):
+        return
     # printPanel
     console.print(Panel.fit(body or "", title=title, border_style="cyan"))
 
 
 def _printKeyValueTable(title: str, rows: List[Tuple[str, Any]]) -> None:
+    if _progress.handle("table", title, rows, source=__name__):
+        return
     # printKeyValueTable
     table = Table(title=title, show_header=True, header_style="bold magenta")
     table.add_column("Field", style="bold white", no_wrap=True)
@@ -508,6 +513,8 @@ def _printKeyValueTable(title: str, rows: List[Tuple[str, Any]]) -> None:
 
 
 def _printServiceStatusTable(title: str, rows: List[Tuple[str, Any]]) -> None:
+    if _progress.handle("table", title, rows, source=__name__):
+        return
     # printServiceStatusTable
     table = Table(title=title, show_header=True, header_style="bold magenta")
     table.add_column("Field", style="bold white", no_wrap=True)
@@ -529,6 +536,8 @@ def _printServiceStatusTable(title: str, rows: List[Tuple[str, Any]]) -> None:
 
 
 def _printSummaryTable(rows: List[Tuple[str, Any]]) -> None:
+    if _progress.handle("table", "Summary", rows, source=__name__):
+        return
     # printSummaryTable
     table = Table(title="Summary", show_header=True, header_style="bold magenta")
     table.add_column("Component", style="bold white", no_wrap=True)
@@ -549,11 +558,15 @@ def _printSummaryTable(rows: List[Tuple[str, Any]]) -> None:
 
 
 def _printInfo(message: str) -> None:
+    if _progress.handle("info", message, source=__name__):
+        return
     # printInfo
     console.print("[bold cyan]INFO[/bold cyan] " + message)
 
 
 def _printSuccess(message: str) -> None:
+    if _progress.handle("success", message, source=__name__):
+        return
     # printSuccess
     console.print("[bold green]SUCCESS[/bold green] " + message)
 

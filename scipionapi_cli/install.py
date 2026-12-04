@@ -23,6 +23,7 @@
 # *  e-mail address 'scipion@cnb.csic.es'
 # *
 # ******************************************************************************
+from scipionapi_cli import progress as _progress
 import re
 import sys
 from pathlib import Path
@@ -446,6 +447,8 @@ def _ensureScipionConfigFiles(
 
 
 def _printLine(message: str = "") -> None:
+    if _progress.handle("line", message, source=__name__):
+        return
     # printLine
     if _HAS_RICH:
         _console.print(message)
@@ -454,6 +457,8 @@ def _printLine(message: str = "") -> None:
 
 
 def _printPanel(title: str, body: str = "") -> None:
+    if _progress.handle("panel", title, body, source=__name__):
+        return
     # printPanel
     if _HAS_RICH:
         _console.print(Panel.fit(body or "", title=title, border_style="cyan"))
@@ -464,6 +469,8 @@ def _printPanel(title: str, body: str = "") -> None:
 
 
 def _printInfo(message: str) -> None:
+    if _progress.handle("info", message, source=__name__):
+        return
     # printInfo
     if _HAS_RICH:
         _console.print(f"[bold cyan]INFO[/bold cyan] {message}")
@@ -472,6 +479,8 @@ def _printInfo(message: str) -> None:
 
 
 def _printSuccess(message: str) -> None:
+    if _progress.handle("success", message, source=__name__):
+        return
     # printSuccess
     if _HAS_RICH:
         _console.print(f"[bold green]SUCCESS[/bold green] {message}")
@@ -480,6 +489,8 @@ def _printSuccess(message: str) -> None:
 
 
 def _printWarning(message: str) -> None:
+    if _progress.handle("warning", message, source=__name__):
+        return
     # printWarning
     if _HAS_RICH:
         _console.print(f"[bold yellow]WARNING[/bold yellow] {message}")
@@ -488,6 +499,8 @@ def _printWarning(message: str) -> None:
 
 
 def _printStep(step: str, detail: str = "") -> None:
+    if _progress.handle("step", step, detail, source=__name__):
+        return
     # printStep
     if _HAS_RICH:
         if detail:
@@ -502,6 +515,8 @@ def _printStep(step: str, detail: str = "") -> None:
 
 
 def _printKeyValueTable(title: str, rows: List[Tuple[str, Any]]) -> None:
+    if _progress.handle("table", title, rows, source=__name__):
+        return
     # printKeyValueTable
     if _HAS_RICH:
         table = Table(title=title, header_style="bold magenta")
@@ -519,6 +534,8 @@ def _printKeyValueTable(title: str, rows: List[Tuple[str, Any]]) -> None:
 
 
 def _printSummaryTable(rows: List[Tuple[str, Any]]) -> None:
+    if _progress.handle("table", "Summary", rows, source=__name__):
+        return
     # printSummaryTable
     if _HAS_RICH:
         table = Table(title="Install summary", header_style="bold magenta")
