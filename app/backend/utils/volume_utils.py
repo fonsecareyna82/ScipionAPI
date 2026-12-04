@@ -27,6 +27,7 @@
 from pathlib import Path
 from dataclasses import dataclass
 from functools import lru_cache
+import threading
 from typing import Tuple, Dict, Any, Optional
 import numpy as np
 from pwem.emlib.image.image_readers import (
@@ -38,6 +39,8 @@ from pwem.emlib.image.image_readers import (
 DISPLAY_SMOOTHING_SIGMA = 1.0
 DISPLAY_WINDOW_PERCENTILES = (0.5, 99.5)
 DISPLAY_WINDOW_SAMPLE_SLICES = 9
+# Values used for the window percentiles: plenty for 0.5 % tails, and fast on big tomograms.
+DISPLAY_WINDOW_MAX_VALUES = 4_000_000
 
 
 @dataclass(frozen=True)
@@ -213,8 +216,12 @@ def readVolumeArray3d(volumePath: str) -> Tuple[np.ndarray, Dict[str, Any]]:
     return arr, props
 
 
-def smoothSliceForDisplay(slice2d: np.ndarray) -> np.ndarray:
-    """Gaussian smoothing applied to every displayed slice; the data are never changed."""
+def smoothSliceForDisplay(slice2d: np.ndarray, reduction: float = 1.0) -> np.ndarray:
+    """Gaussian smoothing applied to every displayed slice; the data are never changed.
+
+    reduction: original pixels per pixel of a slice already reduced (reduceSliceForDisplay):
+    the smoothing is that much narrower, as if it had been applied before reducing.
+    """
     from scipy.ndimage import gaussian_filter
 
     arr = np.asarray(slice2d, dtype=np.float32)
@@ -223,7 +230,23 @@ def smoothSliceForDisplay(slice2d: np.ndarray) -> np.ndarray:
         return arr
     if not finiteMask.all():
         arr = np.where(finiteMask, arr, float(np.median(arr[finiteMask])))
-    return gaussian_filter(arr, sigma=DISPLAY_SMOOTHING_SIGMA, mode="nearest")
+    return gaussian_filter(arr, sigma=DISPLAY_SMOOTHING_SIGMA / max(1.0, float(reduction)), mode="nearest")
+
+
+def reduceSliceForDisplay(slice2d: np.ndarray, maxSide: Optional[int]) -> Tuple[np.ndarray, float]:
+    """The slice reduced (as a thumbnail, from its float values) to at most maxSide, and the reduction factor."""
+    arr = np.asarray(slice2d, dtype=np.float32)
+    if not maxSide or maxSide <= 0 or arr.ndim != 2 or max(arr.shape) <= maxSide:
+        return arr, 1.0
+    from PIL import Image
+
+    finiteMask = np.isfinite(arr)
+    if not finiteMask.all():
+        arr = np.where(finiteMask, arr, float(np.median(arr[finiteMask])) if finiteMask.any() else 0.0)
+    image = Image.fromarray(np.ascontiguousarray(arr), mode="F")
+    image.thumbnail((int(maxSide), int(maxSide)))
+    reduced = np.asarray(image, dtype=np.float32)
+    return reduced, max(arr.shape) / float(max(reduced.shape))
 
 
 def readVolumeDisplayWindow(volumePath: str, axis: str = "z") -> Optional[Tuple[float, float]]:
@@ -238,7 +261,33 @@ def readVolumeDisplayWindow(volumePath: str, axis: str = "z") -> Optional[Tuple[
     axis = (axis or "z").lower()
     if axis not in ("z", "y", "x"):
         axis = "z"
-    return _computeVolumeDisplayWindow(buildVolumeSignature(p), axis)
+    sig = buildVolumeSignature(p)
+    # The slices of a viewer come at once: one of them computes the window, the others wait for it.
+    with _windowLock(sig, axis):
+        return _computeVolumeDisplayWindow(sig, axis)
+
+
+_windowLocks: Dict[Tuple[Any, str], threading.Lock] = {}
+_windowLocksGuard = threading.Lock()
+
+
+def _windowLock(sig: "VolumeSignature", axis: str) -> threading.Lock:
+    with _windowLocksGuard:
+        if len(_windowLocks) > 256:
+            _windowLocks.clear()
+        return _windowLocks.setdefault((sig, axis), threading.Lock())
+
+
+def warmVolumeDisplayWindows(volumePath: str) -> None:
+    """Computes the windows of the three axes in the background, so the first slices do not wait for them."""
+    def work():
+        for axis in ("z", "y", "x"):
+            try:
+                readVolumeDisplayWindow(volumePath, axis)
+            except Exception:
+                return
+
+    threading.Thread(target=work, name="volume-display-window", daemon=True).start()
 
 
 @lru_cache(maxsize=48)
@@ -258,6 +307,8 @@ def _computeVolumeDisplayWindow(sig: VolumeSignature, axis: str) -> Optional[Tup
     values = values[np.isfinite(values)]
     if values.size == 0:
         return None
+    if values.size > DISPLAY_WINDOW_MAX_VALUES:
+        values = values[::int(np.ceil(values.size / DISPLAY_WINDOW_MAX_VALUES))]
 
     low, high = (float(v) for v in np.percentile(values, DISPLAY_WINDOW_PERCENTILES))
     if high <= low:

@@ -206,3 +206,52 @@ def test_SmoothSliceForDisplayToleratesNonFiniteValues(volumeUtilsModule):
 
     assert np.isfinite(smoothed).all()
     np.testing.assert_allclose(smoothed, 1.0)
+
+
+def test_ASliceIsReducedBeforeItsSmoothingAsIfSmoothedFirst(volumeUtilsModule):
+    from scipy.ndimage import gaussian_filter
+
+    rng = np.random.default_rng(8)
+    # Structures several pixels wide under the noise, as in a tomogram
+    slice2d = (gaussian_filter(rng.normal(size=(400, 600)), 6) * 20 + 0.3 * rng.normal(size=(400, 600))).astype(np.float32)
+
+    reduced, factor = volumeUtilsModule.reduceSliceForDisplay(slice2d, 150)
+    smallFirst = volumeUtilsModule.smoothSliceForDisplay(reduced, factor)
+    from PIL import Image
+    smoothedFirst = Image.fromarray(gaussian_filter(slice2d, 1.0, mode="nearest"), mode="F")
+    smoothedFirst.thumbnail((150, 150))
+
+    assert reduced.shape == (100, 150) and factor == 4.0
+    assert np.abs(smallFirst - np.asarray(smoothedFirst)).mean() < 0.05 * float(np.std(smallFirst))
+    same, one = volumeUtilsModule.reduceSliceForDisplay(slice2d, 1000)
+    assert same.shape == slice2d.shape and one == 1.0
+
+
+def test_TheWindowOfAnAxisIsComputedOnceForSlicesAskedAtOnce(volumeUtilsModule, tmp_path, monkeypatch):
+    import threading
+    import time
+
+    import mrcfile
+
+    volumePath = tmp_path / "tomogram.mrc"
+    with mrcfile.new(str(volumePath)) as mrc:
+        mrc.set_data(np.random.default_rng(1).normal(size=(10, 16, 16)).astype(np.float32))
+    volumeUtilsModule._computeVolumeDisplayWindow.cache_clear()
+    computed = []
+    original = volumeUtilsModule._computeVolumeDisplayWindow.__wrapped__
+
+    def slowCompute(sig, axis):
+        computed.append(axis)
+        time.sleep(0.05)
+        return original(sig, axis)
+
+    monkeypatch.setattr(volumeUtilsModule, "_computeVolumeDisplayWindow",
+                        volumeUtilsModule.lru_cache(maxsize=48)(slowCompute))
+    threads = [threading.Thread(target=volumeUtilsModule.readVolumeDisplayWindow, args=(str(volumePath), "z"))
+               for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert computed == ["z"]

@@ -1437,3 +1437,41 @@ def test_RenderTomogramSliceDoesNotSaturateSideSlicesOfNoiseStretchedAlongZ(serv
         ))
         saturated = np.mean((gray <= 0) | (gray >= 255))
         assert saturated < 0.05, axis
+
+
+def test_ABigSliceIsSentGrayAtTheAskedSize(service, tmp_path):
+    import io
+
+    import mrcfile
+    from PIL import Image
+
+    volumePath = tmp_path / "tomogram.mrc"
+    with mrcfile.new(str(volumePath)) as mrc:
+        mrc.set_data(np.random.default_rng(4).normal(size=(6, 300, 200)).astype(np.float32))
+
+    response = service._renderTomogramSliceFromPath(
+        volumePath=str(volumePath), tomogramId=1, sliceIndex=3, axis="z", colormap="gray", fmt="png", thumb=100,
+    )
+
+    image = Image.open(io.BytesIO(response.body))
+    assert image.mode == "L"
+    assert image.size == (67, 100)
+
+
+def test_OpeningAVolumePreparesTheContrastOfItsSlices(service, projectServiceModule, monkeypatch, tmp_path):
+    volumePath = tmp_path / "tomogram.mrc"
+    volumePath.write_bytes(b"placeholder")
+    warmed = []
+
+    class Reader:
+        def getVolumeInfo(self, volumeId):
+            return {"dims": [1, 2, 3]}
+
+        def getVolumeFile(self, volumeId):
+            return {"fileName": str(volumePath)}
+
+    monkeypatch.setattr(service, "_getPostgresqlVolumeReaderIfAvailable", lambda **kwargs: Reader())
+    monkeypatch.setattr(projectServiceModule, "warmVolumeDisplayWindows", warmed.append)
+
+    assert service.getVolumeInfoService(1, 2, "out", 7) == {"dims": [1, 2, 3]}
+    assert warmed == [str(volumePath)]

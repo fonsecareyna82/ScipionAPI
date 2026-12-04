@@ -68,7 +68,9 @@ from app.backend.utils.volume_utils import (
     readVolumeArray3d,
     readVolumeDisplayWindow,
     readVolumeSlice2d,
+    reduceSliceForDisplay,
     smoothSliceForDisplay,
+    warmVolumeDisplayWindows,
 )
 from app.backend.api.services.protocol_relation_service import (
     ProtocolRelationService,
@@ -13061,6 +13063,7 @@ class ProjectService:
         if pgReader is not None:
             payload = pgReader.getVolumeInfo(volumeId)
             if payload is not None:
+                self._warmVolumeDisplayWindows(pgReader, volumeId)
                 return payload
 
             logger.info(
@@ -13091,6 +13094,17 @@ class ProjectService:
         )
         op = OutputsPreview(self.currentProject, protocol, output)
         return op.getVolumeInfo(volumeId)
+
+    @staticmethod
+    def _warmVolumeDisplayWindows(pgReader, volumeId) -> None:
+        """The viewer asks for the info first: the contrast of the slices is computed meanwhile."""
+        try:
+            info = pgReader.getVolumeFile(volumeId) or {}
+            volumePath = info.get("fileName") or info.get("path")
+            if volumePath and os.path.exists(str(volumePath)):
+                warmVolumeDisplayWindows(str(volumePath))
+        except Exception as exc:
+            logger.debug("Could not prepare the display window of volume %s: %s", volumeId, exc)
 
     def getVolumeHistogramService(
             self,
@@ -16853,7 +16867,10 @@ class ProjectService:
             zdim, ydim, xdim = sliceMeta.get("dims", (1, 1, 1))
             depth = max(int(zdim), 1)
 
-            slice2d = smoothSliceForDisplay(slice2d)
+            # Reduced to the size sent before anything else: smoothing, colors and
+            # compression of a big tomogram's full slice took most of a second.
+            slice2d, reduction = reduceSliceForDisplay(slice2d, thumb)
+            slice2d = smoothSliceForDisplay(slice2d, reduction)
 
             # One window for all the slices of an axis, so the contrast does not
             # change with the slider
@@ -16884,7 +16901,10 @@ class ProjectService:
         imgArray = gray.astype(np.uint8, copy=False)
         pilMode = "L"
 
-        if usedColormap:
+        if usedColormap and str(usedColormap).lower() in ("gray", "grey"):
+            # Gray is the 8-bit image itself
+            pass
+        elif usedColormap:
             try:
                 import matplotlib.cm as cm
                 sliceNorm = imgArray.astype(np.float32) / 255.0
