@@ -125,6 +125,39 @@ def test_WithoutATerminalALongStepSaysItIsStillWorking(tmp_path, monkeypatch, ca
     assert said.is_set()
 
 
+def test_TheWebAddressUsesTheMachineName(monkeypatch):
+    import socket
+
+    import scipionapi_cli.shell as shell
+
+    class _Probe:
+        def __init__(self, *args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def connect(self, target):
+            pass
+
+        def getsockname(self):
+            return ("10.1.2.3", 5000)
+
+    monkeypatch.setattr(socket, "socket", _Probe)
+    monkeypatch.setattr(socket, "getfqdn", lambda: "server")
+    monkeypatch.setattr(socket, "gethostbyaddr", lambda ip: ("server.example.org", [], [ip]))
+    assert shell.machineUrl(8080) == "http://server.example.org:8080/"
+
+    def _noName(ip):
+        raise OSError("no reverse name")
+
+    monkeypatch.setattr(socket, "gethostbyaddr", _noName)
+    assert shell.machineUrl("8080", "/api/docs") == "http://10.1.2.3:8080/api/docs"
+
+
 def test_ABlankOrColouredLineIsCleanedBeforeShowing(tmp_path):
     with progress.session("Install", tmp_path / "a.log", ["m"], doneTitle="Done", failedTitle="Failed",
                           console=_console()) as session:

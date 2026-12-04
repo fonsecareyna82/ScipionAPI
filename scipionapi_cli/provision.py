@@ -41,7 +41,7 @@ from typing import Dict, Optional, List, Any, Tuple
 from scipionapi_cli.version import DEFAULT_PYTHON_VERSION
 from scipionapi_cli.envfile import exportEnvToOs, readEnvFile, writeEnvFile
 from scipionapi_cli.install import _resolveScipionHome
-from scipionapi_cli.shell import resolveRepoRoot
+from scipionapi_cli.shell import machineUrl, resolveRepoRoot
 
 
 try:
@@ -502,9 +502,9 @@ def _provisionCommand(
 
     shownRows: List[Tuple[str, Any]] = []
     if serveWeb:
-        shownRows.append(("Web", f"http://{displayHost}:{resolvedApiPort}/"))
-    shownRows.append(("API docs", dict(summaryRows)["API docs"]))
+        shownRows.append(("Web", machineUrl(resolvedApiPort)))
     shownRows.append(("Admin user", adminUser))
+    shownRows.append(("Installed in", repoRoot))
     if _progress.handle("result", shownRows, source=__name__):
         _progress.handle("table", "Summary", summaryRows, source=__name__)
     else:

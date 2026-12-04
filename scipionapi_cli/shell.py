@@ -31,6 +31,45 @@ from typing import Dict, Iterable, List, Optional
 from scipionapi_cli import progress
 
 
+def machineUrl(port: object, path: str = "/") -> str:
+    """The address users open from their own computer: this machine's full name, not 127.0.0.1."""
+    return f"http://{_machineName()}:{port}{path}"
+
+
+def _machineName() -> str:
+    # The full name of this machine's main address (as `hostname -A`), else its own full name, else
+    # that address, else its short name
+    import socket
+
+    address = ""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("192.0.2.1", 9))  # no packet is sent: only picks the outgoing address
+            address = probe.getsockname()[0]
+    except OSError:
+        pass
+    candidates = []
+    if address and not address.startswith("127."):
+        try:
+            candidates.append(socket.gethostbyaddr(address)[0])
+        except OSError:
+            pass
+    try:
+        candidates.append(socket.getfqdn())
+    except OSError:
+        pass
+    for name in candidates:
+        if "." in name and not name.startswith("localhost") and not name.endswith(".local"):
+            return name
+    if address and not address.startswith("127."):
+        return address
+    try:
+        name = socket.gethostname()
+    except OSError:
+        name = ""
+    return name if name and not name.startswith("localhost") else "127.0.0.1"
+
+
 def _isRepoRoot(path: Path) -> bool:
     # Check whether a path looks like the ScipionAPI repository root.
     return (

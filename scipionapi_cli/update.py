@@ -47,7 +47,7 @@ from scipionapi_cli.db import runAlembicUpgrade
 from scipionapi_cli.envfile import exportEnvToOs, readEnvFile, writeEnvFile
 from scipionapi_cli.provision import deployWebDist
 from scipionapi_cli.runtime import startCommand, stopCommand
-from scipionapi_cli.shell import resolveRepoRoot, runCmd
+from scipionapi_cli.shell import machineUrl, resolveRepoRoot, runCmd
 from scipionapi_cli.version import SCIPIONAPI_RELEASE_TAG
 
 
@@ -1215,15 +1215,17 @@ def _updateCommand(
         _cleanupOldBackups(scipionHome, keepBackups)
         _cleanupWorkDirs(scipionHome)
 
-        _printResult(
-            [
-                ("Version", targetVersion),
-                ("API updated", "yes" if includeApi else "no"),
-                ("Web updated", "yes" if includeWeb else "no"),
-                ("Backup", backupRoot),
-                ("Services", "stopped" if noRestart else "started"),
-            ],
-        )
+        resultRows: List[Tuple[str, Any]] = [("Version", targetVersion)]
+        finalEnv = readEnvFile(envPath)
+        apiPort = (finalEnv.get("API_PORT") or "").strip()
+        if apiPort and (finalEnv.get("SERVE_WEB") or "").strip() == "1":
+            resultRows.append(("Web", machineUrl(apiPort)))
+        resultRows += [
+            ("Updated", " + ".join(part for part, done in (("API", includeApi), ("Web", includeWeb)) if done)),
+            ("Services", "stopped (start them with: scipionapi start)" if noRestart else "running"),
+            ("Backup", backupRoot),
+        ]
+        _printResult(resultRows)
         _printPanel("Update completed", "ScipionAPI update finished successfully.")
 
     except Exception as exc:
