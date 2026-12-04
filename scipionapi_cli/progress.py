@@ -287,7 +287,7 @@ class ProgressSession:
                 body.add_column(style="bold", no_wrap=True)
                 body.add_column()
                 for key, value in self.results:
-                    body.add_row(str(key), str(value))
+                    body.add_row(str(key), Text(str(value), overflow="fold"))
                 body.add_row("Full log", Text(str(self.logPath), style="dim", overflow="fold"))
                 self.console.print()
                 self.console.print(Panel(body, title=f"[bold green]✓ {doneTitle} in {total}[/bold green]",

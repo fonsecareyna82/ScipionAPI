@@ -442,8 +442,17 @@ DELETE_TOOL = _function(
                       "asks for it in their own words.",
     {"projectId": _PROJECT, "protocolId": _PROTOCOL, "reason": _REASON}, ["projectId", "protocolId", "reason"])
 
-READ_ONLY_RULE = ("- You can only read. You cannot launch, stop, change or delete anything. When something must be "
-                  "done, tell the user where in ScipionWeb to do it.")
+READ_ONLY_RULE = ("- You can only read. You cannot launch, stop, change, copy, subset or delete anything. When the "
+                  "user asks you to do something, say first, in one sentence, that you cannot do it here because "
+                  "the assistant is set to only read and answer, and that an administrator can let it propose "
+                  "actions in Settings > Assistant ('It proposes').\n"
+                  "- Then, only if you know it, say how the user does it themselves. Never invent ScipionWeb's "
+                  "buttons, menus, tabs or fields: name only those the help you searched describes, or these: a "
+                  "subset (the first N, or chosen items) is made by opening the output with the eye ('View "
+                  "output') on the protocol's box in the graph, selecting the rows and pressing 'Create subset'; "
+                  "a protocol's own actions (Duplicate, Stop, Delete, Reset from…) are in the menu that opens "
+                  "with a right click on its box in the graph. If you do not know how, say so instead of "
+                  "guessing.")
 PROPOSE_RULE = ("- You can propose a relaunch, a stop, a copy (of a protocol or of it with everything after it), a "
                 "reset, a new name or comment, several protocols stopped or relaunched at once, a new project "
                 "(empty, or with the import of the data said), more data imported into a project, outputs joined, "
