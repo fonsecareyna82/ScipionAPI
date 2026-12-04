@@ -226,6 +226,8 @@ CLASS_DISPLAY_VERSION = 5
 METADATA_IMAGE_DISPLAY_VERSION = 2
 # Tilts of a tilt series movie read at once for the tilt series viewer (each decodes its frames in threads too)
 TILT_MOVIE_READ_THREADS = 4
+# Tilt images read and reduced at once for the tilt series viewer: one at a time a chunk of 6 took 1-2 s
+TILT_READ_THREADS = 6
 MOVIE_SET_CLASSES = ("setofmovies", "setoftiltseriesm", "movie", "tiltimagem")
 
 _VOLUME_SURFACE_INTERACTIVE_MAX_VOXELS = 8_000_000
@@ -15250,11 +15252,14 @@ class ProjectService:
                 frame["error"] = str(exc)
             return frame
 
-        if sources and all(source.get("movie") for source in sources):
-            # Each tilt of a tilt series movie is a file of its own: several are read at once
+        if len(sources) > 1:
+            # Several tilts are read and reduced at once (reading and numpy leave the other threads run).
+            # Each tilt of a tilt series movie decodes its frames in threads too, so fewer of them.
             from concurrent.futures import ThreadPoolExecutor
 
-            with ThreadPoolExecutor(max_workers=TILT_MOVIE_READ_THREADS) as pool:
+            movies = all(source.get("movie") for source in sources)
+            threads = min(len(sources), TILT_MOVIE_READ_THREADS if movies else TILT_READ_THREADS)
+            with ThreadPoolExecutor(max_workers=threads) as pool:
                 frames = list(pool.map(stackFrame, sources))
         else:
             frames = [stackFrame(source) for source in sources]

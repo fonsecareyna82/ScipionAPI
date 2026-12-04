@@ -1340,12 +1340,12 @@ def test_TheTiltSeriesStackReducesTheAskedTiltsInTheirOrder(service, monkeypatch
     assert stack["frames"][1]["error"] == "missing"
     assert stack["frames"][0]["rot"] == 30.0
     assert (stack["frames"][0]["width"], stack["frames"][0]["height"], stack["frames"][0]["binning"]) == (10, 20, 2)
-    assert reads == [3, 1]
+    assert sorted(reads) == [1, 3]
     assert stack["flipVertically"] is True
 
     # The same tilts again come from memory.
     service.renderTiltSeriesStackService(1, 2, "out", "TS_1", indices=[1], maxDim=20)
-    assert reads == [3, 1]
+    assert sorted(reads) == [1, 3]
 
 
 def test_TheTomogramIsReducedOnceAndKept(service, monkeypatch, tmp_path):
@@ -1475,3 +1475,26 @@ def test_OpeningAVolumePreparesTheContrastOfItsSlices(service, projectServiceMod
 
     assert service.getVolumeInfoService(1, 2, "out", 7) == {"dims": [1, 2, 3]}
     assert warmed == [str(volumePath)]
+
+
+def test_TheTiltsOfAChunkAreReducedAtOnce(service, monkeypatch):
+    import threading
+
+    from app.backend.utils.tilt_series_stack import clearFrameCache, decodeTiltSeriesStack
+
+    clearFrameCache()
+    sources = [{"index": index, "tiltAngle": 0.0, "imagePath": __file__, "imageIndex": index} for index in range(3)]
+    # Each read waits for the other two: one at a time this would fail.
+    together = threading.Barrier(3, timeout=5)
+
+    def readImage(path, imageIndex, movie=False, maxDim=1024):
+        together.wait()
+        return np.ones((8, 8), dtype=np.float32) * imageIndex
+
+    monkeypatch.setattr(service, "_tiltSeriesFrameSources", lambda **kwargs: sources)
+    monkeypatch.setattr(service, "_readTiltImageArray", readImage)
+
+    stack = decodeTiltSeriesStack(service.renderTiltSeriesStackService(1, 2, "out", "TS_2", indices=[2, 0, 1]).body)
+
+    assert [frame["index"] for frame in stack["frames"]] == [2, 0, 1]
+    assert not any("error" in frame for frame in stack["frames"])

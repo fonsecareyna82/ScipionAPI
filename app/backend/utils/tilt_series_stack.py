@@ -51,8 +51,10 @@ def binImage(image, maxDim: int) -> Tuple[np.ndarray, int]:
         return np.ascontiguousarray(data), 1
     height = data.shape[0] // factor * factor
     width = data.shape[1] // factor * factor
-    blocks = data[:height, :width].reshape(height // factor, factor, width // factor, factor)
-    return blocks.mean(axis=(1, 3), dtype=np.float64).astype(np.float32), factor
+    # Rows first (contiguous), then columns: faster than a mean over both block axes
+    rows = data[:height, :width].reshape(height, width // factor, factor).sum(axis=2, dtype=np.float64)
+    blocks = rows.reshape(height // factor, factor, width // factor).sum(axis=1)
+    return (blocks * (1.0 / (factor * factor))).astype(np.float32), factor
 
 
 def robustStats(image: np.ndarray) -> Tuple[float, float]:
