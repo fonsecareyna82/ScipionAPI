@@ -5649,3 +5649,27 @@ def test_PostgresqlExternalViewerBackgroundPreservesScipionIdentity(
 
     assert outputCall["protocolId"] == 10
     assert outputCall["protocolIdIsScipionId"] is True
+
+
+def test_RelaunchingASubworkflowWithoutAQueueKeepsTheStoredQueue(projectServiceModule):
+    """The assistant relaunches from a protocol sending no queue: the protocol must keep the one it has."""
+    class QueuedProtocol:
+        queueParams = ["debug", {"GPU_COUNT": "1"}]
+
+        def useQueue(self):
+            return True
+
+        def setQueueParams(self, value):
+            self.queueParams = value
+
+        def getObjId(self):
+            return 25
+
+    protocol = QueuedProtocol()
+    service = object.__new__(projectServiceModule.ProjectService)
+    service.saveProtocol = lambda *args, **kwargs: (protocol, [])
+
+    result = service._prepareProtocolWorkflowRoot(object(), 7, "25", "ProtMotionCorr", {})
+
+    assert result == {"protocolId": "25", "persisted": False}
+    assert protocol.queueParams == ["debug", {"GPU_COUNT": "1"}]

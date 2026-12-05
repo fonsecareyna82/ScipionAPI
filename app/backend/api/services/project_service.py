@@ -8044,8 +8044,8 @@ class ProjectService:
         if errors:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=errors)
 
-        if protocol.useQueue():
-            protocol.setQueueParams([params.get("_queueName"), params.get("_queueParams")])
+        # saveProtocol already applied the queue when the request brought one; a request without it (e.g. the
+        # assistant relaunching a subworkflow) keeps the protocol's stored queue
 
         if persist:
             self.currentProject._storeProtocol(protocol)
