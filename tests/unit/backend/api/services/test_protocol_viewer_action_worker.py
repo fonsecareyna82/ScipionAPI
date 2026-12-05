@@ -320,3 +320,61 @@ def test_a_program_that_is_not_installed_is_not_launched(chimera_project, monkey
     item = worker.translateView(view, worker.PathResolver(str(chimera_project)), FakeOutputs(),
                                 {'DISPLAY': ':1'})
     assert item['kind'] == 'volumes' and item['desktopProgram'] is None
+
+
+class FakeRuntimeSet:
+    """A Set of the web runtime: asked for its file, it answers what the runtime answers."""
+
+    def __init__(self, obj_id, folder):
+        self.obj_id = obj_id
+        self.folder = folder
+        self.written = 0
+
+    def getObjId(self):
+        return self.obj_id
+
+    def getFileName(self):
+        from app.backend.runtime.set_file_references import referenceFor
+        return referenceFor(self) or self.writeFileCopy()
+
+    def writeFileCopy(self):
+        import sqlite3
+        self.written += 1
+        path = str(self.folder / 'copy.sqlite')
+        sqlite3.connect(path).close()
+        return path
+
+
+def test_a_view_of_a_sets_file_shows_that_set_without_writing_a_copy(project, fields, monkeypatch,
+                                                                     tmp_path_factory):
+    from pwem.viewers.views import ObjectView
+    output = {'protocolId': 40, 'outputName': 'outputClasses', 'className': 'SetOfClasses2D'}
+    monkeypatch.setattr(worker, 'OutputIndex', lambda *args: FakeOutputs({'12': output}))
+    classes = FakeRuntimeSet(12, tmp_path_factory.mktemp('copies'))
+
+    # As relion, eman2 or cryoSPARC viewers do: the View's inputid is the protocol's
+    viewer = FakeViewer({'showClasses': lambda name: [
+        ObjectView(FakeProject(project), '40', classes.getFileName())]})
+    result = worker.runViewerAction(FakeContext(viewer, project), 'showClasses', {})
+
+    item = result['items'][0]
+    assert (item['kind'], item['output'], item['title']) == ('data', output, 'outputClasses')
+    assert classes.written == 0
+
+
+def test_a_viewer_that_reads_a_sets_file_gets_the_real_file(project, fields, monkeypatch, tmp_path_factory):
+    from pyworkflow.mapper.sqlite_db import SqliteDb
+    monkeypatch.setattr(worker, 'OutputIndex', lambda *args: FakeOutputs())
+    particles = FakeRuntimeSet(12, tmp_path_factory.mktemp('copies'))
+    opened = []
+
+    def plot(name):
+        db = SqliteDb()
+        db._createConnection(particles.getFileName(), 1)
+        opened.append(db._dbName)
+        db.connection.close()
+        return []
+
+    worker.runViewerAction(FakeContext(FakeViewer({'plot': plot}), project), 'plot', {})
+    assert opened == [str(particles.folder / 'copy.sqlite')]
+    assert particles.written == 1

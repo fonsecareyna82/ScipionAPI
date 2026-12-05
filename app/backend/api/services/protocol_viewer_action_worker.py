@@ -18,6 +18,9 @@ import re
 import sys
 from contextlib import contextmanager
 
+from app.backend.runtime.set_file_references import (
+    referencedObjectId, resolveReferencesIn, setFileReferences,
+)
 from app.backend.api.services.protocol_viewer_settings_service import (
     viewerEvaluationEnabled, workerDesktopDisplay,
 )
@@ -509,8 +512,13 @@ def _translate_data(view, resolver, outputs):
         pass
 
     output = None
+    # A Set's file asked for while the viewer ran names that Set exactly (the
+    # View's inputid is sometimes the protocol's)
+    referenced = referencedObjectId(raw_path)
+    if referenced is not None:
+        output = outputs.find(referenced)
     input_id = getattr(view, 'inputid', None)
-    if input_id is not None:
+    if output is None and input_id is not None:
         output = outputs.find(input_id)
     relative = resolver.relative(raw_path)
     if output is None and relative is None:
@@ -518,10 +526,13 @@ def _translate_data(view, resolver, outputs):
         unsupported['detail'] = 'object %s, file %s' % (
             input_id, os.path.basename(str(raw_path or '')))
         return unsupported
+    title = os.path.basename(raw_path or '')
+    if referenced is not None and output is not None:
+        title = output['outputName']
     descriptor = {
         'kind': 'data',
         'viewClass': type(view).__name__,
-        'title': os.path.basename(raw_path or '') or type(view).__name__,
+        'title': title or type(view).__name__,
         'format': _file_format(raw_path),
         'path': relative,
         'table': table if type(table) is str and table else None,
@@ -608,6 +619,9 @@ def launchOnDesktop(view, resolver, display):
 def _translate_command(view, resolver, display=None):
     """An external program (e.g. ChimeraX) opens on the server's screen when it
     has one; its volumes can also be shown in the web volume viewer."""
+    # A program reads the files on its command line: Sets' real files there
+    if isinstance(getattr(view, '_cmd', None), str):
+        view._cmd = resolveReferencesIn(view._cmd)
     files = _command_files(view, resolver)
     volumes = [path for path in files if _extension(path) in VOLUME_EXTENSIONS][:MAX_VOLUMES]
     program = _program_name(view)
@@ -711,6 +725,12 @@ def runViewerAction(context, action, values, project_id=None):
         raise ViewerActionError('unknown_action')
     applyViewerValues(context, values)
 
+    # Sets asked for their files get references: no copy unless one is read
+    with setFileReferences(lambda runtimeSet: runtimeSet.writeFileCopy()):
+        return _runAction(context, viewer, visualize, action, project_id)
+
+
+def _runAction(context, viewer, visualize, action, project_id):
     collector = ViewCollector()
     _install_message_hooks(viewer, collector)
     errors = viewer.validate()

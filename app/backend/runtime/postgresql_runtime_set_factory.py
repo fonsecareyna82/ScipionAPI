@@ -37,6 +37,7 @@ from pyworkflow.object import (
     Set as ScipionSet,
 )
 
+from app.backend.runtime.set_file_references import referenceFor
 from app.backend.mapper.postgresql_scipion_item_hydrator import (
     PostgresqlScipionItemHydrator,
     getPostgresqlRuntimeParent,
@@ -1095,6 +1096,15 @@ class PostgresqlRuntimeSetMixin:
         if getattr(self, "_deferredFileNameDepth", 0) > 0:
             return self._getDeferredFileName()
 
+        # While a viewer runs: a reference, the copy is written only if read
+        reference = referenceFor(self)
+        if reference is not None:
+            return reference
+
+        return self.writeFileCopy()
+
+    def writeFileCopy(self):
+        """The Set's file, written (or refreshed) now for code that reads it."""
         materializer = getattr(
             self,
             "_postgresqlSqliteMaterializer",

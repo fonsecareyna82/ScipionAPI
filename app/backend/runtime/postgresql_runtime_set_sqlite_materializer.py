@@ -731,6 +731,7 @@ class PostgresqlRuntimeSetSqliteMaterializer:
         "/app/backend/runtime/postgresql_runtime_set_sqlite_materializer.py",
         "/app/backend/runtime/postgresql_runtime_set_factory.py",
         "/app/backend/runtime/postgresql_output_set_adapter.py",
+        "/app/backend/runtime/set_file_references.py",
         "/pyworkflow/object.py",
         "/pyworkflow/mapper/",
         "/contextlib.py",
