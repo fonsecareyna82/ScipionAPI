@@ -865,7 +865,8 @@ def applyAction(payload: ActionPayload, currentUser: dict = Depends(getCurrentUs
                                       protocolIdIsScipionId=True) or {}
     elif payload.action == "delete":
         result = service.deleteProtocol(mapper, payload.projectId, [payload.protocolId],
-                                        protocolIdIsScipionId=True) or {}
+                                        protocolIdIsScipionId=True,
+                                        requestedBy="%s via the assistant" % currentUser.get("email")) or {}
     elif payload.action == "duplicate":
         from app.backend.models.protocol_model import DuplicateItem
 
@@ -978,7 +979,8 @@ def _applySubworkflow(payload: ActionPayload, service, mapper, currentUser) -> D
     if payload.action == "reset":
         result = service.resetProtocolFrom(mapper, payload.projectId, int(payload.protocolId)) or {}
     elif payload.action == "deletefrom":
-        result = service.deleteProtocol(mapper, payload.projectId, ids, protocolIdIsScipionId=True) or {}
+        result = service.deleteProtocol(mapper, payload.projectId, ids, protocolIdIsScipionId=True,
+                                        requestedBy="%s via the assistant" % currentUser.get("email")) or {}
     else:
         from app.backend.models.protocol_model import DuplicateItem
 

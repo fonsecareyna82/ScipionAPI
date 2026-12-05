@@ -641,6 +641,7 @@ def test_DeleteProtocolWiresPostgresqlCleanupWithoutProjectSqlite(
         "protocols",
         "getScipionProtocolForRuntimeCallback",
         "cleanupPostgresqlRuntimeDeleteCallback",
+        "requestedBy",
     }
     assert callable(
         captured[

@@ -208,7 +208,7 @@ class _Service:
         _Service.calls.append(("stop", protocolIds))
         return {"status": 0, "errors": []}
 
-    def deleteProtocol(self, mapper, projectId, protocolIds, protocolIdIsScipionId=False):
+    def deleteProtocol(self, mapper, projectId, protocolIds, protocolIdIsScipionId=False, requestedBy=None):
         _Service.calls.append(("delete", protocolIds))
         return {"status": 0, "errors": []}
 

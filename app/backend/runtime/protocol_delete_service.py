@@ -24,6 +24,7 @@
 # *
 # ******************************************************************************
 
+import logging
 from typing import Any, Dict, List, Optional
 from fastapi import HTTPException, status
 
@@ -36,6 +37,8 @@ from pyworkflow.protocol import (
 from app.backend.utils.set_item_purge import requestSetItemPurge
 from app.backend.runtime.protocol_graph_repository import ProtocolGraphRepository
 from app.backend.runtime.protocol_identity import ProtocolIdentityResolver
+
+logger = logging.getLogger(__name__)
 
 
 class RuntimeProtocolDeleteService:
@@ -401,6 +404,18 @@ class RuntimeProtocolDeleteService:
             deleteValidationInfo=deleteValidationInfo,
         )
 
+    @staticmethod
+    def logDeletedProtocols(projectId, protocols, requestedBy=None):
+        """One log line naming every deleted protocol, so a missing protocol can be traced later."""
+        names = []
+        for protocol in protocols:
+            try:
+                names.append("%s %s '%s'" % (protocol.getObjId(), protocol.getClassName(), protocol.getRunName()))
+            except Exception:
+                names.append(str(protocol))
+        logger.warning("Deleted protocols from project %s (requested by %s): %s",
+                       projectId, requestedBy or "unknown", ", ".join(names))
+
     def deleteProtocols(
             self,
             *,
@@ -409,6 +424,7 @@ class RuntimeProtocolDeleteService:
             protocols,
             getScipionProtocolForRuntimeCallback,
             cleanupPostgresqlRuntimeDeleteCallback=None,
+            requestedBy: Optional[str] = None,
     ):
         try:
             protList = []
@@ -497,6 +513,7 @@ class RuntimeProtocolDeleteService:
                 protocolGraphRepository=protocolGraphRepository,
                 deleteValidationInfo=deleteValidationInfo,
             )
+            self.logDeletedProtocols(projectId, protList, requestedBy)
 
             runtimeCleanup = None
             cleanupErrors = []

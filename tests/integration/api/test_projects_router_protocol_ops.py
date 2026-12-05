@@ -992,6 +992,7 @@ def test_DeleteProtocolWrapsUnexpectedException(
             projectId,
             protocolIds,
             protocolIdIsScipionId=False,
+            requestedBy=None,
     ):
         raise RuntimeError("boom")
 
@@ -1382,6 +1383,7 @@ def test_DeleteProtocolReturnsSyncCounts(
             projectId,
             protocolIds,
             protocolIdIsScipionId=False,
+            requestedBy=None,
     ):
         fakeProjectService.lastDeleteProtocolIdIsScipionId = protocolIdIsScipionId
         fakeProjectService.lastDeleteProtocolCall = {

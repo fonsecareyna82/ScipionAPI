@@ -1262,6 +1262,7 @@ def deleteProtocol(
             projectId,
             protocolIds,
             protocolIdIsScipionId=True,
+            requestedBy=currentUser.get("email") or currentUser.get("id"),
         ) or {}
         workflow = []
 

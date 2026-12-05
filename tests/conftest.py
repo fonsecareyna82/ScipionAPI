@@ -1452,6 +1452,7 @@ class FakeProjectService:
             projectId,
             protocolIds,
             protocolIdIsScipionId=False,
+            requestedBy=None,
     ):
         self.lastDeleteProtocolIdIsScipionId = protocolIdIsScipionId
         self.lastDeleteProtocolCall = {

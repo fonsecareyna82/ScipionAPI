@@ -398,3 +398,18 @@ def test_LegacyProtocolDeleteCompatibilityIsRemoved():
     assert "syncProjectProtocolsAndDependenciesCallback" not in parameters
 
 
+
+
+def test_DeletedProtocolsAreNamedInTheLog(caplog):
+    class NamedProtocol(FakeProtocol):
+        def getClassName(self):
+            return "ProtImportMovies"
+
+        def getRunName(self):
+            return "import movies"
+
+    with caplog.at_level("INFO", logger=deleteModule.__name__):
+        RuntimeProtocolDeleteService.logDeletedProtocols(7, [NamedProtocol(2)], "user@example.org")
+
+    assert "Deleted protocols from project 7 (requested by user@example.org): " \
+           "2 ProtImportMovies 'import movies'" in caplog.text

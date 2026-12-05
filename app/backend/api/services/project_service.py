@@ -7371,7 +7371,8 @@ class ProjectService:
             buildProtocolMutationResultCallback=self._buildProtocolMutationResult,
             resolveRuntimeInputObjectCallback=self._resolvePostgresqlRuntimeInputObject,
             discardDuplicatedProtocolsCallback=lambda protocolIds: self.deleteProtocol(
-                mapper, projectId, protocolIds, protocolIdIsScipionId=True),
+                mapper, projectId, protocolIds, protocolIdIsScipionId=True,
+                requestedBy="duplicate (discarding a failed copy)"),
         ) or {}
 
         if not result.get("errors"):
@@ -7658,6 +7659,7 @@ class ProjectService:
             projectId,
             protocols: Any,
             protocolIdIsScipionId=False,
+            requestedBy: Optional[str] = None,
     ):
         runtimeProtocolDeleteService = RuntimeProtocolDeleteService()
 
@@ -7673,6 +7675,7 @@ class ProjectService:
             protocols=protocols,
             getScipionProtocolForRuntimeCallback=protocolLoader,
             cleanupPostgresqlRuntimeDeleteCallback=self._cleanupPostgresqlRuntimeProtocolDelete,
+            requestedBy=requestedBy,
         ) or {}
 
         if not result.get("errors"):
