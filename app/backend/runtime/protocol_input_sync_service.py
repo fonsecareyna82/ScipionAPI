@@ -115,6 +115,44 @@ class RuntimeProtocolInputSyncService:
             "reason": reason,
         }
 
+    @staticmethod
+    def _keepStoredInputsNotSent(
+            *,
+            mapper,
+            projectId: int,
+            protocolDbId,
+            params: Dict[str, Any],
+            pointerResolver: RuntimePointerResolver,
+    ) -> Dict[str, Any]:
+        """An input the request did not mention keeps the connection already stored for it.
+
+        The refs are rebuilt from the params, and a loaded protocol does not always carry its pointers, so a save
+        sending only some values (e.g. just the queue) would otherwise disconnect the protocol. An input sent empty
+        on purpose is in params and is respected.
+        """
+        storedRefs = pointerResolver.loadInputRefsByInputName(
+            mapper=mapper,
+            projectId=projectId,
+            protocolDbId=protocolDbId,
+        )
+        missing = {name: refs for name, refs in storedRefs.items() if name not in params}
+        if not missing:
+            return params
+
+        kept = dict(params)
+        for inputName, refs in missing.items():
+            values = []
+            for ref in refs:
+                outputName = str(ref.get("parentOutputName") or "").strip()
+                value = "%s.%s" % (ref["parentProtocolId"], outputName) if outputName \
+                    else str(ref["parentProtocolId"])
+                if value not in values:
+                    values.append(value)
+            kept[inputName] = values[0] if len(values) == 1 else values
+        logger.info("Kept stored inputs not sent in the save. projectId=%s protocolDbId=%s inputs=%s",
+                    projectId, protocolDbId, sorted(missing))
+        return kept
+
     def syncProtocolInputsAndDependencies(
             self,
             mapper,
@@ -158,6 +196,13 @@ class RuntimeProtocolInputSyncService:
         params = pointerResolver.mergePointerParamsWithProtocolState(
             protocol=protocol,
             params=rawParams,
+        )
+        params = self._keepStoredInputsNotSent(
+            mapper=mapper,
+            projectId=projectId,
+            protocolDbId=protocolDbId,
+            params=params,
+            pointerResolver=pointerResolver,
         )
 
         logger.debug(
