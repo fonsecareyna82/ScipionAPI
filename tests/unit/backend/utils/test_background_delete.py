@@ -1,3 +1,5 @@
+import os
+
 from app.backend.utils import background_delete as bg
 
 
@@ -65,3 +67,31 @@ def test_ADeletedProjectsFolderMadeAgainByLateWorkIsALeftover(tmp_path):
     link = tmp_path / "link"
     link.symlink_to(tmp_path / "missing")
     assert not bg.isLeftoverFolder(link)
+
+
+def test_AProjectTheServerIsInsideIsLeftAndThenDeleted(tmp_path, monkeypatch):
+    from app.backend.utils.background_delete import deleteInBackground, leaveFolder
+
+    projects = tmp_path / "projects"
+    project = projects / "user" / "myProject"
+    (project / "Runs").mkdir(parents=True)
+    monkeypatch.chdir(project / "Runs")
+
+    leaveFolder(project, projects)
+    deleteInBackground(project, trashIn=projects)
+    bg.waitForBackgroundDeletes(timeout=10)
+
+    assert not project.exists()
+    assert os.getcwd() == str(projects)
+
+
+def test_LeavingAFolderTheServerIsNotInsideChangesNothing(tmp_path, monkeypatch):
+    from app.backend.utils.background_delete import leaveFolder
+
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    monkeypatch.chdir(tmp_path / "a")
+
+    leaveFolder(tmp_path / "b", tmp_path)
+
+    assert os.getcwd() == str(tmp_path / "a")

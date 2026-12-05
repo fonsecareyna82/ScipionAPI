@@ -286,7 +286,7 @@ def resumePendingProjectDeletions(mapper) -> int:
         scheduleProjectRowsDeletion(projectId)
     return len(projectIds)
 
-from app.backend.utils.background_delete import deleteInBackground, isLeftoverFolder
+from app.backend.utils.background_delete import deleteInBackground, isLeftoverFolder, leaveFolder
 from app.backend.utils.set_item_purge import requestSetItemPurge
 
 
@@ -742,6 +742,7 @@ class ProjectService:
         if isLeftoverFolder(projectPath):
             # A deleted project's folder made again by its late work, without anything of its own: it goes
             logger.warning("Removing the leftover folder %s of a deleted project", projectPath)
+            leaveFolder(projectPath, self.manager.PROJECTS)
             deleteInBackground(projectPath, trashIn=self.manager.PROJECTS)
 
         if os.path.lexists(projectPath):
@@ -2994,7 +2995,7 @@ class ProjectService:
         removed afterwards, so a large project does not keep the request (and
         the user) waiting.
         """
-        from app.backend.utils.background_delete import deleteInBackground
+        from app.backend.utils.background_delete import deleteInBackground, leaveFolder
 
         dbProj = mapper.getProject(projectId=projectId, userId=currentUser["id"])
         if not dbProj:
@@ -3031,6 +3032,7 @@ class ProjectService:
             message = "Project unregistered successfully"
         else:
             # Into the projects folder's trash, also from a user's folder
+            leaveFolder(projectPath, self.manager.PROJECTS)
             deleteInBackground(projectPath, trashIn=self.manager.PROJECTS)
             message = "Project deleted successfully"
 

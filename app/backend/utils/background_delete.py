@@ -45,6 +45,23 @@ def isUnsafeToDelete(path: Union[str, Path]) -> bool:
     return resolved == cwd or resolved in cwd.parents
 
 
+def leaveFolder(path: Union[str, Path], to: Union[str, Path]) -> None:
+    """Move the process out of a folder about to be deleted (loading a project enters its folder).
+
+    Without this the safety check refuses to delete a project the server just used, and its folder stays.
+    """
+    if str(path).strip() in ("", "."):
+        return
+    resolved = Path(os.path.abspath(str(path)))
+    try:
+        cwd = Path(os.path.abspath(os.getcwd()))
+    except OSError:
+        return
+    if resolved == cwd or resolved in cwd.parents:
+        os.chdir(str(to))
+        logger.info("Left %s before deleting it", resolved)
+
+
 def _remove(path: Path) -> None:
     if isUnsafeToDelete(path):
         logger.error("Refusing to remove %s: it is the current folder, one of its parents, home or the root", path)
