@@ -165,10 +165,16 @@ def _getCurrentWebVersion() -> str:
 
 def _newerBuild(manifest: Dict[str, Any], baseUrl: str) -> bool:
     """A release published again under the same version (v4.0.0 is): told by the checksums an update keeps."""
+    from app.backend.api.services.system_update import installedEnv
     from scipionapi_cli import release_check
 
     try:
-        installed = {key: os.getenv(key) or "" for key in (
+        # Read from the file, not this process: an update writes what it installed once the API runs again
+        try:
+            env = installedEnv()
+        except Exception:
+            env = {}
+        installed = {key: env.get(key) or os.getenv(key) or "" for key in (
             release_check.INSTALLED_API_SHA_KEY, release_check.INSTALLED_WEB_SHA_KEY, release_check.LAST_UPDATE_AT_KEY)}
         return release_check.compare(installed, release_check._fromManifest(manifest, baseUrl)) == "newer"
     except Exception:

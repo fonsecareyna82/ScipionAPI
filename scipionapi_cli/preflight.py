@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Callable, Iterable, List, Optional
@@ -52,12 +53,22 @@ def useEnvironmentTools() -> None:
         os.environ["PATH"] = os.pathsep.join([binDir] + [part for part in parts if part != binDir])
 
 
-def checkCommands() -> List[str]:
-    problems = []
+def checkCommands(cwd: Optional[Path] = None) -> List[str]:
+    """The commands run once the services are stopped work from where they will run (alembic is tried, not
+    only looked for: a folder named alembic on the import path hides it)."""
     if shutil.which("alembic") is None:
-        problems.append(f"The 'alembic' command is not in {Path(sys.executable).parent}: the database "
-                        "migrations could not run. Reinstall the Python packages (scipionapi bootstrap).")
-    return problems
+        return [f"The 'alembic' command is not in {Path(sys.executable).parent}: the database "
+                "migrations could not run. Reinstall the Python packages (scipionapi bootstrap)."]
+    try:
+        proc = subprocess.run(["alembic", "--help"], cwd=str(cwd) if cwd else None, capture_output=True,
+                              text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return [f"The 'alembic' command does not run: {exc}"]
+    if proc.returncode != 0:
+        lines = [line for line in (proc.stderr or proc.stdout or "").splitlines() if line.strip()]
+        hint = " (PYTHONPATH is set: run the update without it)" if os.environ.get("PYTHONPATH") else ""
+        return ["The 'alembic' command does not run%s: %s" % (hint, lines[-1] if lines else "no output")]
+    return []
 
 
 def checkWritable(paths: Iterable[Path]) -> List[str]:

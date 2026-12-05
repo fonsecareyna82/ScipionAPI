@@ -230,3 +230,48 @@ def test_AnUpdateFromAnAddressGivenAsksOnlyThere(monkeypatch):
     base, release, fallback = updateModule._resolveSource(mirror.rstrip("/"), {}, "latest", 60)
     assert (base, release[0], fallback) == (mirror, "v4.0.0", None)
     assert asked == [mirror + "manifest.json"]
+
+
+def _goBackFakes(monkeypatch, calls, failStart=False):
+    monkeypatch.setattr(updateModule, "stopCommand", lambda: calls.append("stop"))
+    monkeypatch.setattr(updateModule, "_restoreApiBackup", lambda repoRoot, backupRoot: calls.append("api"))
+    monkeypatch.setattr(updateModule, "_installUpdatedApi",
+                        lambda repoRoot, requirements=None: calls.append(("packages", requirements)))
+
+    def start():
+        calls.append("start")
+        if failStart:
+            raise RuntimeError("port 8080 is busy")
+
+    monkeypatch.setattr(updateModule, "startCommand", start)
+    import scipionapi_cli.rollback as rollbackModule
+
+    monkeypatch.setattr(rollbackModule, "_coreRequirements", lambda repoRoot, backup: (["scipion-em @ x"], True))
+    monkeypatch.setattr(rollbackModule, "_restoreWeb", lambda backup, scipionHome, env: calls.append("web"))
+
+
+def test_AFailureWithTheServicesStoppedGoesBackAndStartsThemAgain(tmp_path, monkeypatch):
+    calls = []
+    _goBackFakes(monkeypatch, calls)
+    (tmp_path / "web" / "dist").mkdir(parents=True)
+
+    told = updateModule._goBack(RuntimeError("Alembic upgrade failed."), tmp_path, tmp_path, {}, tmp_path,
+                                {"api": True, "packages": True, "web": False}, noRestart=False)
+
+    # The old packages go in after the old files (their pyproject), and the web was not touched
+    assert calls == ["stop", "api", ("packages", ["scipion-em @ x"]), "start"]
+    assert told.startswith("Alembic upgrade failed.")
+    assert "the previous version is back and the services run again" in told
+
+
+def test_WhatCouldNotBePutBackIsSaidWithTheCommandToFinishIt(tmp_path, monkeypatch):
+    calls = []
+    _goBackFakes(monkeypatch, calls, failStart=True)
+    (tmp_path / "web" / "dist").mkdir(parents=True)
+
+    told = updateModule._goBack(RuntimeError("Starting failed."), tmp_path, tmp_path, {}, tmp_path,
+                                {"api": False, "packages": False, "web": True}, noRestart=False)
+
+    assert calls == ["stop", "web", "start"]
+    assert "- Start the services: port 8080 is busy" in told
+    assert "scipionapi rollback --backup %s" % tmp_path.name in told

@@ -1003,6 +1003,49 @@ def _sameBuild(env: Dict[str, str], includeApi: bool, includeWeb: bool, apiSha25
     return all(installed.lower() == published.lower() for installed, published in pairs)
 
 
+def _goBack(failure: BaseException, repoRoot: Path, scipionHome: Path, env: Dict[str, str], backupRoot: Path,
+            touched: Dict[str, bool], noRestart: bool) -> str:
+    """A step failed with the services stopped: put back what the update had changed (from the backup it made)
+    and start the services again. Returns what to tell: the failure, what was done, and what was not."""
+    from scipionapi_cli import rollback as _rollback
+
+    _printStep("Going back to the previous version")
+    _printWarning(f"The update failed: {failure}")
+    problems: List[str] = []
+    backup = _rollback.Backup(Path(backupRoot))
+
+    def attempt(what: str, action) -> None:
+        try:
+            action()
+        except Exception as exc:
+            problems.append(f"{what}: {exc}")
+            _printWarning(f"Could not {what[0].lower() + what[1:]}: {exc}")
+
+    # A failed start may have left some services running
+    attempt("Stop what had started", stopCommand)
+    if touched.get("api"):
+        attempt("Put back the API files", lambda: _restoreApiBackup(repoRoot, Path(backupRoot)))
+    if touched.get("packages"):
+        attempt("Put back the Python packages",
+                lambda: _installUpdatedApi(repoRoot, _rollback._coreRequirements(repoRoot, backup)[0]))
+    if touched.get("web") and backup.hasWeb:
+        attempt("Put back the web", lambda: _rollback._restoreWeb(backup, scipionHome, env))
+    if not noRestart:
+        attempt("Start the services", startCommand)
+
+    lines = [str(failure), ""]
+    if problems:
+        lines.append("Going back to the previous version did not fully work:")
+        lines += [f"- {problem}" for problem in problems]
+        lines.append(f"Finish it with: scipionapi rollback --backup {backup.name}")
+    else:
+        lines.append("Nothing was lost: the previous version is back"
+                     + ("" if noRestart else " and the services run again") + ".")
+    if touched.get("api"):
+        lines.append("Database migrations, if any ran, are not undone.")
+    return "\n".join(lines)
+
+
 def checkCommand() -> None:
     """`scipionapi update --check`: says whether a newer build is published, changing nothing."""
     _scipionHome, _envPath, env = _loadCurrentEnv(resolveRepoRoot())
@@ -1026,7 +1069,7 @@ def _checkReady(repoRoot: Path, scipionHome: Path, env: Dict[str, str], apiSourc
         writable.append(webDist.parent)
     problems += preflight.checkWritable(writable)
     if apiSourceRoot is not None:
-        problems += preflight.checkCommands()
+        problems += preflight.checkCommands(repoRoot)
         _printInfo("Checking the database answers")
         problems += preflight.checkDatabase(os.environ.get("DATABASE_URL") or env.get("DATABASE_URL"))
         newDependencies = _loadProjectDependencies(apiSourceRoot)
@@ -1249,13 +1292,17 @@ def _updateCommand(
         stopCommand()
         _printSuccess("Services stopped or already inactive.")
 
+        # How far it got, for going back when a later step fails
+        touched = {"api": False, "packages": False, "web": False}
         try:
             if includeApi:
                 assert apiSourceRoot is not None
                 _printStep("Applying API update", str(apiSourceRoot))
+                touched["api"] = True
                 _applyApiUpdate(repoRoot, apiSourceRoot)
                 _printSuccess("API managed files updated.")
 
+                touched["packages"] = True
                 _installUpdatedApi(repoRoot)
                 _printSuccess("Updated API package installed.")
 
@@ -1268,6 +1315,7 @@ def _updateCommand(
                 if serveWeb:
                     apiBaseUrl = env.get("WEB_API_BASE_URL") or env.get("API_MOUNT_PATH") or "/api"
                     _printStep("Deploying updated Web dist", str(webZipPath))
+                    touched["web"] = True
                     distPath = deployWebDist(
                         scipionHome=scipionHome,
                         webDist=webZipPath,
@@ -1287,20 +1335,19 @@ def _updateCommand(
                         "SERVE_WEB is not enabled; Web archive was downloaded and validated but not deployed."
                     )
 
-        except Exception:
-            if includeApi:
-                _printWarning("Update failed after backup; restoring API files from backup.")
-                _restoreApiBackup(repoRoot, backupRoot)
-                _printWarning("API files restored. Database migrations are not automatically rolled back.")
-            raise
+            if noRestart:
+                _printWarning("Services were left stopped because --no-restart was used.")
+            else:
+                _printStep("Starting services")
+                _restoreTemp(previousTemp)
+                startCommand()
+                _printSuccess("Services started.")
 
-        if noRestart:
-            _printWarning("Services were left stopped because --no-restart was used.")
-        else:
-            _printStep("Starting services")
+        except Exception as failure:
+            # The services are stopped: going back to what ran before, and starting it, keeps the server up
             _restoreTemp(previousTemp)
-            startCommand()
-            _printSuccess("Services started.")
+            raise RuntimeError(_goBack(failure, repoRoot, scipionHome, env, backupRoot, touched, noRestart)) \
+                from failure
 
         _printStep("Writing update metadata", str(envPath))
         updateMetadata = {

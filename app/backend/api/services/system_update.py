@@ -39,6 +39,13 @@ def _scipionHome(repoRoot: Path) -> Path:
     return _resolveScipionHome(repoRoot, readEnvFile((repoRoot / "scipion_home" / ".env").resolve()))
 
 
+def installedEnv() -> Dict[str, str]:
+    """The installation's .env as it is now: an update writes what it installed after this API started."""
+    from scipionapi_cli.envfile import readEnvFile
+
+    return readEnvFile(_scipionHome(_repoRoot()) / ".env")
+
+
 def _pidAlive(pid: Any) -> bool:
     try:
         os.kill(int(pid), 0)
@@ -158,6 +165,10 @@ def _spawn(action: str, force: bool, backup: Optional[str], repoRoot: Path, scip
     logsDir.mkdir(parents=True, exist_ok=True)
     outputPath = logsDir / ("web-%s-%s.out" % (action, datetime.now().strftime("%Y%m%d-%H%M%S")))
     environment = dict(os.environ)
+    # This API's import path holds the installation folder, whose alembic/ (the migrations) would hide the
+    # alembic program from the update's commands
+    for name in ("PYTHONPATH", "PYTHONHOME"):
+        environment.pop(name, None)
     environment["SCIPION_HOME"] = str(scipionHome)
     environment["PATH"] = os.pathsep.join([str(Path(sys.executable).parent), environment.get("PATH", "")])
     with open(outputPath, "ab") as output:

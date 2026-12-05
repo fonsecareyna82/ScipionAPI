@@ -84,6 +84,8 @@ def test_AnUpdateRunsInASessionOfItsOwnAndNeverTwice(tmp_path, monkeypatch):
     monkeypatch.setattr(systemUpdate, "startedByTheCli", lambda repoRoot: True)
     monkeypatch.setattr(systemUpdate.subprocess, "Popen", fakePopen)
     monkeypatch.setattr(systemUpdate, "_startedAt", float("-inf"))
+    # The API's import path holds the installation folder: its alembic/ would hide the alembic program
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
 
     started = systemUpdate.start("rollback", backup="20261204T154629Z")
 
@@ -92,6 +94,7 @@ def test_AnUpdateRunsInASessionOfItsOwnAndNeverTwice(tmp_path, monkeypatch):
     assert kwargs["start_new_session"] is True and kwargs["stdin"] == subprocess.DEVNULL
     assert kwargs["env"]["SCIPION_HOME"] == str(tmp_path / "home")
     assert kwargs["env"]["PATH"].startswith(os.path.dirname(sys.executable))
+    assert "PYTHONPATH" not in kwargs["env"]
     assert started["pid"] == 4242
     with pytest.raises(ValueError, match="running already"):
         systemUpdate.start("update")

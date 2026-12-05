@@ -110,6 +110,26 @@ def test_PipErrorsAreSaidShort(monkeypatch):
                         "distribution found for foo==9"]
 
 
+def test_AnAlembicThatDoesNotRunIsSaid(monkeypatch, tmp_path):
+    # A folder named alembic on the import path hides the program: found, but it does not run
+    monkeypatch.setattr(preflight.shutil, "which", lambda name: "/env/bin/" + name)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    seen = {}
+
+    def fakeRun(args, **kwargs):
+        seen["cwd"] = kwargs.get("cwd")
+        return subprocess.CompletedProcess(args, 1, "", "Traceback…\nModuleNotFoundError: No module named "
+                                                        "'alembic.config'\n")
+
+    monkeypatch.setattr(preflight.subprocess, "run", fakeRun)
+
+    problems = preflight.checkCommands(tmp_path)
+
+    assert seen["cwd"] == str(tmp_path)
+    assert problems == ["The 'alembic' command does not run (PYTHONPATH is set: run the update without it): "
+                        "ModuleNotFoundError: No module named 'alembic.config'"]
+
+
 def test_TheUpdateStopsBeforeChangingAnythingWhenSomethingIsNotReady(tmp_path, monkeypatch):
     apiSource = tmp_path / "new"
     apiSource.mkdir()
@@ -118,7 +138,7 @@ def test_TheUpdateStopsBeforeChangingAnythingWhenSomethingIsNotReady(tmp_path, m
         encoding="utf-8")
     seen = {}
     monkeypatch.setattr(updateModule.preflight, "checkWritable", lambda paths: [])
-    monkeypatch.setattr(updateModule.preflight, "checkCommands", lambda: [])
+    monkeypatch.setattr(updateModule.preflight, "checkCommands", lambda cwd=None: [])
     monkeypatch.setattr(updateModule.preflight, "checkDatabase", lambda url: ["The database does not answer."])
     monkeypatch.setattr(updateModule.preflight, "checkGitSources",
                         lambda requirements: seen.setdefault("git", list(requirements)) and [])
