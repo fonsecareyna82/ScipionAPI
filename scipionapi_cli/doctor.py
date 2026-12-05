@@ -574,8 +574,14 @@ def _checkAlembic(repoRoot: Path) -> StatusRow:
         return _fail("Alembic", str(exc))
 
     output = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+    # Alembic's own INFO lines say nothing about the database
+    output = "\n".join(line for line in output.splitlines()
+                       if line.strip() and not line.lstrip().startswith("INFO")).strip()
 
     if proc.returncode == 0:
+        if output and "(head)" not in output:
+            return _warn("Alembic", "%s · the database is not at the latest migration: run alembic upgrade head"
+                         % output)
         return _ok("Alembic", output or "current revision available")
 
     return _fail("Alembic", output or "alembic current failed")
@@ -1147,10 +1153,9 @@ def _checkSharedEndpoint(url: str, envKey: str, label: str, deploymentMode: str)
     if deploymentMode == "multi-node":
         return _fail(label, detail)
 
-    return _warn(
-        label,
-        detail + " This is fine for single-node, but must change before adding another node.",
-    )
+    # Right on one machine: nothing to fix until another node is added
+    return _ok(label, f"{envKey} points to {host or 'an empty host'}: fine on one machine, change it before "
+                      "adding another node")
 
 
 def _readMountFsType(path: Path) -> Optional[str]:
@@ -1294,137 +1299,177 @@ def _summary(rows: List[StatusRow]) -> Tuple[int, int, int]:
     return okCount, warnCount, failCount
 
 
-def doctorCommand(strict: bool = False, full: bool = True) -> None:
-    # Run read-only environment diagnostics.
+# The checks, grouped as the report shows them
+DOCTOR_GROUPS = ("Installation", "Folders and disk", "Settings", "Database and broker", "Services",
+                 "GPU and Java")
+
+
+def _doctorGroups(repoRoot: Path, scipionHome: Path, envPath: Path, env: Dict[str, str],
+                  full: bool) -> List[Tuple[str, Any]]:
+    """(group, function returning its rows), in the order they run."""
+    envExists = envPath.exists()
+
+    def installation() -> List[StatusRow]:
+        rows = [
+            _pathExists(repoRoot / "pyproject.toml", "Repository pyproject.toml", required=True),
+            _pathExists(repoRoot / "alembic.ini", "Repository alembic.ini", required=True),
+            _pathExists(repoRoot / "app", "Repository app package", required=True),
+            _checkPythonVersion(),
+            _checkScipionCoreVersions(),
+        ]
+        rows += _checkConda(env)
+        rows += [_checkCommand("alembic", required=True), _checkCommand("psql", required=False),
+                 _checkCommand("valkey-server", required=False)]
+        for module, required in (("fastapi", True), ("uvicorn", True), ("celery", True), ("redis", True),
+                                 ("sqlalchemy", True), ("psycopg2", True), ("pyworkflow", False)):
+            rows.append(_checkImport(module, "Import %s" % module, required=required))
+        if full:
+            rows.append(_checkImport("app.backend.main", "Import app.backend.main", required=True))
+        return rows
+
+    def folders() -> List[StatusRow]:
+        return _checkFilesystem(env, scipionHome, repoRoot)
+
+    def settings() -> List[StatusRow]:
+        rows = [_pathExists(envPath, ".env file", required=False)]
+        if envExists:
+            rows += _checkRequiredEnv(env, ["SCIPION_HOME", "DATABASE_URL", "DATABASE_NAME", "DATABASE_USER",
+                                            "DATABASE_PASS", "SECRET_KEY", "BROKER_URL", "API_HOST", "API_PORT"])
+        else:
+            rows.append(_warn("Environment configuration",
+                              "Install has not been run yet. Run `scipionapi install` or `scipionapi provision`."))
+        rows += _checkOptionalEnv(env, ["CONDA_EXE", "CONDA_ACTIVATION_CMD", "SERVE_WEB", "WEB_DIST_PATH",
+                                        "WEB_API_BASE_URL", "CELERY_APP", "CELERY_LOGLEVEL",
+                                        "PROTOCOL_WORKER_CONCURRENCY"])
+        rows += _checkMultiNodeReadiness(env, scipionHome)
+        rows += _checkScipionConfig(scipionHome)
+        rows += _checkRuntimeRevisions(scipionHome)
+        rows.append(_checkRuntimeOverrides(scipionHome))
+        return rows
+
+    def database() -> List[StatusRow]:
+        if not envExists:
+            return [_warn("PostgreSQL", "Skipped because .env file is missing"),
+                    _warn("Valkey", "Skipped because .env file is missing")]
+        rows = _checkPostgres(env) + _checkValkey(env)
+        if full:
+            rows.append(_checkAlembic(repoRoot))
+        return rows
+
+    def services() -> List[StatusRow]:
+        rows = [_checkTcp(env.get("API_HOST") or "0.0.0.0", env.get("API_PORT") or "8080", "API TCP",
+                          required=False)]
+        rows.append(_checkApiHealth(env) if envExists
+                    else _warn("API health", "Skipped because .env file is missing"))
+        runDir = nodes.runDirOf(repoRoot, scipionHome)
+        if nodes.readProfile(scipionHome):
+            # A compute node runs only its protocol worker
+            rows.append(_ok("Node", "compute node %s · queue %s" % (
+                nodes.nodeName(), env.get("PROTOCOLS_CELERY_QUEUE") or nodes.DEFAULT_QUEUE)))
+        else:
+            rows.append(_checkPidFile(runDir / "api.pid", "API PID"))
+            rows.append(_checkPidFile(runDir / "worker.pid", "Plugin worker PID"))
+            # The viewers run where the API runs
+            rows.append(_checkRemoteViewers())
+            rows.append(_checkHostQueues(scipionHome))
+        rows.append(_checkPidFile(runDir / "protocol-worker.pid", "Protocol worker PID"))
+        rows.append(_checkWebDist(env) if envExists
+                    else _warn("Web dist", "Skipped because .env file is missing"))
+        return rows
+
+    def gpuAndJava() -> List[StatusRow]:
+        return [_checkJavaRuntime(scipionHome)] + _checkGpuDiagnostics()
+
+    return list(zip(DOCTOR_GROUPS, (installation, folders, settings, database, services, gpuAndJava)))
+
+
+def _runGroups(groups: List[Tuple[str, Any]]) -> List[Tuple[str, List[StatusRow]]]:
+    """Run each group's checks, with a living line saying which one runs (a check never stops the others)."""
+    results = []
+    status = _console.status("Checking…") if _HAS_RICH and _console.is_terminal else None
+    if status is not None:
+        status.start()
+    try:
+        for title, check in groups:
+            if status is not None:
+                status.update("Checking %s…" % title.lower())
+            try:
+                rows = list(check())
+            except Exception as exc:
+                rows = [_fail(title, "The check itself failed: %s" % exc)]
+            results.append((title, rows))
+    finally:
+        if status is not None:
+            status.stop()
+    return results
+
+
+def _printReport(results: List[Tuple[str, List[StatusRow]]]) -> None:
+    """One line per group; only what is not OK is listed, with its details."""
+    if not _HAS_RICH:
+        for title, rows in results:
+            okCount, warnCount, failCount = _summary(rows)
+            print("%s: %d OK, %d warnings, %d failures" % (title, okCount, warnCount, failCount), flush=True)
+            for name, state, detail in rows:
+                if state != "OK":
+                    print("  [%s] %s: %s" % (state, name, detail), flush=True)
+        return
+    table = Table.grid(padding=(0, 1))
+    table.add_column(no_wrap=True)
+    table.add_column(no_wrap=True)
+    table.add_column(overflow="fold")
+    for title, rows in results:
+        okCount, warnCount, failCount = _summary(rows)
+        if failCount:
+            mark = Text("✗", style="bold red")
+        elif warnCount:
+            mark = Text("!", style="bold yellow")
+        else:
+            mark = Text("✓", style="bold green")
+        counts = ["%d OK" % okCount] + (["%d warning%s" % (warnCount, "s" if warnCount > 1 else "")]
+                                         if warnCount else []) + (
+            ["%d failed" % failCount] if failCount else [])
+        table.add_row(mark, Text(title, style="bold"), Text(" · ".join(counts), style="dim"))
+        for name, state, detail in rows:
+            if state == "OK":
+                continue
+            style = "red" if state == "FAIL" else "yellow"
+            table.add_row("", Text("  " + ("✗" if state == "FAIL" else "!") + " " + name, style=style),
+                          Text(detail.strip()))
+    _console.print(table)
+
+
+def doctorCommand(strict: bool = False, full: bool = True, showAll: bool = False) -> None:
+    """Read-only checks of the installation. Shows what is wrong; --all lists every check."""
     repoRoot = resolveRepoRoot()
     scipionHome, envPath, env = _loadDoctorEnv(repoRoot)
 
-    rows: List[StatusRow] = []
-
-    _printPanel(
-        "ScipionAPI doctor",
-        "Read-only checks for repository, Python environment, hardware, configuration, database, broker, and runtime.",
-    )
-
-    rows.append(_pathExists(repoRoot / "pyproject.toml", "Repository pyproject.toml", required=True))
-    rows.append(_pathExists(repoRoot / "alembic.ini", "Repository alembic.ini", required=True))
-    rows.append(_pathExists(repoRoot / "app", "Repository app package", required=True))
-    rows.append(_checkPythonVersion())
-    rows.append(_checkScipionCoreVersions())
-    rows.extend(_checkConda(env))
-    envExists = envPath.exists()
-    rows.append(_pathExists(envPath, ".env file", required=False))
-
-    rows.extend(_checkFilesystem(env, scipionHome, repoRoot))
-    rows.extend(_checkMultiNodeReadiness(env, scipionHome))
-    rows.extend(_checkScipionConfig(scipionHome))
-    rows.append(_checkJavaRuntime(scipionHome))
-    rows.extend(_checkGpuDiagnostics())
-    rows.extend(_checkRuntimeRevisions(scipionHome))
-    rows.append(_checkRuntimeOverrides(scipionHome))
-
-    if envExists:
-        rows.extend(
-            _checkRequiredEnv(
-                env,
-                [
-                    "SCIPION_HOME",
-                    "DATABASE_URL",
-                    "DATABASE_NAME",
-                    "DATABASE_USER",
-                    "DATABASE_PASS",
-                    "SECRET_KEY",
-                    "BROKER_URL",
-                    "API_HOST",
-                    "API_PORT",
-                ],
-            )
-        )
+    if showAll:
+        _printPanel("ScipionAPI doctor", "Read-only checks for repository, Python environment, hardware, "
+                                         "configuration, database, broker, and runtime.")
+    results = _runGroups(_doctorGroups(repoRoot, scipionHome, envPath, env, full))
+    rows = [row for _, groupRows in results for row in groupRows]
+    if showAll:
+        _printRows(rows)
     else:
-        rows.append(
-            _warn(
-                "Environment configuration",
-                "Install has not been run yet. Run `scipionapi install` or `scipionapi provision`.",
-            )
-        )
-
-    rows.extend(
-        _checkOptionalEnv(
-            env,
-            [
-                "CONDA_EXE",
-                "CONDA_ACTIVATION_CMD",
-                "SERVE_WEB",
-                "WEB_DIST_PATH",
-                "WEB_API_BASE_URL",
-                "CELERY_APP",
-                "CELERY_LOGLEVEL",
-                "PROTOCOL_WORKER_CONCURRENCY",
-            ],
-        )
-    )
-
-    rows.append(_checkCommand("alembic", required=True))
-    rows.append(_checkCommand("psql", required=False))
-    rows.append(_checkCommand("valkey-server", required=False))
-
-    rows.append(_checkImport("fastapi", "Import fastapi", required=True))
-    rows.append(_checkImport("uvicorn", "Import uvicorn", required=True))
-    rows.append(_checkImport("celery", "Import celery", required=True))
-    rows.append(_checkImport("redis", "Import redis", required=True))
-    rows.append(_checkImport("sqlalchemy", "Import sqlalchemy", required=True))
-    rows.append(_checkImport("psycopg2", "Import psycopg2", required=True))
-    rows.append(_checkImport("pyworkflow", "Import pyworkflow", required=False))
-
-    if envExists:
-        rows.extend(_checkPostgres(env))
-        rows.extend(_checkValkey(env))
-    else:
-        rows.append(_warn("PostgreSQL", "Skipped because .env file is missing"))
-        rows.append(_warn("Valkey", "Skipped because .env file is missing"))
-
-    apiHost = env.get("API_HOST") or "0.0.0.0"
-    apiPort = env.get("API_PORT") or "8080"
-    rows.append(_checkTcp(apiHost, apiPort, "API TCP", required=False))
-
-    if envExists:
-        rows.append(_checkApiHealth(env))
-    else:
-        rows.append(_warn("API health", "Skipped because .env file is missing"))
-
-    runDir = nodes.runDirOf(repoRoot, scipionHome)
-    if nodes.readProfile(scipionHome):
-        # A compute node runs only its protocol worker
-        rows.append(_ok("Node", "compute node %s · queue %s" % (
-            nodes.nodeName(), env.get("PROTOCOLS_CELERY_QUEUE") or nodes.DEFAULT_QUEUE)))
-    else:
-        rows.append(_checkPidFile(runDir / "api.pid", "API PID"))
-        rows.append(_checkPidFile(runDir / "worker.pid", "Plugin worker PID"))
-        # The viewers run where the API runs
-        rows.append(_checkRemoteViewers())
-        rows.append(_checkHostQueues(scipionHome))
-    rows.append(_checkPidFile(runDir / "protocol-worker.pid", "Protocol worker PID"))
-
-    if envExists:
-        rows.append(_checkWebDist(env))
-    else:
-        rows.append(_warn("Web dist", "Skipped because .env file is missing"))
-
-    if full:
-        rows.append(_checkImport("app.backend.main", "Import app.backend.main", required=True))
-        rows.append(_checkAlembic(repoRoot))
-
-    _printRows(rows)
+        _printReport(results)
 
     okCount, warnCount, failCount = _summary(rows)
-    summaryText = f"OK={okCount}  WARN={warnCount}  FAIL={failCount}"
-
     if failCount:
-        _printPanel("Doctor completed with failures", summaryText)
+        title, style = "%d check%s failed" % (failCount, "s" if failCount > 1 else ""), "red"
     elif warnCount:
-        _printPanel("Doctor completed with warnings", summaryText)
+        title, style = "Working, with %d warning%s" % (warnCount, "s" if warnCount > 1 else ""), "yellow"
     else:
-        _printPanel("Doctor completed successfully", summaryText)
+        title, style = "Everything is fine", "green"
+    body = "%d checks: %d OK, %d warnings, %d failed" % (len(rows), okCount, warnCount, failCount)
+    if not showAll:
+        body += "\nEvery check with its details: scipionapi doctor --all"
+    if _HAS_RICH:
+        mark = "✗" if failCount else ("!" if warnCount else "✓")
+        _console.print(Panel(body, title="%s %s" % (mark, title), title_align="left", border_style=style,
+                             expand=False))
+    else:
+        _printPanel(title, body)
 
     if strict and failCount:
         raise SystemExit(1)

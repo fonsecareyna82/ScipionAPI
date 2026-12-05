@@ -612,3 +612,44 @@ def test_StartDetachedProcessRotatesABigLogAndNamesItToTheService(tmp_path, monk
     assert seen["env"]["SCIPIONAPI_LOG_FILE"] == str(logPath)
     assert logPath.stat().st_size == 0
     assert (tmp_path / "celery.log.1").stat().st_size == 2 * 1024 * 1024
+
+
+def _shortStatusText(monkeypatch, services, web):
+    from rich.console import Console
+
+    console = Console(record=True, width=120, force_terminal=False)
+    monkeypatch.setattr(runtimeModule, "console", console)
+    import scipionapi_cli.shell as shellModule
+
+    monkeypatch.setattr(shellModule, "machineUrl", lambda port, path="/": "http://server.example.org:%s/" % port)
+    runtimeModule._printShortStatus(services, web, {"API_PORT": "8080",
+                                                    "SCIPIONAPI_LAST_UPDATE_AT": "20261205T170958Z"},
+                                    runtimeModule.Path("/x/logs"))
+    return console.export_text()
+
+
+def test_TheShortStatusSaysEverythingRunsInAFewLines(monkeypatch):
+    text = _shortStatusText(monkeypatch, [
+        ("API", "RUNNING", "01:04:23", "port 8080", True),
+        ("Protocol worker", "RUNNING", "2-03:00:00", "12 at a time", True),
+    ], (True, "HTTP 200"))
+
+    assert "ScipionWeb is running" in text
+    assert "running · up 1 h 04 min · port 8080" in text
+    assert "up 2 days 3 h · 12 at a time" in text
+    assert "http://server.example.org:8080/" in text
+    assert "updated 2026-12-05 17:09 UTC" in text
+
+
+def test_TheShortStatusSaysWhatIsDownAndHowToStartIt(monkeypatch):
+    text = _shortStatusText(monkeypatch, [
+        ("API", "RUNNING", "00:40", "not answering on port 8080", False),
+        ("Plugin worker", "STOPPED", None, "", True),
+    ], (False, "connection refused"))
+
+    assert "ScipionWeb is partly running" in text
+    assert "stopped · start it with: scipionapi start" in text
+    assert "not answering (connection refused)" in text
+
+    stopped = _shortStatusText(monkeypatch, [("API", "STOPPED", None, "", True)], None)
+    assert "ScipionWeb is stopped" in stopped

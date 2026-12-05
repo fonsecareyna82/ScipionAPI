@@ -456,7 +456,7 @@ def test_DeploymentModeWarnsOnUnrecognizedValue(monkeypatch):
     assert "cluster" in warning[2]
 
 
-def test_SharedEndpointWarnsOnLoopbackForSingleNode():
+def test_SharedEndpointOnLoopbackIsRightForSingleNode():
     row = doctor._checkSharedEndpoint(
         "redis://localhost:6379/0",
         "BROKER_URL",
@@ -464,8 +464,8 @@ def test_SharedEndpointWarnsOnLoopbackForSingleNode():
         "single-node",
     )
 
-    assert row[1] == "WARN"
-    assert "localhost" in row[2]
+    assert row[1] == "OK"
+    assert "localhost" in row[2] and "before adding another node" in row[2]
 
 
 def test_SharedEndpointFailsOnLoopbackForMultiNode():
@@ -614,3 +614,44 @@ def test_TheDoctorTellsWhenTheSchedulerIsNotSetUp(tmp_path, monkeypatch):
                         if command in ("sbatch", "squeue", "sinfo") else None)
     row = doctor._checkHostQueues(tmp_path)
     assert "not set up" in str(row) and "Detect" in str(row)
+
+
+def _recordingConsole(monkeypatch):
+    from rich.console import Console
+
+    console = Console(record=True, width=120, force_terminal=False)
+    monkeypatch.setattr(doctor, "_console", console)
+    monkeypatch.setattr(doctor, "_HAS_RICH", True)
+    return console
+
+
+def test_TheReportListsOnlyWhatIsNotOkByGroup(monkeypatch):
+    console = _recordingConsole(monkeypatch)
+    results = doctor._runGroups([
+        ("Installation", lambda: [doctor._ok("Python", "3.11"), doctor._ok("Conda", "found")]),
+        ("GPU and Java", lambda: [doctor._fail("Java runtime", "SCIPION_JAVA_HOME is not configured"),
+                                  doctor._warn("CUDA toolkit", "nvcc not found")]),
+        ("Services", lambda: 1 / 0),
+    ])
+
+    doctor._printReport(results)
+    text = console.export_text()
+
+    assert "Installation" in text and "2 OK" in text
+    assert "Python" not in text  # what is OK is only counted
+    assert "Java runtime" in text and "SCIPION_JAVA_HOME is not configured" in text
+    assert "1 warning · 1 failed" in text
+    # A check that breaks is a failure of its group, the others still run
+    assert "The check itself failed" in text
+
+
+def test_AlembicSaysWhenTheDatabaseIsBehindWithoutItsInfoLines(monkeypatch):
+    import subprocess
+
+    monkeypatch.setattr(doctor, "runCmd", lambda *args, **kwargs: subprocess.CompletedProcess(
+        args, 0, "INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nb4d8e2f6a913\n", ""))
+
+    name, state, detail = doctor._checkAlembic(doctor.Path("."))
+
+    assert state == "WARN" and "INFO" not in detail
+    assert detail.startswith("b4d8e2f6a913") and "alembic upgrade head" in detail

@@ -764,9 +764,15 @@ def status(
         "--queue",
         help=_QUEUE_HELP,
     ),
+    verbose: bool = typer.Option(
+        False,
+        "--verbose",
+        "-v",
+        help="Show each service in detail (pids, files, health checks).",
+    ),
 ) -> None:
     # showRuntimeStatus
-    statusCommand(_validateRole(role), queue=queue)
+    statusCommand(_validateRole(role), queue=queue, verbose=verbose)
 
 
 @app.command(
@@ -802,9 +808,14 @@ def doctor(
         help="Run heavier checks such as importing the FastAPI app and checking Alembic.",
         show_default=True,
     ),
+    showAll: bool = typer.Option(
+        False,
+        "--all",
+        help="List every check with its details (by default only what is not OK is listed).",
+    ),
 ) -> None:
     # runDoctorDiagnostics
-    doctorCommand(strict=strict, full=full)
+    doctorCommand(strict=strict, full=full, showAll=showAll)
 
 
 @app.command(

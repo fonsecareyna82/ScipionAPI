@@ -1254,7 +1254,81 @@ def restartCommand(role: str = DEFAULT_ROLE, queue: Optional[str] = None) -> Non
     _printSuccess("Restart completed.")
 
 
-def statusCommand(role: str = DEFAULT_ROLE, queue: Optional[str] = None) -> None:
+def _formatUpdateStamp(value: str) -> str:
+    """20261205T170958Z -> 2026-12-05 17:09 UTC (the value as it is when it is not that)."""
+    import re
+
+    match = re.match(r"^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})", value or "")
+    if not match:
+        return value or ""
+    return "%s-%s-%s %s:%s UTC" % match.groups()
+
+
+def _readableUptime(value: Optional[str]) -> str:
+    """ps's elapsed time ([[dd-]hh:]mm:ss) in words: 3 days 2 h, 1 h 04 min, 12 min, 40 s."""
+    import re
+
+    match = re.match(r"^\s*(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)\s*$", value or "")
+    if not match:
+        return (value or "").strip()
+    days, hours, minutes, seconds = (int(part or 0) for part in match.groups())
+    if days:
+        return "%d day%s %d h" % (days, "s" if days > 1 else "", hours)
+    if hours:
+        return "%d h %02d min" % (hours, minutes)
+    if minutes:
+        return "%d min" % minutes
+    return "%d s" % seconds
+
+
+def _printShortStatus(services: List[Tuple[str, str, Optional[str], str, bool]], web: Optional[Tuple[bool, str]],
+                      env: Dict[str, str], logsDir: Path) -> None:
+    """A few lines: each service, the web's address, the version and the logs."""
+    from scipionapi_cli.shell import machineUrl
+    from scipionapi_cli.version import SCIPIONAPI_RELEASE_TAG
+
+    table = Table.grid(padding=(0, 2))
+    table.add_column(no_wrap=True)
+    table.add_column(no_wrap=True)
+    table.add_column(overflow="fold")
+    running = 0
+    problems = 0
+    for name, state, uptime, note, answers in services:
+        if state == "RUNNING":
+            running += 1
+            words = ["running"] + (["up " + _readableUptime(uptime)] if uptime else []) + ([note] if note else [])
+            mark = Text("✓", style="bold green") if answers else Text("!", style="bold yellow")
+            problems += 0 if answers else 1
+        else:
+            words = [state.lower()] + (["start it with: scipionapi start"] if state == "STOPPED" else
+                                       ["its pid file is left from before: scipionapi start"])
+            mark = Text("✗", style="bold red")
+            problems += 1
+        table.add_row(mark, Text(name, style="bold"), " · ".join(words))
+    if web is not None:
+        answers, detail = web
+        address = machineUrl(env.get("API_PORT") or "8080")
+        problems += 0 if answers else 1
+        table.add_row(Text("✓", style="bold green") if answers else Text("✗", style="bold red"),
+                      Text("Web", style="bold"), address if answers else "%s · not answering (%s)" % (address, detail))
+    version = SCIPIONAPI_RELEASE_TAG
+    updatedAt = _formatUpdateStamp(env.get("SCIPIONAPI_LAST_UPDATE_AT") or "")
+    table.add_row("", Text("Version", style="bold"), version + (" · updated " + updatedAt if updatedAt else ""))
+    table.add_row("", Text("Logs", style="bold"), str(logsDir))
+
+    if services and running == 0:
+        title, style = "✗ ScipionWeb is stopped", "red"
+    elif problems:
+        title, style = "! ScipionWeb is partly running", "yellow"
+    else:
+        title, style = "✓ ScipionWeb is running", "green"
+    console.print(Panel(table, title=title, title_align="left", border_style=style, expand=False))
+    console.print(Text("Each service in detail: scipionapi status --verbose · checks: scipionapi doctor",
+                       style="dim"))
+
+
+def statusCommand(role: str = DEFAULT_ROLE, queue: Optional[str] = None, verbose: bool = False) -> None:
+    """Whether the services run, in a few lines; --verbose shows each service's table."""
     # statusApiAndWorkers
     role = _nodeRole(normalizeRole(role))
 
@@ -1285,20 +1359,25 @@ def statusCommand(role: str = DEFAULT_ROLE, queue: Optional[str] = None) -> None
     docsUrl = _docsUrl(env)
     webUrl = _webUrl(env)
 
-    _printPanel("Scipion API service status")
-    _printKeyValueTable(
-        "Environment",
-        [
-            ("Role", role),
-            ("Repo root", repoRoot),
-            ("SCIPION_HOME", _resolveScipionHome(repoRoot)),
-            ("Env file", envPath),
-            ("PID directory", runDir),
-            ("Logs directory", logsDir),
-        ],
-    )
+    if verbose:
+        _printPanel("Scipion API service status")
+    if verbose:
+        _printKeyValueTable(
+            "Environment",
+            [
+                ("Role", role),
+                ("Repo root", repoRoot),
+                ("SCIPION_HOME", _resolveScipionHome(repoRoot)),
+                ("Env file", envPath),
+                ("PID directory", runDir),
+                ("Logs directory", logsDir),
+            ],
+        )
 
     summaryRows: List[Tuple[str, Any]] = []
+    # (name, state, uptime, note, answers) of each service, and (answers, detail) of the web, for the short view
+    services: List[Tuple[str, str, Optional[str], str, bool]] = []
+    web: Optional[Tuple[bool, str]] = None
 
     if _roleIncludes(role, "api"):
         apiState, apiPid = _describePidState(apiPidPath)
@@ -1306,49 +1385,55 @@ def statusCommand(role: str = DEFAULT_ROLE, queue: Optional[str] = None) -> None
         apiTcpOk = _tcpReachable(apiHost, apiPort)
         docsHttpOk, docsHttpDetail = _httpCheck(docsUrl)
 
-        _printServiceStatusTable(
-            "API service",
-            [
-                ("State", apiState),
-                ("PID", apiPid if apiPid is not None else "-"),
-                ("Uptime", apiUptime or "-"),
-                ("Host", apiHost),
-                ("Port", apiPort),
-                ("PID file", apiPidPath),
-                ("Log file", appLogPath),
-                ("TCP check", "OK" if apiTcpOk else "FAILED"),
-                ("Docs URL", docsUrl),
-                ("HTTP docs check", f"OK ({docsHttpDetail})" if docsHttpOk else f"FAILED ({docsHttpDetail})"),
-            ],
-        )
+        if verbose:
+            _printServiceStatusTable(
+                "API service",
+                [
+                    ("State", apiState),
+                    ("PID", apiPid if apiPid is not None else "-"),
+                    ("Uptime", apiUptime or "-"),
+                    ("Host", apiHost),
+                    ("Port", apiPort),
+                    ("PID file", apiPidPath),
+                    ("Log file", appLogPath),
+                    ("TCP check", "OK" if apiTcpOk else "FAILED"),
+                    ("Docs URL", docsUrl),
+                    ("HTTP docs check", f"OK ({docsHttpDetail})" if docsHttpOk else f"FAILED ({docsHttpDetail})"),
+                ],
+            )
 
         summaryRows.append(("API", apiState if apiPid is None else f"{apiState} (pid={apiPid})"))
+        services.append(("API", apiState, apiUptime,
+                         f"port {apiPort}" if apiTcpOk else f"not answering on port {apiPort}", apiTcpOk))
         summaryRows.append(("Docs", docsUrl))
 
         if webUrl:
             webHttpOk, webHttpDetail = _httpCheck(webUrl)
             summaryRows.append(("Web", f"{webUrl} [{'OK' if webHttpOk else 'FAILED'}: {webHttpDetail}]"))
+            web = (webHttpOk, webHttpDetail)
 
     if _roleIncludes(role, "plugins"):
         workerState, workerPid = _describePidState(workerPidPath)
         workerUptime = _getProcessElapsedTime(workerPid) if workerPid is not None and workerState == "RUNNING" else None
 
-        _printServiceStatusTable(
-            "Plugin worker service",
-            [
-                ("State", workerState),
-                ("PID", workerPid if workerPid is not None else "-"),
-                ("Uptime", workerUptime or "-"),
-                ("Celery app", celeryApp),
-                ("Log level", celeryLogLevel),
-                ("Concurrency", 1),
-                ("Queue", "plugins"),
-                ("PID file", workerPidPath),
-                ("Log file", celeryLogPath),
-            ],
-        )
+        if verbose:
+            _printServiceStatusTable(
+                "Plugin worker service",
+                [
+                    ("State", workerState),
+                    ("PID", workerPid if workerPid is not None else "-"),
+                    ("Uptime", workerUptime or "-"),
+                    ("Celery app", celeryApp),
+                    ("Log level", celeryLogLevel),
+                    ("Concurrency", 1),
+                    ("Queue", "plugins"),
+                    ("PID file", workerPidPath),
+                    ("Log file", celeryLogPath),
+                ],
+            )
 
         summaryRows.append(("Plugin worker", workerState if workerPid is None else f"{workerState} (pid={workerPid})"))
+        services.append(("Plugin worker", workerState, workerUptime, "", True))
 
     if _roleIncludes(role, "protocols"):
         protocolWorkerState, protocolWorkerPid = _describePidState(protocolWorkerPidPath)
@@ -1358,20 +1443,21 @@ def statusCommand(role: str = DEFAULT_ROLE, queue: Optional[str] = None) -> None
             else None
         )
 
-        _printServiceStatusTable(
-            "Protocol worker service",
-            [
-                ("State", protocolWorkerState),
-                ("PID", protocolWorkerPid if protocolWorkerPid is not None else "-"),
-                ("Uptime", protocolWorkerUptime or "-"),
-                ("Celery app", celeryApp),
-                ("Log level", celeryLogLevel),
-                ("Concurrency", protocolWorkerConcurrency),
-                ("Queue", protocolsQueueName),
-                ("PID file", protocolWorkerPidPath),
-                ("Log file", protocolCeleryLogPath),
-            ],
-        )
+        if verbose:
+            _printServiceStatusTable(
+                "Protocol worker service",
+                [
+                    ("State", protocolWorkerState),
+                    ("PID", protocolWorkerPid if protocolWorkerPid is not None else "-"),
+                    ("Uptime", protocolWorkerUptime or "-"),
+                    ("Celery app", celeryApp),
+                    ("Log level", celeryLogLevel),
+                    ("Concurrency", protocolWorkerConcurrency),
+                    ("Queue", protocolsQueueName),
+                    ("PID file", protocolWorkerPidPath),
+                    ("Log file", protocolCeleryLogPath),
+                ],
+            )
 
         summaryRows.append(
             (
@@ -1379,8 +1465,15 @@ def statusCommand(role: str = DEFAULT_ROLE, queue: Optional[str] = None) -> None
                 protocolWorkerState if protocolWorkerPid is None else f"{protocolWorkerState} (pid={protocolWorkerPid})",
             )
         )
+        services.append(("Protocol worker", protocolWorkerState, protocolWorkerUptime,
+                         f"{protocolWorkerConcurrency} at a time" + (
+                             f" · queue {protocolsQueueName}" if protocolsQueueName != "protocols" else ""),
+                         True))
 
-    _printSummaryTable(summaryRows)
+    if verbose:
+        _printSummaryTable(summaryRows)
+    else:
+        _printShortStatus(services, web, env, logsDir)
 
 
 def logsCommand(role: str = DEFAULT_ROLE) -> None:
