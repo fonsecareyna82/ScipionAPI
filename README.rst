@@ -564,8 +564,9 @@ checks (importing the FastAPI app, Alembic).
 
 ``--fix`` repairs what can be repaired on the installation itself: missing
 folders, pid files left by processes that are gone, missing ``scipion.conf`` or
-``hosts.conf``, and Java (``SCIPION_JAVA_HOME`` set to the environment's Java,
-installing OpenJDK 21 there first when it has none). It says what it will do
+``hosts.conf``, and Java (``SCIPION_JAVA_HOME`` set to a Java 21+: the
+environment's, else the machine's, else OpenJDK 21 installed in the
+environment). It says what it will do
 and asks first (``--yes`` does not ask), then checks again. It never changes
 the database, the services or the machine: for those it says what to run.
 

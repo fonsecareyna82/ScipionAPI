@@ -48,6 +48,7 @@ def test_JavaIsSetToTheEnvironmentsReplacingABrokenOne(tmp_path, monkeypatch):
     conf = context.scipionHome / "config" / "scipion.conf"
     conf.write_text("[PYWORKFLOW]\nCONDA_ACTIVATION_CMD = x\nSCIPION_JAVA_HOME = %s\n" % oldJdk)
     monkeypatch.setattr(install, "_resolveManagedJavaHome", lambda: jdk)
+    monkeypatch.setattr(doctorFix, "_javaVersion", lambda javaHome: 21)
 
     fixes = doctorFix.plan([("Java runtime", "FAIL", "Java 11 detected; Java 21+ is required")], context)
     doctorFix.apply(fixes, lambda what, done: None)
@@ -79,27 +80,63 @@ def test_WhatCannotBeRepairedHereSaysWhatToDo():
     assert doctorFix.hint("Python", "OK", "3.11") == ""
 
 
-def test_WithoutJavaInTheEnvironmentItIsInstalledFirst(tmp_path, monkeypatch):
+def _fakeJdk(path):
+    (path / "bin").mkdir(parents=True)
+    (path / "bin" / "java").write_text("")
+    (path / "bin" / "java").chmod(0o755)
+    return path
+
+
+def test_TheMachinesJavaIsUsedWhenTheEnvironmentHasNone(tmp_path, monkeypatch):
+    # The servers' case: java 21 from the system packages, none in the environment
+    context = _context(tmp_path)
+    conf = context.scipionHome / "config" / "scipion.conf"
+    conf.write_text("[PYWORKFLOW]\n")
+    systemJdk = _fakeJdk(tmp_path / "usr" / "lib" / "jvm" / "java-21")
+    (tmp_path / "usr" / "bin").mkdir(parents=True)
+    (tmp_path / "usr" / "bin" / "java").symlink_to(systemJdk / "bin" / "java")
+    monkeypatch.setattr(install, "_resolveManagedJavaHome", lambda: None)
+    monkeypatch.setattr(doctorFix.shutil, "which", lambda name: str(tmp_path / "usr" / "bin" / "java"))
+    monkeypatch.setattr(doctorFix, "_javaVersion", lambda javaHome: 21)
+
+    fixes = doctorFix.plan([("Java runtime", "FAIL", "SCIPION_JAVA_HOME is not configured in scipion.conf")],
+                           context)
+    assert fixes[0].what == "Set SCIPION_JAVA_HOME in scipion.conf to the Java 21+ found (%s)" % systemJdk
+    assert doctorFix.apply(fixes, lambda what, done: None) == 0
+    assert "SCIPION_JAVA_HOME = %s" % systemJdk in conf.read_text()
+
+
+def test_AnOldJavaOnTheMachineIsNotUsed(tmp_path, monkeypatch):
+    oldJdk = _fakeJdk(tmp_path / "jdk11")
+    monkeypatch.setattr(install, "_resolveManagedJavaHome", lambda: None)
+    monkeypatch.setattr(doctorFix.shutil, "which", lambda name: str(oldJdk / "bin" / "java"))
+    monkeypatch.setattr(doctorFix, "_javaVersion", lambda javaHome: 11)
+
+    assert doctorFix.findJavaHome() is None
+
+
+def test_WithoutAnyJavaItIsInstalledInTheEnvironment(tmp_path, monkeypatch):
+    import subprocess
     import sys
 
-    import scipionapi_cli.bootstrap as bootstrap
     import scipionapi_cli.doctor as doctor
 
     context = _context(tmp_path)
     conf = context.scipionHome / "config" / "scipion.conf"
     conf.write_text("[PYWORKFLOW]\n")
     jdk = tmp_path / "env"
-    installed = []
-    monkeypatch.setattr(install, "_resolveManagedJavaHome", lambda: jdk if installed else None)
+    ran = []
+    monkeypatch.setattr(doctorFix, "findJavaHome", lambda: None)
+    monkeypatch.setattr(install, "_resolveManagedJavaHome", lambda: jdk if ran else None)
     monkeypatch.setattr(doctor, "_resolveCondaExe", lambda env: "/conda/bin/conda")
-    monkeypatch.setattr(bootstrap, "_ensureJavaRuntime",
-                        lambda condaExe, envName: installed.append((condaExe, envName)) or 21)
-    (jdk / "bin").mkdir(parents=True)
+    monkeypatch.setattr(doctorFix.subprocess, "run",
+                        lambda args, **kwargs: ran.append(args) or subprocess.CompletedProcess(args, 0, "", ""))
 
     fixes = doctorFix.plan([("Java runtime", "FAIL", "SCIPION_JAVA_HOME is not configured in scipion.conf")],
                            context)
     assert fixes[0].what.startswith("Install Java 21")
     assert doctorFix.apply(fixes, lambda what, done: None) == 0
 
-    assert installed == [("/conda/bin/conda", Path(sys.prefix).name)]
+    # Into this environment itself, whatever java the PATH has
+    assert ran == [["/conda/bin/conda", "install", "-y", "-p", sys.prefix, "-c", "conda-forge", "openjdk=21"]]
     assert "SCIPION_JAVA_HOME = %s" % jdk in conf.read_text()

@@ -5,7 +5,10 @@ database, the services and the machine are never changed: for those it says what
 """
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,35 +56,73 @@ def hint(name: str, state: str, detail: str) -> str:
     return ""
 
 
+MIN_JAVA = 21
+
+
+def _javaVersion(javaHome: Path) -> Optional[int]:
+    from scipionapi_cli.bootstrap import _parseJavaMajorVersion
+
+    try:
+        proc = subprocess.run([str(javaHome / "bin" / "java"), "-version"], capture_output=True, text=True,
+                              timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return _parseJavaMajorVersion((proc.stdout or "") + "\n" + (proc.stderr or "")) if proc.returncode == 0 else None
+
+
+def findJavaHome() -> Optional[Path]:
+    """A Java 21+ to use: this environment's first, else the machine's (the java on the PATH, its real folder)."""
+    from scipionapi_cli import install
+
+    candidates = [install._resolveManagedJavaHome()]
+    onPath = shutil.which("java")
+    if onPath:
+        candidates.append(Path(os.path.realpath(onPath)).parent.parent)
+    for javaHome in candidates:
+        if javaHome is not None and (javaHome / "bin" / "java").is_file() and (_javaVersion(javaHome) or 0) >= MIN_JAVA:
+            return javaHome
+    return None
+
+
+def _installJava(context: Context) -> Path:
+    """OpenJDK 21 into this environment itself (conda), for a machine without a Java 21+."""
+    from scipionapi_cli import doctor, install
+
+    condaExe = doctor._resolveCondaExe(context.env)
+    if not condaExe:
+        raise RuntimeError("conda was not found to install Java; run scipionapi bootstrap")
+    proc = subprocess.run([condaExe, "install", "-y", "-p", sys.prefix, "-c", "conda-forge", "openjdk=%d" % MIN_JAVA],
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        lines = [line for line in (proc.stderr or proc.stdout or "").splitlines() if line.strip()]
+        raise RuntimeError("conda could not install openjdk: %s" % (lines[-1] if lines else "no output"))
+    javaHome = install._resolveManagedJavaHome()
+    if javaHome is None:
+        raise RuntimeError("openjdk was installed but there is no java in %s/bin" % sys.prefix)
+    return javaHome
+
+
 def _javaFix(context: Context) -> Optional[Fix]:
     from scipionapi_cli import install
 
     configPath = context.scipionHome / "config" / "scipion.conf"
-    envJava = install._resolveManagedJavaHome()
+    if not configPath.exists():
+        return None  # the config files' fix comes first; the next doctor sees Java
+    found = findJavaHome()
 
     def setJavaHome() -> None:
-        javaHome = install._resolveManagedJavaHome()
-        if javaHome is None:
-            from scipionapi_cli import bootstrap, doctor
-
-            condaExe = doctor._resolveCondaExe(context.env)
-            if not condaExe:
-                raise RuntimeError("conda was not found to install Java; run scipionapi bootstrap")
-            bootstrap._ensureJavaRuntime(condaExe, Path(sys.prefix).name)
-            javaHome = install._resolveManagedJavaHome()
-            if javaHome is None:
-                raise RuntimeError("Java was installed but is not in %s" % sys.prefix)
+        javaHome = found or _installJava(context)
         # The one configured is replaced (it is missing, old or broken: that is why it failed)
         text = configPath.read_text(encoding="utf-8")
         kept = [line for line in text.splitlines() if not re.match(r"(?i)^\s*SCIPION_JAVA_HOME\s*=", line)]
         configPath.write_text("\n".join(kept) + ("\n" if text.endswith("\n") else ""), encoding="utf-8")
         install._ensureScipionJavaHome(configPath, javaHome)
 
-    if not configPath.exists():
-        return None  # the config files' fix comes first; the next doctor sees Java
-    if envJava is not None:
-        return Fix("Set SCIPION_JAVA_HOME in scipion.conf to this environment's Java (%s)" % envJava, setJavaHome)
-    return Fix("Install Java 21 in this environment (conda, openjdk) and set SCIPION_JAVA_HOME to it", setJavaHome)
+    if found is not None:
+        return Fix("Set SCIPION_JAVA_HOME in scipion.conf to the Java %d+ found (%s)" % (MIN_JAVA, found),
+                   setJavaHome)
+    return Fix("Install Java %d in this environment (conda, openjdk) and set SCIPION_JAVA_HOME to it" % MIN_JAVA,
+               setJavaHome)
 
 
 def plan(rows, context: Context) -> List[Fix]:

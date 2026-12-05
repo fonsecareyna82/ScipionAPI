@@ -1508,7 +1508,8 @@ def doctorCommand(strict: bool = False, full: bool = True, showAll: bool = False
         title, style = "Working, with %d warning%s" % (warnCount, "s" if warnCount > 1 else ""), "yellow"
     else:
         title, style = "Everything is fine", "green"
-    body = "%d checks: %d OK, %d warnings, %d failed" % (len(rows), okCount, warnCount, failCount)
+    body = "%d checks: %d OK, %d warning%s, %d failed" % (len(rows), okCount, warnCount,
+                                                           "" if warnCount == 1 else "s", failCount)
     if repairable:
         body += "\nSome can be repaired here: scipionapi doctor --fix"
     if not showAll:
