@@ -419,6 +419,9 @@ Start/stop/restart/status/logs (detached uvicorn + plugin/protocol Celery worker
     ./scripts/scipionapi status
     ./scripts/scipionapi logs
 
+``status`` says in a few lines whether each service runs and where the web is;
+``status --verbose`` shows each service in detail (pids, files, health checks).
+
 Provision (recommended “do everything”):
 
 ::
@@ -554,8 +557,21 @@ runtime services):
 
     ./scripts/scipionapi doctor
 
-Use ``--strict`` to exit with code 1 when failures are detected, or
-``--quick`` to skip heavier checks (importing the FastAPI app, Alembic).
+It prints one line per group of checks and lists only what is not OK, with what
+to do about it. ``--all`` lists every check with its details. Use ``--strict``
+to exit with code 1 when failures are detected, or ``--quick`` to skip heavier
+checks (importing the FastAPI app, Alembic).
+
+``--fix`` repairs what can be repaired on the installation itself: missing
+folders, pid files left by processes that are gone, missing ``scipion.conf`` or
+``hosts.conf``, and Java (``SCIPION_JAVA_HOME`` set to the environment's Java,
+installing OpenJDK 21 there first when it has none). It says what it will do
+and asks first (``--yes`` does not ask), then checks again. It never changes
+the database, the services or the machine: for those it says what to run.
+
+::
+
+    ./scripts/scipionapi doctor --fix
 
 Show the installed CLI version:
 

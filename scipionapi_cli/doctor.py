@@ -39,7 +39,7 @@ from urllib.parse import urlparse
 from urllib.request import urlopen
 
 from scipionapi_cli.envfile import exportEnvToOs, readEnvFile
-from scipionapi_cli import nodes
+from scipionapi_cli import doctor_fix, nodes
 from scipionapi_cli.shell import resolveRepoRoot, runCmd
 from configparser import RawConfigParser
 from scipionapi_cli.bootstrap import _parseJavaMajorVersion
@@ -1413,6 +1413,9 @@ def _printReport(results: List[Tuple[str, List[StatusRow]]]) -> None:
             for name, state, detail in rows:
                 if state != "OK":
                     print("  [%s] %s: %s" % (state, name, detail), flush=True)
+                    toDo = doctor_fix.hint(name, state, detail)
+                    if toDo:
+                        print("      -> " + toDo, flush=True)
         return
     table = Table.grid(padding=(0, 1))
     table.add_column(no_wrap=True)
@@ -1436,11 +1439,48 @@ def _printReport(results: List[Tuple[str, List[StatusRow]]]) -> None:
             style = "red" if state == "FAIL" else "yellow"
             table.add_row("", Text("  " + ("✗" if state == "FAIL" else "!") + " " + name, style=style),
                           Text(detail.strip()))
+            toDo = doctor_fix.hint(name, state, detail)
+            if toDo:
+                table.add_row("", "", Text("→ " + toDo, style="cyan"))
     _console.print(table)
 
 
-def doctorCommand(strict: bool = False, full: bool = True, showAll: bool = False) -> None:
-    """Read-only checks of the installation. Shows what is wrong; --all lists every check."""
+def _say(text: str, style: str = "") -> None:
+    if _HAS_RICH:
+        _console.print(Text(text, style=style))
+    else:
+        print(text, flush=True)
+
+
+def _repair(results: List[Tuple[str, List[StatusRow]]], context: "doctor_fix.Context", yes: bool) -> bool:
+    """Make the repairs the problems found have, after saying them (and asking, unless yes). True when any was
+    made, so the checks run again."""
+    rows = [row for _, groupRows in results for row in groupRows]
+    fixes = doctor_fix.plan(rows, context)
+    if not fixes:
+        _say("Nothing here that --fix can repair." + (
+            " What is left is to do by hand (→ above)." if any(state != "OK" for _, state, _ in rows) else ""),
+            "bold")
+        return False
+    _say("--fix will:", "bold")
+    for fix in fixes:
+        _say("  • " + fix.what)
+    if not yes:
+        import typer
+
+        if not typer.confirm("Go ahead?", default=True):
+            _say("Nothing was changed.")
+            return False
+    failed = doctor_fix.apply(fixes, lambda what, done: _say(("  ✓ " if done else "  ✗ ") + what,
+                                                             "green" if done else "red"))
+    _say("Repaired %d of %d. Checking again…" % (len(fixes) - failed, len(fixes)), "bold")
+    return True
+
+
+def doctorCommand(strict: bool = False, full: bool = True, showAll: bool = False, fix: bool = False,
+                  yes: bool = False) -> None:
+    """Read-only checks of the installation. Shows what is wrong; --all lists every check; --fix repairs what
+    can be repaired here (folders, pid files left behind, Scipion's config and Java) after asking."""
     repoRoot = resolveRepoRoot()
     scipionHome, envPath, env = _loadDoctorEnv(repoRoot)
 
@@ -1448,11 +1488,18 @@ def doctorCommand(strict: bool = False, full: bool = True, showAll: bool = False
         _printPanel("ScipionAPI doctor", "Read-only checks for repository, Python environment, hardware, "
                                          "configuration, database, broker, and runtime.")
     results = _runGroups(_doctorGroups(repoRoot, scipionHome, envPath, env, full))
-    rows = [row for _, groupRows in results for row in groupRows]
     if showAll:
-        _printRows(rows)
+        _printRows([row for _, groupRows in results for row in groupRows])
     else:
         _printReport(results)
+    rows = [row for _, groupRows in results for row in groupRows]
+    context = doctor_fix.Context(repoRoot=repoRoot, scipionHome=scipionHome,
+                                 runDir=nodes.runDirOf(repoRoot, scipionHome), env=env)
+    if fix and _repair(results, context, yes):
+        results = _runGroups(_doctorGroups(repoRoot, scipionHome, envPath, env, full))
+        _printReport(results)
+        rows = [row for _, groupRows in results for row in groupRows]
+    repairable = not fix and bool(doctor_fix.plan(rows, context))
 
     okCount, warnCount, failCount = _summary(rows)
     if failCount:
@@ -1462,6 +1509,8 @@ def doctorCommand(strict: bool = False, full: bool = True, showAll: bool = False
     else:
         title, style = "Everything is fine", "green"
     body = "%d checks: %d OK, %d warnings, %d failed" % (len(rows), okCount, warnCount, failCount)
+    if repairable:
+        body += "\nSome can be repaired here: scipionapi doctor --fix"
     if not showAll:
         body += "\nEvery check with its details: scipionapi doctor --all"
     if _HAS_RICH:

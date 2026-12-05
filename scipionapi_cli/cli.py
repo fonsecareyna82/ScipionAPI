@@ -813,9 +813,21 @@ def doctor(
         "--all",
         help="List every check with its details (by default only what is not OK is listed).",
     ),
+    fix: bool = typer.Option(
+        False,
+        "--fix",
+        help="Repair what can be repaired here (missing folders, pid files left behind, Scipion's config files "
+             "and Java), after saying what it will do; then check again.",
+    ),
+    yes: bool = typer.Option(
+        False,
+        "--yes",
+        "-y",
+        help="With --fix: do not ask before repairing.",
+    ),
 ) -> None:
     # runDoctorDiagnostics
-    doctorCommand(strict=strict, full=full, showAll=showAll)
+    doctorCommand(strict=strict, full=full, showAll=showAll, fix=fix, yes=yes)
 
 
 @app.command(
