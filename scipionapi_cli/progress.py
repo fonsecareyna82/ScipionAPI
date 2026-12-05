@@ -36,6 +36,8 @@ HEARTBEAT_SECONDS. --verbose opens no session: everything is shown as before.
 """
 from __future__ import annotations
 
+import json
+import os
 import re
 import threading
 import time
@@ -93,9 +95,15 @@ class _Step:
 
 
 class ProgressSession:
-    def __init__(self, title: str, logPath: Path, stepSources: Set[str], console: Any = None) -> None:
+    def __init__(self, title: str, logPath: Path, stepSources: Set[str], console: Any = None,
+                 statusPath: Optional[Path] = None) -> None:
         self.title = title
         self.logPath = Path(logPath)
+        # Where the web reads how it goes (Settings > Updates), also while the API is stopped by it
+        self.statusPath = Path(statusPath) if statusPath else None
+        self.startedAt = datetime.now().astimezone().isoformat(timespec="seconds")
+        self._statusWrittenAt = 0.0
+        self.outcome = ""
         self.stepSources = set(stepSources)
         self.started = time.monotonic()
         self.steps: List[_Step] = []
@@ -119,6 +127,38 @@ class ProgressSession:
         with self._lock:
             for line in str(text).splitlines() or [""]:
                 self._log.write(f"{stamp} {line}\n")
+
+    # Status file
+
+    def writeStatus(self, state: str = "running", error: str = "", force: bool = False) -> None:
+        if self.statusPath is None:
+            return
+        now = time.monotonic()
+        if not force and now - self._statusWrittenAt < 1.0:
+            return
+        self._statusWrittenAt = now
+        current = self.current
+        status = {
+            "title": self.title, "state": state, "pid": os.getpid(), "startedAt": self.startedAt,
+            "updatedAt": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "elapsed": round(now - self.started, 1), "logPath": str(self.logPath),
+            "steps": [{"number": step.number, "title": step.title, "failed": step.failed,
+                       "seconds": None if step.seconds is None else round(step.seconds, 1)}
+                      for step in self.steps if step is not current],
+            "current": None if current is None else {
+                "number": current.number, "title": current.title, "elapsed": round(current.elapsed(), 1),
+                "lastLine": current.lastLine},
+            "results": [[str(key), str(value)] for key, value in self.results],
+            "error": error, "tail": list(self.tail) if state == "failed" else [],
+            "outcome": self.outcome,
+        }
+        try:
+            self.statusPath.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.statusPath.with_name(self.statusPath.name + ".tmp")
+            temporary.write_text(json.dumps(status), encoding="utf-8")
+            os.replace(temporary, self.statusPath)
+        except OSError:
+            pass
 
     # Screen
 
@@ -176,6 +216,7 @@ class ProgressSession:
 
     def start(self) -> None:
         self.log(f"=== {self.title} ===")
+        self.writeStatus(force=True)
         if self.console is not None and _HAS_RICH:
             self.console.print()
             self.console.print(Text.assemble(("  " + self.title, "bold cyan")))
@@ -199,6 +240,7 @@ class ProgressSession:
                 self._startLive()
             else:
                 self._print(f"  [{step.number}] {title} …")
+            self.writeStatus(force=True)
 
     def _endStep(self, failed: bool = False) -> None:
         step = self.current
@@ -232,6 +274,7 @@ class ProgressSession:
             self.tail.append(line)
             if self.current is not None:
                 self.current.lastLine = line
+            self.writeStatus()
 
     def warning(self, text: str) -> None:
         with self._lock:
@@ -281,6 +324,8 @@ class ProgressSession:
         with self._lock:
             self._endStep()
             self._close()
+            self.outcome = doneTitle
+            self.writeStatus("done", force=True)
             total = formatSeconds(time.monotonic() - self.started)
             if self.console is not None and _HAS_RICH:
                 body = Table.grid(padding=(0, 2))
@@ -304,6 +349,8 @@ class ProgressSession:
             self.log(f"ERROR {error}")
             self._endStep(failed=True)
             self._close()
+            self.outcome = failedTitle
+            self.writeStatus("failed", error=str(error), force=True)
             lines = list(self.tail)[-TAIL_LINES_ON_FAILURE:]
             if self.console is not None and _HAS_RICH:
                 body = Text()
@@ -341,13 +388,14 @@ def active() -> Optional[ProgressSession]:
 
 @contextmanager
 def session(title: str, logPath: Path, stepSources: Sequence[str], doneTitle: str, failedTitle: str,
-            console: Any = None) -> Iterator[ProgressSession]:
-    """Opens the compact view; nested sessions (provision runs install) join the open one."""
+            console: Any = None, statusPath: Optional[Path] = None) -> Iterator[ProgressSession]:
+    """Opens the compact view; nested sessions (provision runs install) join the open one. With statusPath,
+    how it goes is also kept there as JSON (for the web)."""
     global _session
     if _session is not None:
         yield _session
         return
-    current = ProgressSession(title, logPath, set(stepSources), console=console)
+    current = ProgressSession(title, logPath, set(stepSources), console=console, statusPath=statusPath)
     _session = current
     current.start()
     try:

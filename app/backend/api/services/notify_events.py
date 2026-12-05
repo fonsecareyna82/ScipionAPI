@@ -192,3 +192,18 @@ def bookingRequested(db, booking: Dict[str, Any], when: str = "") -> List[int]:
                    "%s asks for %s%s. It waits in the Facility's calendar." % (
                        who, booking.get("resourceName") or "a resource", ", " + when if when else ""),
                    "/facility/calendar")
+
+
+# Administration ------------------------------------------------------------------------------------------
+def newBuildPublished(db, summary: str) -> List[int]:
+    """A newer build of ScipionWeb is published: whoever may change the settings hears of it."""
+    from app.backend.mapper.facility_alerts_mapper import FacilityAlertsPostgresqlMapper
+
+    try:
+        admins = [int(user["id"]) for user in FacilityAlertsPostgresqlMapper(db).usersWithPermission("settings.manage")]
+    except Exception:
+        logger.warning("Could not read who may change the settings", exc_info=True)
+        return []
+    return _notify(db, admins, "system.update", "A newer ScipionWeb build is available",
+                   summary + " Update it from Settings > Updates, or on the server with: scipionapi update.",
+                   "/settings?tab=updates")

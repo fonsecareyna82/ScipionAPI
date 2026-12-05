@@ -75,9 +75,14 @@ def test_InstallUpdatedApiRefreshesScipionCoreFromPyproject(
                 "scipion-app @ git+https://example.org/scipion-app.git@devel",
             ],
         ),
+        # The core again by name only (its dependencies checked, nothing cloned twice)
         (
             tmp_path,
-            ["-e", str(tmp_path)],
+            ["fastapi==0.116.1", "scipion-pyworkflow", "scipion-em", "scipion-app"],
+        ),
+        (
+            tmp_path,
+            ["--no-deps", "-e", str(tmp_path)],
         ),
     ]
 

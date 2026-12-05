@@ -447,7 +447,7 @@ def update(
     force: bool = typer.Option(
         False,
         "--force",
-        help="Reinstall even if the current API version matches the target version.",
+        help="Install even when this installation already has the published build.",
         show_default=True,
     ),
     verbose: bool = typer.Option(
@@ -456,8 +456,19 @@ def update(
         help="Show every command output instead of the compact progress view.",
         show_default=True,
     ),
+    check: bool = typer.Option(
+        False,
+        "--check",
+        help="Only say whether a newer build is published; change nothing.",
+        show_default=True,
+    ),
 ) -> None:
     # updateExistingInstallation
+    if check:
+        from scipionapi_cli.update import checkCommand
+
+        checkCommand()
+        return
     updateCommand(
         version=version,
         baseUrl=baseUrl,
@@ -470,6 +481,35 @@ def update(
         force=force,
         verbose=verbose,
     )
+
+
+@app.command(
+    "rollback",
+    help=(
+        "Go back to what an update replaced, from the backup it made: the API, the Scipion core and the web. "
+        "The database stays as it is. The current state is backed up first, so it can be undone."
+    ),
+)
+def rollback(
+    backup: Optional[str] = typer.Option(
+        None,
+        "--backup",
+        help="The backup to go back to (its name, or the start of it). Default: the newest.",
+        show_default=False,
+    ),
+    listOnly: bool = typer.Option(False, "--list", help="Only list the backups.", show_default=True),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask for confirmation.", show_default=True),
+    noRestart: bool = typer.Option(
+        False, "--no-restart", help="Leave the services stopped afterwards.", show_default=True,
+    ),
+    verbose: bool = typer.Option(
+        False, "--verbose", help="Show every command output instead of the compact progress view.",
+        show_default=True,
+    ),
+) -> None:
+    from scipionapi_cli.rollback import rollbackCommand
+
+    rollbackCommand(backupName=backup, listOnly=listOnly, yes=yes, noRestart=noRestart, verbose=verbose)
 
 
 @app.command(

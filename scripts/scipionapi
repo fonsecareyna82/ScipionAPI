@@ -89,6 +89,7 @@ Typical usage:
   ./scripts/scipionapi provision --user ... --email ... --pass ... [--web-dist <dir|zip>]
   ./scripts/scipionapi install --user ... --email ... --pass ...
   ./scripts/scipionapi update [--version v4.0.0]
+  ./scripts/scipionapi rollback [--list] [--backup <name>]
   ./scripts/scipionapi release --upload --version v4.0.0 --downloads-dir <dir>
   ./scripts/scipionapi uninstall --full
   ./scripts/scipionapi uninstall-web --yes

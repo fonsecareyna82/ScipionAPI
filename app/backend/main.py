@@ -48,6 +48,7 @@ from app.backend.api.routers.settings_router import router as settingsRouter
 from app.backend.api.routers.coords2d_router import router as coords2dRouter
 from app.backend.api.routers.xmipp_picking_router import router as xmippPickingRouter
 from app.backend.api.routers.system_router import router as systemRouter
+from app.backend.api.routers.system_updates_router import router as systemUpdatesRouter
 from app.backend.api.routers.workspace_router import router as workspaceRouter
 from app.backend.api.routers.access_router import router as accessRouter
 from app.backend.api.routers.project_upload_router import router as projectUploadRouter
@@ -160,6 +161,7 @@ def _buildApiApp() -> FastAPI:
     apiApp.include_router(coords2dRouter)
     apiApp.include_router(xmippPickingRouter)
     apiApp.include_router(systemRouter)
+    apiApp.include_router(systemUpdatesRouter)
     apiApp.include_router(workspaceRouter)
     apiApp.include_router(accessRouter)
     apiApp.include_router(projectUploadRouter)
@@ -293,6 +295,14 @@ def startFailureExplainer():
     start(lambda: getMapper().db)
 
 
+def startReleaseWatch():
+    """Tell the administrators when a newer ScipionWeb build is published (off with SCIPIONAPI_UPDATE_CHECK=0)."""
+    from app.backend.api.services.release_watch import startReleaseWatch as start
+    from app.backend.database import getMapper
+
+    start(lambda: getMapper().db)
+
+
 def startLogRotation():
     """Keep app.log small while the API runs (only when the CLI started it with a log file)."""
     from app.backend.utils.log_rotation import startLogRotation as start
@@ -309,6 +319,7 @@ async def lifespan(_app):
     startDiskUsageMeasurer()
     startFailureExplainer()
     startStreamingWatcher()
+    startReleaseWatch()
     startLogRotation()
     yield
 

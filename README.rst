@@ -453,6 +453,27 @@ can come from a local folder holding the release archives and its
 
     ./scripts/scipionapi update --base-url file:///media/usb/scipionweb-v4.1.0/
 
+Every update shows one line per step and keeps the whole output in
+``scipion_home/logs/update-<date>.log`` (``--verbose`` shows it all instead).
+Before changing anything it backs up the API files, the web and the exact
+commits of the Scipion core. To go back to what the last update replaced::
+
+    ./scripts/scipionapi rollback            # the newest backup; asks first
+    ./scripts/scipionapi rollback --list     # the backups kept
+    ./scripts/scipionapi rollback --backup 20261204T125358Z
+
+The database is left as it is (its migrations only add). The state before the
+rollback is backed up too, so a rollback can be undone the same way.
+
+To know whether a newer build is published (a release can be published again
+under the same version, so builds are told apart by their checksums)::
+
+    ./scripts/scipionapi update --check
+
+The API looks twice a day as well and leaves a notice for whoever may change
+the settings, once per newer build (``SCIPIONAPI_UPDATE_CHECK=0`` turns it off).
+An update of the build already installed stops at once unless ``--force``.
+
 Build a paired ScipionAPI/ScipionWeb release locally (developer/admin use):
 
 ::

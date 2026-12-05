@@ -163,6 +163,18 @@ def _getCurrentWebVersion() -> str:
     )
 
 
+def _newerBuild(manifest: Dict[str, Any], baseUrl: str) -> bool:
+    """A release published again under the same version (v4.0.0 is): told by the checksums an update keeps."""
+    from scipionapi_cli import release_check
+
+    try:
+        installed = {key: os.getenv(key) or "" for key in (
+            release_check.INSTALLED_API_SHA_KEY, release_check.INSTALLED_WEB_SHA_KEY, release_check.LAST_UPDATE_AT_KEY)}
+        return release_check.compare(installed, release_check._fromManifest(manifest, baseUrl)) == "newer"
+    except Exception:
+        return False
+
+
 def _buildVersionPayload() -> Dict[str, Any]:
     # buildVersionPayload
     apiVersion = _getCurrentApiVersion()
@@ -235,7 +247,7 @@ def getUpdateCheck():
         versionPayload["updateBaseUrl"] = baseUrl
         latestVersion = _normalizeVersionTag(str(manifest.get("latest") or ""))
         currentVersion = versionPayload["currentVersion"]
-        updateAvailable = _isNewerVersion(latestVersion, currentVersion)
+        updateAvailable = _isNewerVersion(latestVersion, currentVersion) or _newerBuild(manifest, baseUrl)
         release = _extractRelease(manifest, latestVersion)
 
         apiFile = _extractFileName(

@@ -724,6 +724,17 @@ print_local_hint() {
   print_error "script, or in a folder given with --local-dir, and run it again."
 }
 
+file_sha256() {
+  "${CONDA_PYTHON}" - "$1" <<'PY'
+import hashlib, sys
+digest = hashlib.sha256()
+with open(sys.argv[1], "rb") as handle:
+    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+        digest.update(chunk)
+print(digest.hexdigest())
+PY
+}
+
 verify_sha256() {
   local file_path="$1" expected="$2"
   if [[ -z "${expected}" ]]; then
@@ -732,15 +743,7 @@ verify_sha256() {
   fi
 
   local actual
-  actual="$("${CONDA_PYTHON}" - "${file_path}" <<'PY'
-import hashlib, sys
-digest = hashlib.sha256()
-with open(sys.argv[1], "rb") as handle:
-    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-        digest.update(chunk)
-print(digest.hexdigest())
-PY
-)"
+  actual="$(file_sha256 "${file_path}")"
 
   if [[ "${actual,,}" != "${expected,,}" ]]; then
     print_error "SHA256 mismatch for $(basename "${file_path}")."
@@ -999,6 +1002,18 @@ configure_cli_alias() {
   print_ok "CLI alias installed in ${bashrc_path}: scipionapi"
 }
 
+# Which build is installed, as an update keeps it: `scipionapi update --check` and the administrators' notice
+# of a newer build compare it with the published one (a release can be published again under one version)
+record_installed_build() {
+  local api_zip="$1" web_zip="$2" env_file="${INSTALL_DIR}/scipion_home/.env"
+  [[ -f "${env_file}" ]] || return 0
+  if [[ -n "$(tail -c 1 "${env_file}")" ]]; then printf '\n' >> "${env_file}"; fi
+  {
+    printf 'SCIPIONAPI_INSTALLED_API_SHA256=%s\n' "$(file_sha256 "${api_zip}")"
+    printf 'SCIPIONAPI_INSTALLED_WEB_SHA256=%s\n' "$(file_sha256 "${web_zip}")"
+  } >> "${env_file}" || print_warn "Could not record the installed build in ${env_file}."
+}
+
 write_install_marker() {
   local marker_path="${INSTALL_DIR}/${INSTALL_MARKER_NAME}"
 
@@ -1168,6 +1183,7 @@ main() {
 
   extract_api "${api_zip}"
   run_provision "${web_zip}"
+  record_installed_build "${api_zip}" "${web_zip}"
   write_install_marker
   configure_cli_alias
   print_success_summary

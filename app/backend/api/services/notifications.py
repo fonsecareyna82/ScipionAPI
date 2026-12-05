@@ -102,6 +102,11 @@ KINDS: Dict[str, Dict[str, Any]] = {
         "description": "Before the facility deletes the data of a session of yours (or of your group, as its PI).",
         "default": "instant", "mandatory": True, "facility": True,
     },
+    "system.update": {
+        "group": "Administration", "label": "A newer ScipionWeb build",
+        "description": "A newer build of ScipionWeb is published than the one installed (checked twice a day).",
+        "default": "web", "mandatory": False, "permission": "settings.manage",
+    },
     "facility.alert": {
         "group": "Facility staff", "label": "Facility alerts",
         "description": "A DATA without new movies, a processing or a protocol that failed in the sessions.",

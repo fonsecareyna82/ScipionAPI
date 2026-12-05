@@ -45,6 +45,7 @@ from urllib.request import Request, urlopen
 
 from scipionapi_cli.db import runAlembicUpgrade
 from scipionapi_cli.envfile import exportEnvToOs, readEnvFile, writeEnvFile
+from scipionapi_cli import preflight, release_check
 from scipionapi_cli.provision import deployWebDist
 from scipionapi_cli.runtime import startCommand, stopCommand
 from scipionapi_cli.shell import machineUrl, resolveRepoRoot, runCmd
@@ -648,6 +649,8 @@ def _backupCurrentInstall(
         "scipionHome": str(scipionHome),
         "apiVersionBefore": SCIPIONAPI_RELEASE_TAG,
         "webDistPath": env.get("WEB_DIST_PATH", ""),
+        # The core as it was (its exact commits), so a rollback puts it back too
+        "corePackages": installedCoreRequirements(),
     }
     (backupRoot / "metadata.json").write_text(
         json.dumps(metadata, indent=2, ensure_ascii=False),
@@ -716,8 +719,8 @@ def _runPipInstall(repoRoot: Path, args: List[str]) -> None:
         raise RuntimeError(f"pip install failed: {' '.join(command)}")
 
 
-def _loadScipionCoreRequirements(repoRoot: Path) -> List[str]:
-    # loadScipionCoreRequirementsFromPyproject
+def _loadProjectDependencies(repoRoot: Path) -> List[str]:
+    # [project].dependencies of pyproject.toml, as written
     pyprojectPath = repoRoot / "pyproject.toml"
     lines = pyprojectPath.read_text(encoding="utf-8").splitlines()
 
@@ -772,12 +775,16 @@ def _loadScipionCoreRequirements(repoRoot: Path) -> List[str]:
         raise RuntimeError(
             "Could not read [project].dependencies from pyproject.toml."
         )
+    return dependencies
 
-    coreNames = (
-        "scipion-pyworkflow",
-        "scipion-em",
-        "scipion-app",
-    )
+
+SCIPION_CORE_NAMES = ("scipion-pyworkflow", "scipion-em", "scipion-app")
+
+
+def _loadScipionCoreRequirements(repoRoot: Path) -> List[str]:
+    # loadScipionCoreRequirementsFromPyproject
+    dependencies = _loadProjectDependencies(repoRoot)
+    coreNames = SCIPION_CORE_NAMES
     requirements: List[str] = []
 
     for coreName in coreNames:
@@ -799,13 +806,34 @@ def _loadScipionCoreRequirements(repoRoot: Path) -> List[str]:
     return requirements
 
 
-def _installUpdatedApi(repoRoot: Path) -> None:
-    # installUpdatedApi
+def installedCoreRequirements() -> List[str]:
+    """The installed Scipion core as pip requirements at their exact commits ('name @ git+url@commit');
+    a package installed otherwise (from a folder, editable) is left out."""
+    try:
+        from importlib import metadata as importlibMetadata
+    except ImportError:  # pragma: no cover
+        return []
+    requirements: List[str] = []
+    for name in SCIPION_CORE_NAMES:
+        try:
+            raw = importlibMetadata.distribution(name).read_text("direct_url.json")
+            info = json.loads(raw or "{}")
+        except Exception:
+            continue
+        url = str(info.get("url") or "")
+        commit = str((info.get("vcs_info") or {}).get("commit_id") or "")
+        if url and commit and (info.get("vcs_info") or {}).get("vcs") == "git":
+            requirements.append(f"{name} @ git+{url}@{commit}")
+    return requirements
+
+
+def _installUpdatedApi(repoRoot: Path, coreRequirements: Optional[List[str]] = None) -> None:
+    # installUpdatedApi: the core at coreRequirements (a rollback's exact commits), else as pyproject says
     _printStep(
         "Refreshing Scipion core packages",
         str(repoRoot / "pyproject.toml"),
     )
-    coreRequirements = _loadScipionCoreRequirements(repoRoot)
+    coreRequirements = coreRequirements or _loadScipionCoreRequirements(repoRoot)
     _runPipInstall(
         repoRoot,
         [
@@ -823,9 +851,16 @@ def _installUpdatedApi(repoRoot: Path) -> None:
     _printInfo(
         "This can take a few minutes depending on network and package cache."
     )
+    # The core is in already: named without its git address, pip only checks its dependencies instead
+    # of cloning it again; the API itself goes in without dependencies for the same reason
+    otherRequirements = [
+        requirement for requirement in _loadProjectDependencies(repoRoot)
+        if not any(requirement.strip().startswith(f"{name} @") for name in SCIPION_CORE_NAMES)
+    ]
+    _runPipInstall(repoRoot, [*otherRequirements, *SCIPION_CORE_NAMES])
     _runPipInstall(
         repoRoot,
-        ["-e", str(repoRoot)],
+        ["--no-deps", "-e", str(repoRoot)],
     )
 
 
@@ -949,6 +984,65 @@ def _intEnv(env: Dict[str, str], key: str, default: int) -> int:
         return default
 
 
+def statusPath(scipionHome: Path) -> Path:
+    """How the running (or last) update or rollback goes, as JSON: the web's Settings > Updates reads it."""
+    return scipionHome / "updates" / "status.json"
+
+
+def _sameBuild(env: Dict[str, str], includeApi: bool, includeWeb: bool, apiSha256: Optional[str],
+               webSha256: Optional[str]) -> Optional[bool]:
+    """Whether what would be updated is the build installed already; None when it cannot be told (no checksum
+    published, or none kept by the installation)."""
+    pairs = []
+    if includeApi:
+        pairs.append((env.get(release_check.INSTALLED_API_SHA_KEY), apiSha256))
+    if includeWeb:
+        pairs.append((env.get(release_check.INSTALLED_WEB_SHA_KEY), webSha256))
+    if not pairs or any(not installed or not published for installed, published in pairs):
+        return None
+    return all(installed.lower() == published.lower() for installed, published in pairs)
+
+
+def checkCommand() -> None:
+    """`scipionapi update --check`: says whether a newer build is published, changing nothing."""
+    _scipionHome, _envPath, env = _loadCurrentEnv(resolveRepoRoot())
+    result = release_check.checkForUpdate(env)
+    print(release_check.describe(result))
+    if result["state"] != "current":
+        print("Update with: scipionapi update")
+
+
+def _checkReady(repoRoot: Path, scipionHome: Path, env: Dict[str, str], apiSourceRoot: Optional[Path],
+                includeWeb: bool) -> None:
+    """Everything the update needs once the services are stopped, checked while they still run: the update
+    stops here, changing nothing, when any of it fails."""
+    _printStep("Checking everything is ready")
+    problems: List[str] = []
+    webDist = Path(env.get("WEB_DIST_PATH") or (scipionHome / "web" / "dist")).expanduser()
+    writable = [scipionHome / "updates"]
+    if apiSourceRoot is not None:
+        writable += [repoRoot, Path(sys.prefix)]
+    if includeWeb:
+        writable.append(webDist.parent)
+    problems += preflight.checkWritable(writable)
+    if apiSourceRoot is not None:
+        problems += preflight.checkCommands()
+        _printInfo("Checking the database answers")
+        problems += preflight.checkDatabase(os.environ.get("DATABASE_URL") or env.get("DATABASE_URL"))
+        newDependencies = _loadProjectDependencies(apiSourceRoot)
+        coreRequirements = [item for item in newDependencies
+                            if any(item.strip().startswith(f"{name} @") for name in SCIPION_CORE_NAMES)]
+        _printInfo("Checking the Scipion core repositories answer")
+        problems += preflight.checkGitSources(coreRequirements)
+        _printInfo("Checking pip can get the Python packages of the new version")
+        problems += preflight.checkPythonPackages(
+            [item for item in newDependencies if item not in coreRequirements], apiSourceRoot)
+    if problems:
+        raise RuntimeError("The update stopped before changing anything; the services still run:\n- "
+                           + "\n- ".join(problems))
+    _printSuccess("Everything is ready.")
+
+
 def _printResult(rows: List[Tuple[str, Any]]) -> None:
     # What the compact view shows at the end; a table otherwise
     if _progress.handle("result", rows, source=__name__):
@@ -977,7 +1071,8 @@ def updateCommand(
     scipionHome, _envPath, _env = _loadCurrentEnv(resolveRepoRoot())
     logPath = scipionHome / "logs" / f"update-{datetime.now().strftime('%Y%m%d-%H%M%S')}.log"
     with _progress.session("ScipionWeb update", logPath, ["scipionapi_cli.update"],
-                           doneTitle="Update completed", failedTitle="Update failed"):
+                           doneTitle="Update completed", failedTitle="Update failed",
+                           statusPath=statusPath(scipionHome)):
         _updateCommand(**arguments)
 
 
@@ -997,6 +1092,7 @@ def _updateCommand(
         raise RuntimeError("--api-only and --web-only cannot be used together.")
 
     _resetProgress()
+    preflight.useEnvironmentTools()
 
     repoRoot = resolveRepoRoot()
     scipionHome, envPath, env = _loadCurrentEnv(repoRoot)
@@ -1058,7 +1154,13 @@ def _updateCommand(
         ],
     )
 
-    if SCIPIONAPI_RELEASE_TAG == targetVersion and not force and includeApi:
+    sameBuild = _sameBuild(env, includeApi, includeWeb, apiSha256, webSha256)
+    if sameBuild is True and not force:
+        _printWarning("This installation already has this build. Use --force to install it again.")
+        _printResult([("Version", f"{targetVersion} (already installed)")])
+        return
+    if sameBuild is None and SCIPIONAPI_RELEASE_TAG == targetVersion and not force and includeApi:
+        # The published archives have no checksums: the version is all there is to go by
         _printWarning(
             "The installed API version already matches the target version. "
             "Use --force to reinstall the same version."
@@ -1129,6 +1231,8 @@ def _updateCommand(
             _printStep("Validating Web archive", str(webZipPath))
             webDistRoot = _validateWebArchive(webZipPath)
             _printSuccess(f"Web archive validated: {webDistRoot}")
+
+        _checkReady(repoRoot, scipionHome, env, apiSourceRoot if includeApi else None, includeWeb)
 
         _printStep("Creating backup")
         backupRoot = _backupCurrentInstall(
@@ -1205,6 +1309,11 @@ def _updateCommand(
             # Where it came from, for information only: SCIPIONAPI_UPDATE_BASE_URL would pin the next updates
             "SCIPIONAPI_LAST_UPDATE_SOURCE": effectiveBaseUrl,
         }
+        # Which build is installed (a release can be published again under the same version)
+        if includeApi:
+            updateMetadata[release_check.INSTALLED_API_SHA_KEY] = _sha256(apiZipPath)
+        if includeWeb:
+            updateMetadata[release_check.INSTALLED_WEB_SHA_KEY] = _sha256(webZipPath)
         # Installations from before it get the setting, limiting nothing until it is changed
         if "SCIPIONWEB_DATA_ROOTS" not in readEnvFile(envPath):
             updateMetadata["SCIPIONWEB_DATA_ROOTS"] = "/"
