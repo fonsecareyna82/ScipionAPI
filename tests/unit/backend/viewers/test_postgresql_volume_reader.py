@@ -379,3 +379,17 @@ def test_PostgresqlVolumeReaderListsOnlyTheMapOfAVolumeWithoutHalfMaps(authTestE
     for halfMapFilenames in (None, "", "Runs/only_one_half.mrc"):
         volumes = _averageWithHalvesReader(module, halfMapFilenames).listVolumes()
         assert [volume["id"] for volume in volumes] == [0]
+
+
+def test_AnEmptySetListsNoVolumesInsteadOfTheSetItself(authTestEnv):
+    """A Set output with no items (e.g. a segmentation that produced nothing) is an empty list: the Set has no
+    file, so showing it as a volume only ended in 'volume_file_not_found volumeId=0'."""
+    module = importlib.import_module("app.backend.viewers.postgresql_volume_reader")
+
+    reader = module.PostgresqlVolumeReader(db=object(), projectId=1, protocolId=29, outputName="segmentations")
+    reader._getStoredSet = lambda: {"items": []}
+    reader._getStoredObjectTree = lambda: [{"path": "segmentations", "className": "SetOfTomoMasks"}]
+
+    assert reader.hasOutput()
+    assert reader.listVolumes() == []
+    assert reader.getVolumeFile(0) is None

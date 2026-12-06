@@ -41,10 +41,9 @@ class PostgresqlVolumeReader:
 
         storedSet = self._getStoredSet()
         if storedSet is not None:
-            volumes = self._listSetVolumes(storedSet)
-            if volumes:
-                self._volumes = volumes
-                return self._volumes
+            # A Set lists its items, none when it is empty: the Set itself is not a volume (it has no file)
+            self._volumes = self._listSetVolumes(storedSet)
+            return self._volumes
 
         objectTree = self._getStoredObjectTree()
         if objectTree:
