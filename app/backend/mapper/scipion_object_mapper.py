@@ -561,6 +561,21 @@ class ScipionObjectPostgresqlMapper:
         values = (int(projectId), [str(item) for item in protocolIds]) if onlyThese else (int(projectId),)
         return self.db.fetchAll(query, values) or []
 
+    def listProjectVolumeOutputs(self, projectId: int) -> List[Dict[str, Any]]:
+        """The outputs of a project that are a map or a set of maps, with the protocol that made them."""
+        query = """
+            SELECT p."protocolId",
+                   COALESCE(NULLIF(p.params->>'runName', ''), p."protocolClassName") AS "protocolLabel",
+                   o.path AS "outputName", o."className"
+              FROM scipion_objects o
+              JOIN protocols p ON p.id = o."protocolDbId"
+             WHERE o."projectId" = %s
+               AND o."parentObjectId" IS NULL
+               AND o."className" IN ('Volume', 'SetOfVolumes')
+             ORDER BY p.id DESC, o.path
+        """
+        return [dict(row) for row in self.db.fetchAll(query, (int(projectId),)) or []]
+
     def deleteProtocolOutputSnapshots(
             self,
             projectId: int,

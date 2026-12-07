@@ -3079,6 +3079,22 @@ def getVolumeData3d(
         protocolIdIsScipionId=True,
     )
 
+@router.get("/{projectId}/volume-outputs", response_model=Any, status_code=status.HTTP_200_OK)
+def listProjectVolumeOutputs(
+    projectId: int,
+    currentUser: Dict[str, Any] = Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    """The maps of the project (a map or a set of maps per output), e.g. to color a surface by one of them."""
+    project = service.getProjectDbRow(mapper, projectId, currentUser)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    from app.backend.mapper.scipion_object_mapper import ScipionObjectPostgresqlMapper
+
+    return {"outputs": ScipionObjectPostgresqlMapper(mapper.db).listProjectVolumeOutputs(projectId)}
+
+
 @router.get(
     "/{projectId}/protocols/{protocolId}/outputs/{outputName}/volumes/{volumeId}/surface",
     response_model=Any,
@@ -3111,6 +3127,10 @@ def getVolumeSurfaceMesh(
         alias="format",
         description="binary: a JSON header followed by the arrays as little-endian typed arrays.",
     ),
+    colorProtocolId: Optional[int] = Query(
+        None, description="Color the surface by the value of another volume (e.g. a local resolution map): its protocol"),
+    colorOutputName: Optional[str] = Query(None, description="The output of that protocol"),
+    colorVolumeId: Union[int, str] = Query(0, description="The volume of that output"),
     ifNoneMatch: Optional[str] = Header(None, alias="If-None-Match"),
     currentUser: Dict[str, Any] = Depends(getCurrentUser),
     mapper: PostgresqlFlatMapper = Depends(getMapper),
@@ -3119,6 +3139,10 @@ def getVolumeSurfaceMesh(
     project = service.getProjectDbRow(mapper, projectId, currentUser)
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
+
+    colorBy = None
+    if colorProtocolId is not None and colorOutputName:
+        colorBy = {"protocolId": colorProtocolId, "outputName": colorOutputName, "volumeId": colorVolumeId}
 
     try:
 
@@ -3136,7 +3160,8 @@ def getVolumeSurfaceMesh(
                                             mapper=mapper,
                                             ifNoneMatch=ifNoneMatch,
                                             protocolIdIsScipionId=True,
-                                            meshFormat=meshFormat)
+                                            meshFormat=meshFormat,
+                                            colorBy=colorBy)
 
     except HTTPException:
         raise

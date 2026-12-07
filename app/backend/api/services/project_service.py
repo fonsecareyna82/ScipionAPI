@@ -63,6 +63,9 @@ from app.backend.utils.volume_surface_mesh import (
     SURFACE_MESH_BINARY_MEDIA_TYPE,
     buildVolumeSurfaceMesh,
     encodeSurfaceMeshBinary,
+    sameBoxShape,
+    sampleVolumeAtMeshVertices,
+    validValueRange,
 )
 from app.backend.utils.volume_utils import (
     readVolumeArray3d,
@@ -13383,6 +13386,7 @@ class ProjectService:
             minComponentTriangles: int,
             smoothingIterations: int,
             meshFormat: str = "json",
+            colorSource: Optional[Tuple] = None,
     ):
         mtimeNs = None
         sizeBytes = None
@@ -13408,6 +13412,7 @@ class ProjectService:
             int(smoothingIterations),
             str(meshFormat or "json"),
             _VOLUME_SURFACE_MESH_VERSION,
+            colorSource,
         )
 
     def _getCachedVolumeSurfaceResponse(self, cacheKey) -> Optional[Response]:
@@ -14132,6 +14137,7 @@ class ProjectService:
 
             protocolIdIsScipionId=False,
             meshFormat: str = "json",
+            colorBy: Optional[Dict[str, Any]] = None,
     ):
         binaryMesh = meshFormat == "binary"
         effectiveMaxTriangles = min(
@@ -14160,6 +14166,7 @@ class ProjectService:
         if pgReader is not None:
             fileInfo = pgReader.getVolumeFile(volumeId)
             volumePathForCache = fileInfo.get("fileName") if fileInfo else None
+            colorReader, colorSource = self._surfaceColorSource(mapper, projectId, colorBy)
 
             cacheKey = self._buildVolumeSurfaceCacheKey(
                 volumePath=volumePathForCache,
@@ -14171,6 +14178,7 @@ class ProjectService:
                 minComponentTriangles=effectiveMinComponentTriangles,
                 smoothingIterations=effectiveSmoothingIterations,
                 meshFormat=meshFormat,
+                colorSource=colorSource,
             )
 
             # The ETag only depends on file stat + params, computed above
@@ -14215,6 +14223,9 @@ class ProjectService:
                 mesh["autoReduced"] = tuple(volumeSmall.shape) != tuple(volume.shape)
                 mesh["volumeId"] = str(volumeId)
                 mesh["outputName"] = outputName
+                if colorReader is not None:
+                    self._addSurfaceColorValues(mesh, volumeSmall.shape, volume.shape, colorReader, colorBy,
+                                                binaryMesh)
 
                 response = self._surfaceMeshResponse(mesh, binaryMesh)
                 response = self._storeCachedVolumeSurfaceResponse(cacheKey, response)
@@ -14312,6 +14323,60 @@ class ProjectService:
         response.headers["X-Debug-UserId"] = str(getattr(currentUser, "id", currentUser.get("id", "")))
         response.headers["Vary"] = "Authorization"
         return response
+
+    def _surfaceColorSource(self, mapper, projectId: int, colorBy: Optional[Dict[str, Any]]):
+        """The reader of the volume that colors a surface (e.g. a local resolution map) and what identifies it
+        in the cache (its file and modification time), or (None, None) when the surface is not colored by one."""
+        if not colorBy or mapper is None:
+            return None, None
+        reader = self._getPostgresqlVolumeReaderIfAvailable(
+            mapper=mapper,
+            projectId=projectId,
+            protocolId=colorBy["protocolId"],
+            outputName=colorBy["outputName"],
+            protocolIdIsScipionId=True,
+        )
+        fileInfo = reader.getVolumeFile(colorBy.get("volumeId", 0)) if reader is not None else None
+        if not fileInfo:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="The volume chosen to color the surface was not found: %s"
+                       % (getattr(reader, "lastSkipReason", None) or "no such output"),
+            )
+        path = fileInfo.get("fileName")
+        try:
+            mtimeNs = os.stat(path).st_mtime_ns
+        except OSError:
+            mtimeNs = None
+        return reader, (os.path.abspath(path), mtimeNs)
+
+    @staticmethod
+    def _addSurfaceColorValues(mesh, meshShape, mapShape, colorReader, colorBy, binaryMesh: bool) -> None:
+        """Add to the mesh the value of the coloring volume at every vertex, and the range of its valid values."""
+        result = colorReader.getVolumeArray(colorBy.get("volumeId", 0))
+        if result is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="The volume chosen to color the surface could not be read: %s"
+                       % getattr(colorReader, "lastSkipReason", None),
+            )
+        colorVolume = result[0]
+        if not sameBoxShape(mapShape, colorVolume.shape):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="The volume chosen to color the surface has another box (%s voxels) than the map (%s)"
+                       % ("x".join(str(n) for n in colorVolume.shape[::-1]),
+                          "x".join(str(n) for n in tuple(mapShape)[::-1])),
+            )
+        values = sampleVolumeAtMeshVertices(mesh, meshShape, colorVolume)
+        mesh["colorValues"] = values if binaryMesh else values.tolist()
+        valueRange = validValueRange(values)
+        mesh["colorRange"] = list(valueRange) if valueRange else None
+        mesh["colorSource"] = {
+            "protocolId": str(colorBy["protocolId"]),
+            "outputName": str(colorBy["outputName"]),
+            "volumeId": str(colorBy.get("volumeId", 0)),
+        }
 
     @staticmethod
     def _surfaceMeshResponse(mesh, binaryMesh: bool) -> Response:

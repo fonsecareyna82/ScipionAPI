@@ -442,6 +442,51 @@ def buildVolumeSurfaceMesh(
     }
 
 
+def sampleVolumeAtMeshVertices(mesh: Dict[str, Any], meshShape, colorVolume: np.ndarray) -> np.ndarray:
+    """The value of another volume (e.g. a local resolution map) at every vertex of a surface mesh.
+
+    meshShape is the (z, y, x) shape the mesh was built from, which may be a reduction of the map. The other
+    volume covers the same box, at its own size. The nearest voxel is used: a resolution map is 0 outside its
+    mask, and interpolating would mix that 0 into the border values.
+    """
+    vertices = np.asarray(mesh["vertices"], dtype=np.float64).reshape(-1, 3)
+    if vertices.size == 0:
+        return np.zeros(0, dtype=np.float32)
+
+    colorVolume = np.asarray(colorVolume)
+    meshZyx = np.array([float(size) for size in meshShape], dtype=np.float64)
+    colorZyx = np.array(colorVolume.shape, dtype=np.float64)
+
+    # Back from the normalized frame to voxel coordinates of the mesh volume (x, y, z), then to the other volume
+    voxelXyz = vertices * float(mesh["scale"]) + np.asarray(mesh["center"], dtype=np.float64)
+    ratioXyz = colorZyx[::-1] / meshZyx[::-1]
+    colorXyz = (voxelXyz + 0.5) * ratioXyz - 0.5
+
+    index = np.rint(colorXyz).astype(np.int64)
+    for axis, size in enumerate(colorVolume.shape[::-1]):
+        np.clip(index[:, axis], 0, size - 1, out=index[:, axis])
+    return colorVolume[index[:, 2], index[:, 1], index[:, 0]].astype(np.float32)
+
+
+def sameBoxShape(shapeA, shapeB, tolerance: float = 0.02) -> bool:
+    """Two volumes can be compared voxel to voxel when their boxes have the same proportions."""
+    a = np.array(shapeA, dtype=np.float64)
+    b = np.array(shapeB, dtype=np.float64)
+    if a.shape != (3,) or b.shape != (3,) or np.any(a <= 0) or np.any(b <= 0):
+        return False
+    ratios = b / a
+    return bool(np.all(np.abs(ratios / ratios[0] - 1) <= tolerance))
+
+
+def validValueRange(values) -> Optional[Tuple[float, float]]:
+    """Min and max of the positive finite values: a resolution map marks the voxels without an estimate with 0."""
+    values = np.asarray(values, dtype=np.float64)
+    valid = values[np.isfinite(values) & (values > 0)]
+    if valid.size == 0:
+        return None
+    return float(valid.min()), float(valid.max())
+
+
 SURFACE_MESH_BINARY_MEDIA_TYPE = "application/octet-stream"
 SURFACE_MESH_BINARY_MAGIC = b"SMSH"
 _SURFACE_MESH_BINARY_ARRAYS = (
@@ -449,6 +494,10 @@ _SURFACE_MESH_BINARY_ARRAYS = (
     ("normals", "float32"),
     ("indices", "uint32"),
     ("values", "float32"),
+)
+# Sent only when the mesh has them
+_SURFACE_MESH_OPTIONAL_BINARY_ARRAYS = (
+    ("colorValues", "float32"),
 )
 
 
@@ -461,12 +510,14 @@ def encodeSurfaceMeshBinary(mesh: Dict[str, Any]) -> bytes:
     """
     arrays = []
     descriptors = []
-    for name, dtype in _SURFACE_MESH_BINARY_ARRAYS:
+    binaryArrays = list(_SURFACE_MESH_BINARY_ARRAYS) + [
+        (name, dtype) for name, dtype in _SURFACE_MESH_OPTIONAL_BINARY_ARRAYS if mesh.get(name) is not None]
+    for name, dtype in binaryArrays:
         values = np.ascontiguousarray(np.asarray(mesh.get(name, []), dtype=np.dtype(dtype).newbyteorder("<")).reshape(-1))
         arrays.append(values)
         descriptors.append({"name": name, "type": dtype, "length": int(values.size)})
 
-    header = {key: value for key, value in mesh.items() if key not in dict(_SURFACE_MESH_BINARY_ARRAYS)}
+    header = {key: value for key, value in mesh.items() if key not in dict(binaryArrays)}
     header["arrays"] = descriptors
     headerBytes = json.dumps(header).encode("utf-8")
     prefixLength = len(SURFACE_MESH_BINARY_MAGIC) + 4

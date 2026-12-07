@@ -1458,6 +1458,7 @@ def test_GetVolumeSurfaceMeshUsesProjectDbRow(projectClient, fakeProjectService)
     assert fakeProjectService.lastGetProjectByIdCall is None
     assert fakeProjectService.lastGetVolumeSurfaceMeshCall == {
         "meshFormat": "json",
+        "colorBy": None,
         "projectId": 1,
         "protocolId": 2,
         "outputName": "out",

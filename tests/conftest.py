@@ -1985,9 +1985,11 @@ class FakeProjectService:
             ifNoneMatch=None,
             protocolIdIsScipionId=False,
             meshFormat="json",
+            colorBy=None,
     ):
         self.lastGetVolumeSurfaceMeshCall = {
             "meshFormat": meshFormat,
+            "colorBy": colorBy,
             "projectId": projectId,
             "protocolId": protocolId,
             "outputName": outputName,
