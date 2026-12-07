@@ -2738,6 +2738,53 @@ class ScipionSetPostgresqlMapper(ScipionObjectPostgresqlMapper):
             (keyPattern, setId),
         )
 
+    def listProjectProjectionAlignedSets(self, projectId: int) -> List[Dict[str, Any]]:
+        """The Sets of a project whose items are aligned as projections of a map (e.g. refined particles)."""
+        query = """
+            SELECT p."protocolId",
+                   COALESCE(NULLIF(p.params->>'runName', ''), p."protocolClassName") AS "protocolLabel",
+                   s."outputName", s."setClassName" AS "className",
+                   CASE WHEN s.properties->>'_size' ~ '^[0-9]+$'
+                        THEN (s.properties->>'_size')::bigint END AS size
+              FROM scipion_sets s
+              JOIN protocols p ON p.id = s."protocolDbId"
+             WHERE s."projectId" = %s
+               AND s.properties->>'_alignment' = 'Projection'
+             ORDER BY p.id DESC, s."outputName"
+        """
+        return [dict(row) for row in self.db.fetchAll(query, (int(projectId),)) or []]
+
+    def getProtocolOutputSetVersion(self, projectId: int, protocolId: str, outputName: str) -> Optional[Dict[str, Any]]:
+        """The id, alignment and last change of a protocol's output Set (protocolId as shown in the project)."""
+        return self.db.fetchOne(
+            """
+            SELECT s.id, s.properties->>'_alignment' AS alignment, s."updatedAt",
+                   (SELECT max(item."updatedAt") FROM scipion_set_items item WHERE item."setId" = s.id)
+                       AS "itemsUpdatedAt"
+              FROM scipion_sets s
+              JOIN protocols p ON p.id = s."protocolDbId"
+             WHERE s."projectId" = %s
+               AND p."protocolId" = %s
+               AND s."outputName" = %s
+            """,
+            (int(projectId), str(protocolId), str(outputName)),
+        )
+
+    def iterStoredSetItemMatrices(self, setId: int) -> Iterator[Optional[str]]:
+        """The transformation matrix (as stored text) of every enabled item of a Set, read in batches."""
+        rows = self.db.iterRows(
+            """
+            SELECT item."values"->>'_transform._matrix' AS matrix
+              FROM scipion_set_items item
+             WHERE item."setId" = %s
+               AND item.enabled IS NOT FALSE
+            """,
+            (int(setId),),
+            batchSize=5000,
+        )
+        for row in rows:
+            yield row["matrix"]
+
     def getStoredSetItem(self, setId: int, scipionItemId: int) -> Optional[Dict[str, Any]]:
         """One item of a Set by its id, with the same columns as getStoredSetItems."""
         return self.db.fetchOne(

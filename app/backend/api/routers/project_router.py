@@ -3095,6 +3095,47 @@ def listProjectVolumeOutputs(
     return {"outputs": ScipionObjectPostgresqlMapper(mapper.db).listProjectVolumeOutputs(projectId)}
 
 
+@router.get("/{projectId}/projection-aligned-sets", response_model=Any, status_code=status.HTTP_200_OK)
+def listProjectProjectionAlignedSets(
+    projectId: int,
+    currentUser: Dict[str, Any] = Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    """The Sets of the project aligned as projections of a map (e.g. refined particles), to show where they come from."""
+    project = service.getProjectDbRow(mapper, projectId, currentUser)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    from app.backend.api.services.angular_distribution_service import listAlignedSets
+    from app.backend.mapper.scipion_set_mapper import ScipionSetPostgresqlMapper
+
+    return {"sets": listAlignedSets(ScipionSetPostgresqlMapper(mapper.db), projectId)}
+
+
+@router.get(
+    "/{projectId}/protocols/{protocolId}/outputs/{outputName}/angular-distribution",
+    response_model=Any,
+    status_code=status.HTTP_200_OK,
+)
+def getProtocolOutputAngularDistribution(
+    projectId: int,
+    protocolId: str,
+    outputName: str,
+    regions: int = Query(2000, ge=100, le=20000),
+    currentUser: Dict[str, Any] = Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    """How many particles of an aligned Set were seen from each direction."""
+    project = service.getProjectDbRow(mapper, projectId, currentUser)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    from app.backend.api.services.angular_distribution_service import getAngularDistribution
+    from app.backend.mapper.scipion_set_mapper import ScipionSetPostgresqlMapper
+
+    return getAngularDistribution(ScipionSetPostgresqlMapper(mapper.db), projectId, protocolId, outputName, regions)
+
+
 @router.get(
     "/{projectId}/protocols/{protocolId}/outputs/{outputName}/volumes/{volumeId}/surface",
     response_model=Any,
