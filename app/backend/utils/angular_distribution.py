@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import json
 import math
-import threading
-from collections import OrderedDict
 from typing import Any, Dict, Iterable, Optional, Tuple
 
 import numpy as np
+
+from app.backend.utils.small_cache import SmallCache
 
 DEFAULT_REGION_COUNT = 2000
 MIN_REGION_COUNT = 100
@@ -101,27 +101,4 @@ def countDirections(matrices: Iterable[Any], regionCount: int = DEFAULT_REGION_C
     }
 
 
-class AngularDistributionCache:
-    """The last few distributions computed, so turning them on and off does not read every particle again."""
-
-    def __init__(self, size: int = 8):
-        self._size = int(size)
-        self._items: "OrderedDict[Tuple, Dict[str, Any]]" = OrderedDict()
-        self._lock = threading.Lock()
-
-    def get(self, key: Tuple) -> Optional[Dict[str, Any]]:
-        with self._lock:
-            value = self._items.get(key)
-            if value is not None:
-                self._items.move_to_end(key)
-            return value
-
-    def put(self, key: Tuple, value: Dict[str, Any]) -> None:
-        with self._lock:
-            self._items[key] = value
-            self._items.move_to_end(key)
-            while len(self._items) > self._size:
-                self._items.popitem(last=False)
-
-
-angularDistributionCache = AngularDistributionCache()
+angularDistributionCache = SmallCache(8)

@@ -3112,6 +3112,57 @@ def listProjectProjectionAlignedSets(
     return {"sets": listAlignedSets(ScipionSetPostgresqlMapper(mapper.db), projectId)}
 
 
+@router.get("/{projectId}/atomic-models", response_model=Any, status_code=status.HTTP_200_OK)
+def listProjectAtomicModels(
+    projectId: int,
+    currentUser: Dict[str, Any] = Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    """The atomic models of the project (single models and the first models of each set), to draw over a map."""
+    project = service.getProjectDbRow(mapper, projectId, currentUser)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    from app.backend.mapper.scipion_set_mapper import ScipionSetPostgresqlMapper
+
+    models = []
+    for row in ScipionSetPostgresqlMapper(mapper.db).listProjectAtomicModels(projectId):
+        fileName = str(row.get("fileName") or "")
+        models.append({
+            "protocolId": str(row["protocolId"]),
+            "protocolLabel": row.get("protocolLabel") or "",
+            "outputName": row["outputName"],
+            "itemId": None if row.get("itemId") is None else str(row["itemId"]),
+            "fileName": os.path.basename(fileName),
+        })
+    return {"models": models}
+
+
+@router.get(
+    "/{projectId}/protocols/{protocolId}/outputs/{outputName}/volumes/{volumeId}/atomic-model",
+    response_model=Any,
+    status_code=status.HTTP_200_OK,
+)
+def getAtomicModelForVolume(
+    projectId: int,
+    protocolId: int,
+    outputName: str,
+    volumeId: str,
+    modelProtocolId: str = Query(...),
+    modelOutputName: str = Query(...),
+    modelItemId: Optional[str] = Query(None),
+    currentUser: Dict[str, Any] = Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    """An atomic model of the project placed in the voxels of a map, to draw it over the map's surface."""
+    project = service.getProjectDbRow(mapper, projectId, currentUser)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    model = {"protocolId": modelProtocolId, "outputName": modelOutputName, "itemId": modelItemId}
+    return service.getAtomicModelForVolume(mapper, projectId, protocolId, outputName, volumeId, model)
+
+
 @router.get(
     "/{projectId}/protocols/{protocolId}/outputs/{outputName}/angular-distribution",
     response_model=Any,

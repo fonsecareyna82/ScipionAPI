@@ -393,3 +393,17 @@ def test_AnEmptySetListsNoVolumesInsteadOfTheSetItself(authTestEnv):
     assert reader.hasOutput()
     assert reader.listVolumes() == []
     assert reader.getVolumeFile(0) is None
+
+
+def test_PostgresqlVolumeReaderKeepsTheStoredOriginOfTheMap(authTestEnv):
+    module = importlib.import_module("app.backend.viewers.postgresql_volume_reader")
+    reader = module.PostgresqlVolumeReader(db=object(), projectId=1, protocolId=500, outputName="outputVolume")
+
+    volume = {}
+    reader._attachOrigin(volume, {"_origin._matrix": "[[1.0, 0.0, 0.0, -126.4], [0.0, 1.0, 0.0, -100.0], "
+                                                     "[0.0, 0.0, 1.0, 3.5], [0.0, 0.0, 0.0, 1.0]]"})
+    assert volume["originShifts"] == [-126.4, -100.0, 3.5]
+
+    withoutOrigin = {}
+    reader._attachOrigin(withoutOrigin, {"_origin": None, "_samplingRate": 1.0})
+    assert "originShifts" not in withoutOrigin

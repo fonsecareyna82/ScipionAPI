@@ -2754,6 +2754,79 @@ class ScipionSetPostgresqlMapper(ScipionObjectPostgresqlMapper):
         """
         return [dict(row) for row in self.db.fetchAll(query, (int(projectId),)) or []]
 
+    def listProjectAtomicModels(self, projectId: int, maxSetItems: int = 50) -> List[Dict[str, Any]]:
+        """The atomic models of a project: each single model output and the first items of each set of models."""
+        singles = self.db.fetchAll(
+            """
+            SELECT p."protocolId",
+                   COALESCE(NULLIF(p.params->>'runName', ''), p."protocolClassName") AS "protocolLabel",
+                   o.path AS "outputName", NULL::integer AS "itemId", f.value AS "fileName"
+              FROM scipion_objects o
+              JOIN protocols p ON p.id = o."protocolDbId"
+              LEFT JOIN scipion_objects f
+                     ON f."projectId" = o."projectId" AND f."protocolDbId" = o."protocolDbId"
+                    AND f.path = o.path || '._filename'
+             WHERE o."projectId" = %s
+               AND o."parentObjectId" IS NULL
+               AND o."className" IN ('AtomStruct', 'PdbFile')
+             ORDER BY p.id DESC, o.path
+            """,
+            (int(projectId),),
+        ) or []
+        items = self.db.fetchAll(
+            """
+            SELECT p."protocolId",
+                   COALESCE(NULLIF(p.params->>'runName', ''), p."protocolClassName") AS "protocolLabel",
+                   s."outputName", ranked."scipionItemId" AS "itemId", ranked."fileName"
+              FROM scipion_sets s
+              JOIN protocols p ON p.id = s."protocolDbId"
+              JOIN LATERAL (
+                    SELECT item."scipionItemId", item."values"->>'_filename' AS "fileName"
+                      FROM scipion_set_items item
+                     WHERE item."setId" = s.id
+                       AND item.enabled IS NOT FALSE
+                     ORDER BY item."scipionItemId"
+                     LIMIT %s
+                   ) ranked ON TRUE
+             WHERE s."projectId" = %s
+               AND s."setClassName" = 'SetOfAtomStructs'
+             ORDER BY p.id DESC, s."outputName", ranked."scipionItemId"
+            """,
+            (int(maxSetItems), int(projectId)),
+        ) or []
+        return [dict(row) for row in list(singles) + list(items)]
+
+    def getProjectAtomicModelFile(self, projectId: int, protocolId: str, outputName: str,
+                                  itemId: Optional[int] = None) -> Optional[str]:
+        """The file of an atomic model output (or of one item of a set of models), as stored."""
+        if itemId is None:
+            row = self.db.fetchOne(
+                """
+                SELECT f.value AS "fileName"
+                  FROM scipion_objects f
+                  JOIN protocols p ON p.id = f."protocolDbId"
+                 WHERE f."projectId" = %s
+                   AND p."protocolId" = %s
+                   AND f.path = %s
+                """,
+                (int(projectId), str(protocolId), str(outputName) + "._filename"),
+            )
+        else:
+            row = self.db.fetchOne(
+                """
+                SELECT item."values"->>'_filename' AS "fileName"
+                  FROM scipion_sets s
+                  JOIN protocols p ON p.id = s."protocolDbId"
+                  JOIN scipion_set_items item ON item."setId" = s.id
+                 WHERE s."projectId" = %s
+                   AND p."protocolId" = %s
+                   AND s."outputName" = %s
+                   AND item."scipionItemId" = %s
+                """,
+                (int(projectId), str(protocolId), str(outputName), int(itemId)),
+            )
+        return row["fileName"] if row and row.get("fileName") else None
+
     def getProtocolOutputSetVersion(self, projectId: int, protocolId: str, outputName: str) -> Optional[Dict[str, Any]]:
         """The id, alignment and last change of a protocol's output Set (protocolId as shown in the project)."""
         return self.db.fetchOne(

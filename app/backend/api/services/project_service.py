@@ -14350,6 +14350,54 @@ class ProjectService:
             mtimeNs = None
         return reader, (os.path.abspath(path), mtimeNs)
 
+    def getAtomicModelForVolume(self, mapper, projectId: int, protocolId, outputName: str, volumeId,
+                                model: Dict[str, Any]) -> Dict[str, Any]:
+        """An atomic model of the project placed in the voxels of a map, to draw it over the map's surface."""
+        from app.backend.mapper.scipion_set_mapper import ScipionSetPostgresqlMapper
+        from app.backend.utils.atomic_model import (
+            AtomicModelError, atomicModelCache, buildAtomicModelForMap, defaultMapOrigin,
+        )
+        from app.backend.utils.volume_utils import readVolumeArray3d
+        from app.backend.viewers.postgresql_path_resolver import PostgresqlProjectPathResolver
+
+        reader = self._getPostgresqlVolumeReaderIfAvailable(
+            mapper=mapper, projectId=projectId, protocolId=protocolId, outputName=outputName,
+            protocolIdIsScipionId=True,
+        )
+        volume = reader.getVolumeFile(volumeId) if reader is not None else None
+        if not volume:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The map was not found: %s"
+                                % (getattr(reader, "lastSkipReason", None) or "no such output"))
+        array, props = readVolumeArray3d(volume["fileName"])
+        dimsXyz = [int(size) for size in array.shape[::-1]]
+        extractSampling = getattr(reader, "_extractSamplingRate", None)
+        samplingRate = volume.get("samplingRate") or (extractSampling(props or {}) if extractSampling else None)
+        if not samplingRate:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail="The map has no pixel size: its atomic models cannot be placed on it")
+        origin = volume.get("originShifts") or defaultMapOrigin(dimsXyz, float(samplingRate))
+
+        setMapper = ScipionSetPostgresqlMapper(mapper.db)
+        itemId = model.get("itemId")
+        stored = setMapper.getProjectAtomicModelFile(projectId, model["protocolId"], model["outputName"],
+                                                     int(itemId) if itemId not in (None, "") else None)
+        path = PostgresqlProjectPathResolver(mapper.db, projectId).resolveExistingPath(stored) if stored else None
+        if not path:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="The file of the atomic model was not found: %s" % (stored or "no such output"))
+
+        key = (os.path.abspath(path), os.stat(path).st_mtime_ns, tuple(origin), float(samplingRate), tuple(dimsXyz))
+        result = atomicModelCache.get(key)
+        if result is None:
+            try:
+                result = buildAtomicModelForMap(path, origin, float(samplingRate), dimsXyz)
+            except AtomicModelError as exc:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+            result["originStored"] = bool(volume.get("originShifts"))
+            result["mapDims"] = dimsXyz
+            atomicModelCache.put(key, result)
+        return result
+
     @staticmethod
     def _addSurfaceColorValues(mesh, meshShape, mapShape, colorReader, colorBy, binaryMesh: bool) -> None:
         """Add to the mesh the value of the coloring volume at every vertex, and the range of its valid values."""

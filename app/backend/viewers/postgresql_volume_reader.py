@@ -234,6 +234,7 @@ class PostgresqlVolumeReader:
         if samplingRate is not None:
             self._attachSamplingRate(volume, samplingRate)
 
+        self._attachOrigin(volume, values)
         return volume
 
     def _buildSingleVolumeFromObjectTree(
@@ -311,6 +312,7 @@ class PostgresqlVolumeReader:
         samplingRate = self._extractSamplingRate(valuesByPath)
         if samplingRate is not None:
             self._attachSamplingRate(volume, samplingRate)
+        self._attachOrigin(volume, valuesByPath)
 
         halfMaps = self._extractHalfMapFileNames(valuesByPath)
         if halfMaps:
@@ -622,6 +624,16 @@ class PostgresqlVolumeReader:
             return self._toOptionalFloat(numbers[0])
 
         return self._toOptionalFloat(parsed)
+
+    def _attachOrigin(self, volume: Dict[str, Any], values: Dict[str, Any]) -> None:
+        """The stored origin of the map (Å): where its first voxel is, as the map is opened with its models."""
+        matrix = self._parseJsonValue(self._firstValueBySuffix(values, ["_origin._matrix"]))
+        try:
+            shifts = [float(matrix[row][3]) for row in range(3)]
+        except (TypeError, ValueError, IndexError, KeyError):
+            return
+        if all(np.isfinite(shifts)):
+            volume["originShifts"] = shifts
 
     def _attachSamplingRate(self, volume: Dict[str, Any], samplingRate: float) -> None:
         samplingRate = float(samplingRate)

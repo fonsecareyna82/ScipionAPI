@@ -1,0 +1,160 @@
+import numpy as np
+import pytest
+from fastapi import HTTPException
+
+from app.backend.utils.atomic_model import (
+    AtomicModelError,
+    backboneTrace,
+    buildAtomicModelForMap,
+    defaultMapOrigin,
+    findBonds,
+    readAtomicModel,
+    toMapVoxels,
+)
+
+
+def pdbLine(serial, name, resName, chain, resSeq, x, y, z, element, record="ATOM"):
+    return "%-6s%5d %-4s %3s %1s%4d    %8.3f%8.3f%8.3f%6.2f%6.2f          %2s" % (
+        record, serial, name if len(name) == 4 else " " + name, resName, chain, resSeq, x, y, z, 1.0, 20.0, element)
+
+
+# Two residues of chain A (bonded backbone), one far residue after a gap, a residue of chain B and a water
+ATOMS = [
+    ("N", "ALA", "A", 1, 0.0, 0.0, 0.0, "N"),
+    ("CA", "ALA", "A", 1, 1.46, 0.0, 0.0, "C"),
+    ("C", "ALA", "A", 1, 2.0, 1.4, 0.0, "C"),
+    ("O", "ALA", "A", 1, 1.3, 2.4, 0.0, "O"),
+    ("N", "GLY", "A", 2, 3.3, 1.5, 0.0, "N"),
+    ("CA", "GLY", "A", 2, 4.0, 2.8, 0.0, "C"),
+    ("CA", "GLY", "A", 9, 30.0, 2.8, 0.0, "C"),
+    ("CA", "SER", "B", 1, 10.0, 10.0, 10.0, "C"),
+]
+
+
+@pytest.fixture
+def pdbFile(tmp_path):
+    lines = [pdbLine(i + 1, *atom) for i, atom in enumerate(ATOMS)]
+    lines.append(pdbLine(len(ATOMS) + 1, "O", "HOH", "W", 1, 20.0, 20.0, 20.0, "O", record="HETATM"))
+    path = tmp_path / "model.pdb"
+    path.write_text("\n".join(lines + ["END"]) + "\n")
+    return str(path)
+
+
+def test_ReadsTheAtomsAndChains(pdbFile):
+    model = readAtomicModel(pdbFile)
+    assert model["chains"] == ["A", "B", "W"]
+    assert len(model["positions"]) == 9
+    assert model["elements"][:4] == ["N", "C", "C", "O"]
+    assert model["hetero"].tolist() == [False] * 8 + [True]
+
+
+def test_BondsJoinOnlyCloseAtoms(pdbFile):
+    model = readAtomicModel(pdbFile)
+    bonds = {tuple(sorted(pair)) for pair in findBonds(model["positions"], model["elements"]).tolist()}
+    assert {(0, 1), (1, 2), (2, 3), (2, 4), (4, 5)} <= bonds
+    assert not any(6 in pair or 7 in pair or 8 in pair for pair in bonds)
+
+
+def test_TheBackboneFollowsEachChainWithoutJumpingGaps(pdbFile):
+    trace = backboneTrace(readAtomicModel(pdbFile)).tolist()
+    assert trace == [[1, 5]]  # residue 9 is 26 Å away and chain B has a single CA
+
+
+def test_AtomsArePlacedInTheMapVoxelsFromItsOrigin():
+    voxels = toMapVoxels(np.array([[10.0, 20.0, 30.0]]), [-50.0, -50.0, -50.0], 2.0)
+    assert voxels.tolist() == [[30.0, 35.0, 40.0]]
+    assert defaultMapOrigin([100, 80, 60], 1.5) == [-75.0, -60.0, -45.0]
+
+
+def test_BuildsWhatTheViewerDraws(pdbFile):
+    result = buildAtomicModelForMap(pdbFile, [0.0, 0.0, 0.0], 1.0, [16, 16, 16])
+    assert result["atomCount"] == 9
+    assert result["positions"][:6] == pytest.approx([0, 0, 0, 1.46, 0, 0])
+    assert result["backbone"] == [1, 5]
+    assert len(result["bonds"]) % 2 == 0 and not result["bondsOmitted"]
+    # The water at (20, 20, 20) and the far residue at x 30 are outside a 16 voxel box
+    assert result["insideFraction"] == pytest.approx(7 / 9)
+
+
+def test_AFileThatIsNotAModelIsRefused(tmp_path):
+    path = tmp_path / "empty.pdb"
+    path.write_text("REMARK nothing here\nEND\n")
+    with pytest.raises(AtomicModelError):
+        readAtomicModel(str(path))
+
+
+class FakeReader:
+    def __init__(self, path, origin=None):
+        self.path = path
+        self.origin = origin
+        self.lastSkipReason = None
+
+    def getVolumeFile(self, volumeId):
+        info = {"fileName": self.path, "samplingRate": 2.0}
+        if self.origin is not None:
+            info["originShifts"] = self.origin
+        return info
+
+    def _extractSamplingRate(self, props):
+        return None
+
+
+def serviceWithMap(monkeypatch, tmp_path, pdbFile, origin=None, stored="Runs/000003_Import/model.pdb"):
+    import mrcfile
+    from app.backend.api.services.project_service import ProjectService
+    from app.backend.mapper import scipion_set_mapper
+    from app.backend.utils.small_cache import SmallCache
+    from app.backend.utils import atomic_model
+    from app.backend.viewers import postgresql_path_resolver
+
+    mapPath = str(tmp_path / "map.mrc")
+    with mrcfile.new(mapPath) as handle:
+        handle.set_data(np.zeros((10, 12, 14), dtype=np.float32))
+
+    class FakeSetMapper:
+        def __init__(self, db):
+            pass
+
+        def getProjectAtomicModelFile(self, projectId, protocolId, outputName, itemId):
+            return stored
+
+    class FakeResolver:
+        def __init__(self, db, projectId):
+            pass
+
+        def resolveExistingPath(self, fileName):
+            return pdbFile if fileName == "Runs/000003_Import/model.pdb" else None
+
+    monkeypatch.setattr(scipion_set_mapper, "ScipionSetPostgresqlMapper", FakeSetMapper)
+    monkeypatch.setattr(postgresql_path_resolver, "PostgresqlProjectPathResolver", FakeResolver)
+    monkeypatch.setattr(atomic_model, "atomicModelCache", SmallCache(2))
+    service = ProjectService.__new__(ProjectService)
+    monkeypatch.setattr(service, "_getPostgresqlVolumeReaderIfAvailable",
+                        lambda **kwargs: FakeReader(mapPath, origin), raising=False)
+    mapper = type("Mapper", (), {"db": object()})()
+    return service, mapper
+
+
+def test_TheServicePlacesTheModelWithTheStoredOrigin(monkeypatch, tmp_path, pdbFile):
+    service, mapper = serviceWithMap(monkeypatch, tmp_path, pdbFile, origin=[-2.0, -4.0, -6.0])
+    result = service.getAtomicModelForVolume(mapper, 1, 5, "outputVolume", 0,
+                                             {"protocolId": "3", "outputName": "outputPdb", "itemId": None})
+    assert result["mapDims"] == [14, 12, 10]
+    assert result["originStored"] is True
+    assert result["positions"][:3] == pytest.approx([1.0, 2.0, 3.0])  # (0 - (-2)) / 2, ...
+
+
+def test_TheServiceCentresAMapWithoutOrigin(monkeypatch, tmp_path, pdbFile):
+    service, mapper = serviceWithMap(monkeypatch, tmp_path, pdbFile)
+    result = service.getAtomicModelForVolume(mapper, 1, 5, "outputVolume", 0,
+                                             {"protocolId": "3", "outputName": "outputPdb", "itemId": ""})
+    assert result["originStored"] is False
+    assert result["positions"][:3] == pytest.approx([7.0, 6.0, 5.0])  # the box centre
+
+
+def test_TheServiceSaysWhenTheModelFileIsMissing(monkeypatch, tmp_path, pdbFile):
+    service, mapper = serviceWithMap(monkeypatch, tmp_path, pdbFile, stored="Runs/gone.pdb")
+    with pytest.raises(HTTPException) as missing:
+        service.getAtomicModelForVolume(mapper, 1, 5, "outputVolume", 0,
+                                        {"protocolId": "3", "outputName": "outputPdb", "itemId": None})
+    assert missing.value.status_code == 404
