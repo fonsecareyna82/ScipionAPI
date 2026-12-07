@@ -155,6 +155,7 @@ def _drawable(model: Dict[str, Any], positions: np.ndarray) -> Dict[str, Any]:
         "residueNames": model["residueNames"],
         "atomNames": model["names"],
         "hetero": model["hetero"].astype(np.int8).tolist(),
+        "bFactors": np.round(model["bFactors"], 2).tolist(),
         "bonds": bonds.ravel().tolist(),
         "bondsOmitted": not withBonds,
         "backbone": backboneTrace(model).ravel().tolist(),

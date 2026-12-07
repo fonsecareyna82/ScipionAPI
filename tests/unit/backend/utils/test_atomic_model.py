@@ -74,6 +74,7 @@ def test_BuildsWhatTheViewerDraws(pdbFile):
     assert len(result["bonds"]) % 2 == 0 and not result["bondsOmitted"]
     # The water at (20, 20, 20) and the far residue at x 30 are outside a 16 voxel box
     assert result["insideFraction"] == pytest.approx(7 / 9)
+    assert result["bFactors"] == [20.0] * 9
 
 
 def test_AFileThatIsNotAModelIsRefused(tmp_path):
