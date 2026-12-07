@@ -140,23 +140,15 @@ def toMapVoxels(positions: np.ndarray, originShifts: Sequence[float], samplingRa
     return (np.asarray(positions, dtype=np.float64) - np.asarray(originShifts, dtype=np.float64)) / float(samplingRate)
 
 
-def buildAtomicModelForMap(path: str, originShifts: Sequence[float], samplingRate: float,
-                           mapDimsXyz: Sequence[int]) -> Dict[str, Any]:
-    """What the viewer draws: atoms in the map's voxels, chains, bonds (when not too many) and backbone."""
-    model = readAtomicModel(path)
-    positions = model["positions"]
-    voxels = toMapVoxels(positions, originShifts, samplingRate)
+def _drawable(model: Dict[str, Any], positions: np.ndarray) -> Dict[str, Any]:
+    """What the viewer draws of a model, with the atoms at the given positions."""
     withBonds = len(positions) <= MAX_ATOMS_WITH_BONDS
-    bonds = findBonds(positions, model["elements"]) if withBonds else np.zeros((0, 2), dtype=np.int32)
-    trace = backboneTrace(model)
-
-    dims = np.asarray(mapDimsXyz, dtype=np.float64)
-    inside = np.all((voxels >= -0.5) & (voxels <= dims - 0.5), axis=1)
+    bonds = findBonds(model["positions"], model["elements"]) if withBonds else np.zeros((0, 2), dtype=np.int32)
     return {
         "atomCount": int(len(positions)),
         "modelCount": int(model["modelCount"]),
         "chains": model["chains"],
-        "positions": np.round(voxels, 3).astype(np.float32).ravel().tolist(),
+        "positions": np.round(positions, 3).astype(np.float32).ravel().tolist(),
         "elements": model["elements"],
         "chainIndex": model["chainIndex"].tolist(),
         "residueNumbers": model["residueNumbers"].tolist(),
@@ -165,11 +157,39 @@ def buildAtomicModelForMap(path: str, originShifts: Sequence[float], samplingRat
         "hetero": model["hetero"].astype(np.int8).tolist(),
         "bonds": bonds.ravel().tolist(),
         "bondsOmitted": not withBonds,
-        "backbone": trace.ravel().tolist(),
+        "backbone": backboneTrace(model).ravel().tolist(),
+    }
+
+
+def buildAtomicModelForMap(path: str, originShifts: Sequence[float], samplingRate: float,
+                           mapDimsXyz: Sequence[int]) -> Dict[str, Any]:
+    """What the viewer draws: atoms in the map's voxels, chains, bonds (when not too many) and backbone."""
+    model = readAtomicModel(path)
+    voxels = toMapVoxels(model["positions"], originShifts, samplingRate)
+    dims = np.asarray(mapDimsXyz, dtype=np.float64)
+    inside = np.all((voxels >= -0.5) & (voxels <= dims - 0.5), axis=1)
+    result = _drawable(model, voxels)
+    result.update({
         "insideFraction": float(inside.mean()) if len(inside) else 0.0,
         "samplingRate": float(samplingRate),
         "originShifts": [float(value) for value in originShifts],
-    }
+    })
+    return result
+
+
+def buildAtomicModelAlone(path: str) -> Dict[str, Any]:
+    """A model shown on its own: atoms in Å, with the centre and radius of the model to frame it."""
+    model = readAtomicModel(path)
+    positions = model["positions"]
+    center = (positions.min(axis=0) + positions.max(axis=0)) / 2.0
+    radius = float(np.linalg.norm(positions - center, axis=1).max()) if len(positions) else 1.0
+    result = _drawable(model, positions)
+    result.update({
+        "center": [float(value) for value in center],
+        "radius": max(radius, 1.0),
+        "samplingRate": 1.0,
+    })
+    return result
 
 
 atomicModelCache = SmallCache(6)

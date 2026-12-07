@@ -2796,6 +2796,70 @@ class ScipionSetPostgresqlMapper(ScipionObjectPostgresqlMapper):
         ) or []
         return [dict(row) for row in list(singles) + list(items)]
 
+    def listOutputAtomicModels(self, projectId: int, protocolId: str, outputName: str,
+                               limit: int = 500) -> List[Dict[str, Any]]:
+        """The atomic models of one output (one for a single model, the items of a set), with their file and
+        the file of the map each one is associated with."""
+        single = self.db.fetchAll(
+            """
+            SELECT NULL::integer AS "itemId", f.value AS "fileName", v.value AS "volumeFileName"
+              FROM scipion_objects o
+              JOIN protocols p ON p.id = o."protocolDbId"
+              LEFT JOIN scipion_objects f
+                     ON f."projectId" = o."projectId" AND f."protocolDbId" = o."protocolDbId"
+                    AND f.path = o.path || '._filename'
+              LEFT JOIN scipion_objects v
+                     ON v."projectId" = o."projectId" AND v."protocolDbId" = o."protocolDbId"
+                    AND v.path = o.path || '._volume._filename'
+             WHERE o."projectId" = %s
+               AND p."protocolId" = %s
+               AND o.path = %s
+               AND o."parentObjectId" IS NULL
+               AND o."className" IN ('AtomStruct', 'PdbFile', 'AtomStructFlex')
+            """,
+            (int(projectId), str(protocolId), str(outputName)),
+        ) or []
+        if single:
+            return [dict(row) for row in single]
+        items = self.db.fetchAll(
+            """
+            SELECT item."scipionItemId" AS "itemId", item."values"->>'_filename' AS "fileName",
+                   item."values"->>'_volume._filename' AS "volumeFileName"
+              FROM scipion_sets s
+              JOIN protocols p ON p.id = s."protocolDbId"
+              JOIN scipion_set_items item ON item."setId" = s.id
+             WHERE s."projectId" = %s
+               AND p."protocolId" = %s
+               AND s."outputName" = %s
+               AND item.enabled IS NOT FALSE
+             ORDER BY item."scipionItemId"
+             LIMIT %s
+            """,
+            (int(projectId), str(protocolId), str(outputName), int(limit)),
+        ) or []
+        return [dict(row) for row in items]
+
+    def findProjectVolumeOutputByFile(self, projectId: int, fileName: str) -> Optional[Dict[str, Any]]:
+        """The map output of the project stored with this file (the newest one), e.g. the map of a model."""
+        row = self.db.fetchOne(
+            """
+            SELECT p."protocolId", o.path AS "outputName"
+              FROM scipion_objects f
+              JOIN scipion_objects o
+                ON o."projectId" = f."projectId" AND o."protocolDbId" = f."protocolDbId"
+               AND f.path = o.path || '._filename'
+              JOIN protocols p ON p.id = o."protocolDbId"
+             WHERE f."projectId" = %s
+               AND f.value = %s
+               AND o."parentObjectId" IS NULL
+               AND o."className" IN ('Volume', 'VolumeMask')
+             ORDER BY p.id DESC
+             LIMIT 1
+            """,
+            (int(projectId), str(fileName)),
+        )
+        return dict(row) if row else None
+
     def getProjectAtomicModelFile(self, projectId: int, protocolId: str, outputName: str,
                                   itemId: Optional[int] = None) -> Optional[str]:
         """The file of an atomic model output (or of one item of a set of models), as stored."""

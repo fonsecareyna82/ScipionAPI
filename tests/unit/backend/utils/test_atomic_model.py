@@ -158,3 +158,64 @@ def test_TheServiceSaysWhenTheModelFileIsMissing(monkeypatch, tmp_path, pdbFile)
         service.getAtomicModelForVolume(mapper, 1, 5, "outputVolume", 0,
                                         {"protocolId": "3", "outputName": "outputPdb", "itemId": None})
     assert missing.value.status_code == 404
+
+
+def serviceForOutput(monkeypatch, pdbFile, rows, maps=None):
+    from app.backend.api.services.project_service import ProjectService
+    from app.backend.mapper import scipion_set_mapper
+    from app.backend.utils import atomic_model
+    from app.backend.utils.small_cache import SmallCache
+    from app.backend.viewers import postgresql_path_resolver
+
+    class FakeSetMapper:
+        def __init__(self, db):
+            pass
+
+        def listOutputAtomicModels(self, projectId, protocolId, outputName):
+            return rows
+
+        def findProjectVolumeOutputByFile(self, projectId, fileName):
+            return (maps or {}).get(fileName)
+
+    class FakeResolver:
+        def __init__(self, db, projectId):
+            pass
+
+        def resolveExistingPath(self, fileName):
+            return pdbFile if fileName and fileName.endswith(".pdb") else None
+
+    monkeypatch.setattr(scipion_set_mapper, "ScipionSetPostgresqlMapper", FakeSetMapper)
+    monkeypatch.setattr(postgresql_path_resolver, "PostgresqlProjectPathResolver", FakeResolver)
+    monkeypatch.setattr(atomic_model, "atomicModelCache", SmallCache(2))
+    return ProjectService.__new__(ProjectService), type("Mapper", (), {"db": object()})()
+
+
+def test_AModelAloneIsFramedOnItsOwnCentreAndBringsItsMap(monkeypatch, pdbFile):
+    rows = [{"itemId": None, "fileName": "Runs/000219_ProtImportPdb/extra/model.pdb",
+             "volumeFileName": "Runs/000218_ProtImportVolumes/extra/map.mrc"}]
+    service, mapper = serviceForOutput(monkeypatch, pdbFile, rows, {
+        "Runs/000218_ProtImportVolumes/extra/map.mrc": {"protocolId": 218, "outputName": "outputVolume"}})
+
+    result = service.getAtomicModelAlone(mapper, 7, "219", "outputPdb")
+    assert result["atomCount"] == 9 and result["samplingRate"] == 1.0
+    assert result["positions"][:3] == pytest.approx([0, 0, 0])  # in Å, as in the file
+    assert result["center"] == pytest.approx([15.0, 10.0, 10.0])
+    assert result["radius"] > 15
+    assert result["map"] == {"protocolId": "218", "outputName": "outputVolume"}
+    assert result["fileName"] == "model.pdb"
+
+
+def test_ChoosesTheItemOfASetOfModels(monkeypatch, pdbFile):
+    rows = [{"itemId": 1, "fileName": "a.cif", "volumeFileName": None},
+            {"itemId": 2, "fileName": "b.pdb", "volumeFileName": None}]
+    service, mapper = serviceForOutput(monkeypatch, pdbFile, rows)
+
+    assert service.listOutputAtomicModels(mapper, 7, "220", "outputAtomStructs") == [
+        {"itemId": "1", "fileName": "a.cif", "hasMap": False},
+        {"itemId": "2", "fileName": "b.pdb", "hasMap": False},
+    ]
+    second = service.getAtomicModelAlone(mapper, 7, "220", "outputAtomStructs", "2")
+    assert second["itemId"] == "2" and second["map"] is None
+    with pytest.raises(HTTPException) as missing:
+        service.getAtomicModelAlone(mapper, 7, "220", "outputAtomStructs", "1")  # a.cif cannot be found
+    assert missing.value.status_code == 404

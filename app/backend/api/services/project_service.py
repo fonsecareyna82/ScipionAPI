@@ -14350,6 +14350,56 @@ class ProjectService:
             mtimeNs = None
         return reader, (os.path.abspath(path), mtimeNs)
 
+    def listOutputAtomicModels(self, mapper, projectId: int, protocolId, outputName: str) -> List[Dict[str, Any]]:
+        """The atomic models of one output, as the viewer lists them."""
+        from app.backend.mapper.scipion_set_mapper import ScipionSetPostgresqlMapper
+
+        rows = ScipionSetPostgresqlMapper(mapper.db).listOutputAtomicModels(projectId, protocolId, outputName)
+        return [{
+            "itemId": None if row.get("itemId") is None else str(row["itemId"]),
+            "fileName": os.path.basename(str(row.get("fileName") or "")),
+            "hasMap": bool(row.get("volumeFileName")),
+        } for row in rows]
+
+    def getAtomicModelAlone(self, mapper, projectId: int, protocolId, outputName: str,
+                            itemId=None) -> Dict[str, Any]:
+        """An atomic model of the project on its own (atoms in Å), with the map output it is associated with."""
+        from app.backend.mapper.scipion_set_mapper import ScipionSetPostgresqlMapper
+        from app.backend.utils.atomic_model import AtomicModelError, atomicModelCache, buildAtomicModelAlone
+        from app.backend.viewers.postgresql_path_resolver import PostgresqlProjectPathResolver
+
+        setMapper = ScipionSetPostgresqlMapper(mapper.db)
+        rows = setMapper.listOutputAtomicModels(projectId, protocolId, outputName)
+        wanted = None if itemId in (None, "") else str(itemId)
+        row = next((item for item in rows
+                    if wanted is None or str(item.get("itemId")) == wanted), None)
+        stored = row.get("fileName") if row else None
+        path = PostgresqlProjectPathResolver(mapper.db, projectId).resolveExistingPath(stored) if stored else None
+        if not path:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="The file of the atomic model was not found: %s" % (stored or "no such output"))
+
+        key = ("alone", os.path.abspath(path), os.stat(path).st_mtime_ns)
+        result = atomicModelCache.get(key)
+        if result is None:
+            try:
+                result = buildAtomicModelAlone(path)
+            except AtomicModelError as exc:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+            atomicModelCache.put(key, result)
+
+        mapOutput = None
+        if row.get("volumeFileName"):
+            found = setMapper.findProjectVolumeOutputByFile(projectId, row["volumeFileName"])
+            if found:
+                mapOutput = {"protocolId": str(found["protocolId"]), "outputName": found["outputName"]}
+        return {
+            **result,
+            "itemId": None if row.get("itemId") is None else str(row["itemId"]),
+            "fileName": os.path.basename(str(stored)),
+            "map": mapOutput,
+        }
+
     def getAtomicModelForVolume(self, mapper, projectId: int, protocolId, outputName: str, volumeId,
                                 model: Dict[str, Any]) -> Dict[str, Any]:
         """An atomic model of the project placed in the voxels of a map, to draw it over the map's surface."""

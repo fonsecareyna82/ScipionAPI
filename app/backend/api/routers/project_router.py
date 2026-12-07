@@ -3139,6 +3139,47 @@ def listProjectAtomicModels(
 
 
 @router.get(
+    "/{projectId}/protocols/{protocolId}/outputs/{outputName}/atomic-models",
+    response_model=Any,
+    status_code=status.HTTP_200_OK,
+)
+def listOutputAtomicModels(
+    projectId: int,
+    protocolId: str,
+    outputName: str,
+    currentUser: Dict[str, Any] = Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    """The atomic models of one output: one for a single model, the items of a set of models."""
+    project = service.getProjectDbRow(mapper, projectId, currentUser)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return {"models": service.listOutputAtomicModels(mapper, projectId, protocolId, outputName)}
+
+
+@router.get(
+    "/{projectId}/protocols/{protocolId}/outputs/{outputName}/atomic-model",
+    response_model=Any,
+    status_code=status.HTTP_200_OK,
+)
+def getAtomicModelAlone(
+    projectId: int,
+    protocolId: str,
+    outputName: str,
+    itemId: Optional[str] = Query(None),
+    currentUser: Dict[str, Any] = Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    """An atomic model on its own (atoms in Å), with the map output it is associated with, if any."""
+    project = service.getProjectDbRow(mapper, projectId, currentUser)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return service.getAtomicModelAlone(mapper, projectId, protocolId, outputName, itemId)
+
+
+@router.get(
     "/{projectId}/protocols/{protocolId}/outputs/{outputName}/volumes/{volumeId}/atomic-model",
     response_model=Any,
     status_code=status.HTTP_200_OK,
