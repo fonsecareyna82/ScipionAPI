@@ -400,15 +400,25 @@ check_prerequisites() {
   fi
 
   if command -v psql >/dev/null 2>&1; then print_ok "PostgreSQL client (psql)"; else command_missing "PostgreSQL (psql)"; print_error "PostgreSQL client (psql)"; fi
-  if command -v valkey-cli >/dev/null 2>&1; then print_ok "Valkey client (valkey-cli)"; else command_missing "Valkey (valkey-cli)"; print_error "Valkey client (valkey-cli)"; fi
-
+  # The task broker: Valkey, or Redis where the system has no Valkey package (Ubuntu 20.04 and 22.04); both speak
+  # the same protocol
+  local broker_cli="" broker_name=""
   if command -v valkey-cli >/dev/null 2>&1; then
-    if [[ "$(valkey-cli ping 2>/dev/null || true)" == "PONG" ]]; then
-      print_ok "Valkey server is responding"
+    broker_cli="valkey-cli"; broker_name="Valkey"
+  elif command -v redis-cli >/dev/null 2>&1; then
+    broker_cli="redis-cli"; broker_name="Redis"
+  fi
+  if [[ -n "${broker_cli}" ]]; then
+    print_ok "${broker_name} client (${broker_cli})"
+    if [[ "$("${broker_cli}" ping 2>/dev/null || true)" == "PONG" ]]; then
+      print_ok "${broker_name} server is responding"
     else
-      service_failed "Valkey is installed but the server is not responding."
-      print_error "Valkey server is not responding"
+      service_failed "${broker_name} is installed but the server is not responding."
+      print_error "${broker_name} server is not responding"
     fi
+  else
+    command_missing "Valkey (valkey-cli), or Redis (redis-cli) where Valkey is not packaged"
+    print_error "Valkey client (valkey-cli)"
   fi
 
   if command -v sudo >/dev/null 2>&1 && command -v psql >/dev/null 2>&1; then
