@@ -456,6 +456,33 @@ def test_ShowInGraphLeavesOneFocusCard():
     assert tools.cards == [{"kind": "focus", "projectId": 7, "protocolId": "31", "label": "ctf"}]
 
 
+def test_AnOutputOpensInTheWebViewer():
+    from app.backend.api.services.assistant_agent import AssistantTools
+    from app.backend.api.services.assistant_outputs import viewerFor
+
+    protocol = {"protocolId": "219", "label": "import atomic structure"}
+    outputs = [{"outputName": "outputPdb", "setClassName": "AtomStruct", "itemClassName": None},
+               {"outputName": "boxSize", "setClassName": "Integer", "itemClassName": None}]
+    # The only output to look at when none is named; any case
+    assert viewerFor(7, protocol, outputs, "") == {
+        "projectId": 7, "protocolId": "219", "label": "import atomic structure", "outputName": "outputPdb",
+        "className": "AtomStruct", "itemClassName": None}
+    assert viewerFor(7, protocol, outputs, "OUTPUTPDB")["outputName"] == "outputPdb"
+    for name, error in (("boxSize", "plain value"), ("other", "Say which output")):
+        with pytest.raises(ProposalError, match=error):
+            viewerFor(7, protocol, outputs, name)
+    with pytest.raises(ProposalError, match="no output to look at"):
+        viewerFor(7, protocol, outputs[1:], "")
+
+    read = [lambda: [], lambda p: [], lambda p, q: None, lambda p, q, c: "", lambda p, q: {}, lambda q: []]
+    tools = AssistantTools(*read, openOutput=lambda p, q, name: viewerFor(p, protocol, outputs, name))
+    assert "open_output" in {tool["function"]["name"] for tool in tools.definitions()}
+    result, step = tools.call("open_output", '{"projectId": 7, "protocolId": "219", "outputName": "outputPdb"}')
+    assert '"opened": true' in result and step == "Opened an output of protocol 219"
+    assert tools.cards == [dict(viewerFor(7, protocol, outputs, ""), kind="viewOutput")]
+    assert "open_output" not in {tool["function"]["name"] for tool in AssistantTools(*read).definitions()}
+
+
 def test_TheCustomOperationToolOnlyForWhoMayRunIt():
     from app.backend.api.services.assistant_agent import AssistantTools
 

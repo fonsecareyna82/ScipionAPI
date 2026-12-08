@@ -39,6 +39,8 @@ words and what to change.
 - Refer to protocols by their name and number, as the user sees them in the project.
 - For how to use, install, configure or run ScipionWeb, search the help (search_help) and answer from it, giving \
 the address of the page you used.
+- Every output that is not a plain value can be seen in the web's own viewers: never say an output cannot be \
+seen or has no viewer. To show one, use open_output.
 - When you ask the user to choose (which output, which protocol, which option; never which project), offer the \
 answers as buttons with offer_choices.
 {actions}
@@ -563,6 +565,16 @@ SHOW_TOOL = _function(
                      "the user asks to find, show or locate a protocol, with the one you found (only one).",
     {"projectId": _PROJECT, "protocolId": _PROTOCOL}, ["projectId", "protocolId"])
 
+OUTPUT_TOOL = _function(
+    "open_output", "Open an output of a protocol in the web's own viewer for the user (the one 'Analyze output' "
+                   "opens): volumes, atomic models, particles, classes, CTFs, coordinates, micrographs, tilt series, "
+                   "tomograms... Every output that is not a plain value can be seen this way. Call it whenever the "
+                   "user asks to see, view, show or open an output (or a protocol's result); outputName may be left "
+                   "empty when the protocol has only one output.",
+    {"projectId": _PROJECT, "protocolId": _PROTOCOL,
+     "outputName": {"type": "string", "description": "The output's name, as protocol_details gives it"}},
+    ["projectId", "protocolId", "outputName"])
+
 OPEN_TOOL = _function(
     "open_project", "Open a project in the web for the user (go to it, change to it, load it): the page changes to "
                     "that project. Call it whenever the user asks to go to, change to or open a project; never say "
@@ -662,6 +674,7 @@ STEP_LABELS = {
     "compare_protocols": "Compared protocols of project {projectId}",
     "show_in_graph": "Showed protocol {protocolId} in the graph",
     "open_project": "Opened project {projectId}",
+    "open_output": "Opened an output of protocol {protocolId}",
     "machine_resources": "Looked at the machines' GPUs and memory",
     "disk_usage": "Looked at what takes the most disk in project {projectId}",
     "list_queues": "Looked at the cluster's queues",
@@ -777,6 +790,7 @@ class AssistantTools:
                  proposeMany: Optional[Callable[..., Dict[str, Any]]] = None,
                  showProtocol: Optional[Callable[[int, str], Dict[str, Any]]] = None,
                  openProject: Optional[Callable[[int], Dict[str, Any]]] = None,
+                 openOutput: Optional[Callable[[int, str, str], Dict[str, Any]]] = None,
                  proposeNewProject: Optional[Callable[..., Dict[str, Any]]] = None,
                  proposeWatch: Optional[Callable[..., Dict[str, Any]]] = None,
                  proposeCustom: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
@@ -832,6 +846,10 @@ class AssistantTools:
         if self.canShow:
             self._calls["show_in_graph"] = lambda args: self._shown(showProtocol(int(args["projectId"]),
                                                                                 str(args["protocolId"])))
+        self.canOpenOutputs = openOutput is not None
+        if self.canOpenOutputs:
+            self._calls["open_output"] = lambda args: self._outputOpened(openOutput(
+                int(args["projectId"]), str(args["protocolId"]), str(args.get("outputName") or "")))
         self.canOpen = openProject is not None
         if self.canOpen:
             self._calls["open_project"] = lambda args: self._opened(openProject(int(args["projectId"])))
@@ -992,6 +1010,13 @@ class AssistantTools:
         self.cards = [item for item in self.cards if item.get("kind") != "comparison"] + [card]
         return dict(comparison, note="The user sees this as a table under your answer: explain, do not repeat it.")
 
+    def _outputOpened(self, output: Dict[str, Any]) -> Dict[str, Any]:
+        card = dict(output, kind="viewOutput")
+        self.cards = [item for item in self.cards if item.get("kind") != "viewOutput"] + [card]
+        return {"opened": True, "output": output["outputName"], "type": output["className"],
+                "note": "The web opens that output in its viewer for the user now, and a button under your answer "
+                        "opens it again. Say it opens, in one sentence."}
+
     def _opened(self, project: Dict[str, Any]) -> Dict[str, Any]:
         card = dict(project, kind="openProject")
         self.cards = [item for item in self.cards if item.get("kind") != "openProject"] + [card]
@@ -1044,6 +1069,7 @@ class AssistantTools:
             + ([COMPARE_TOOL] if self.canCompare else []) + ([SERVER_LOG_TOOL] if self.isAdmin else []) \
             + ([SHOW_TOOL] if self.canShow else []) \
             + ([OPEN_TOOL] if self.canOpen else []) \
+            + ([OUTPUT_TOOL] if self.canOpenOutputs else []) \
             + ([RESOURCES_TOOL] if self.canReadResources else []) \
             + ([DISK_TOOL] if self.canReadDisk else []) \
             + ([RESULTS_TOOL] if self.canReadResults else []) \

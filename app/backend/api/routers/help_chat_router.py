@@ -10,7 +10,7 @@ from app.backend.api.audit import recordAudit
 from app.backend.api.dependencies import getCurrentUser
 from app.backend.api.permissions import checkProjectAccess, hasPermission, requirePermission
 from app.backend.api.services import help_index
-from app.backend.api.services import assistant_plugins, assistant_prepare, assistant_share
+from app.backend.api.services import assistant_outputs, assistant_plugins, assistant_prepare, assistant_share
 from app.backend.api.services import (assistant_actions, assistant_custom, assistant_new_project, assistant_queues,
                                       assistant_union, custom_code, search_projects, streaming_watch,
                                       tutorial_progress)
@@ -546,6 +546,14 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
             raise ProposalError("There is no protocol %s in that project" % protocolId)
         return {"projectId": int(projectId), "protocolId": str(row["protocolId"]), "label": row.get("label") or ""}
 
+    def openOutput(projectId: int, protocolId: str, outputName: str):
+        allowed(projectId)
+        row = AssistantPostgresqlMapper(mapper.db).protocol(projectId, protocolId)
+        if not row:
+            raise ProposalError("There is no protocol %s in that project" % protocolId)
+        outputs = HelpChatPostgresqlMapper(mapper.db).protocolOutputs(projectId, str(row["protocolId"]))
+        return assistant_outputs.viewerFor(projectId, row, outputs, outputName)
+
     def openProject(projectId: int):
         project = allowed(projectId)
         return {"projectId": int(projectId), "name": str(project.get("name") or "").rstrip("/").split("/")[-1]}
@@ -574,7 +582,7 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
                                     ProjectResultsPostgresqlMapper(mapper.db).results(projectId))
 
     reading = {"finalResults": finalResults, "diskUsage": diskUsage, "listQueues": listQueues, "readPage": readPage, "listTemplates": listTemplates, "listChains": listChains,
-               "showProtocol": showProtocol, "openProject": openProject,
+               "showProtocol": showProtocol, "openProject": openProject, "openOutput": openOutput,
                "searchProjects": searchProjects, "searchResolutions": searchResolutions, "prepareReport": prepareReport,
                "compareProtocols": compareProtocols,
                "machineResources": machineResources,

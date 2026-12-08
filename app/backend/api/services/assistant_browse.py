@@ -35,7 +35,8 @@ READ_ROUTES: List[Tuple[str, str]] = [
     (_PROT + "/failure", "why a protocol failed"),
     (_PROT + "/logs/search", "search a protocol's log; query: channel (stdout|stderr), query (the text)"),
     (_PROT + "/suggestions/next", "the protocols usually run after this one"),
-    (_PROT + "/viewers", "the ways to analyze a protocol's results"),
+    (_PROT + "/viewers", "extra analysis views a protocol's plugin brings (plots and the like); none does not "
+                         "mean its outputs cannot be seen: every output opens in the web's viewer (open_output)"),
     (_OUT + "/metadata/tables", "the tables of an output (a set): their names and sizes"),
     (_OUT + "/metadata/tables/{tableName}/schema", "the columns of an output's table"),
     (_OUT + "/metadata/tables/{tableName}/page", "rows of an output's table; query: page (from 1), pageSize "
