@@ -4160,19 +4160,20 @@ def test_WithoutADatabaseNoRunIsRecorded():
 
 
 def test_HiddenInputsAreAlwaysRestored():
-    """A run made by a viewer sets its inputs in hidden params (condition False): the worker restores them."""
-    from pwem.protocols import ProtFitAtomStructByHand
-    from pyworkflow.protocol.params import Form
+    """Runs made by viewers may set inputs in hidden params (condition False): the worker restores them."""
+    from pyworkflow.protocol import Protocol
+    from pyworkflow.protocol.params import Form, PointerParam
 
-    protocol = ProtFitAtomStructByHand.__new__(ProtFitAtomStructByHand)
+    protocol = Protocol.__new__(Protocol)
     form = Form(protocol)
-    protocol._defineParams(form)
+    form.addSection(label="Input")
+    form.addHidden("inputObj", PointerParam, pointerClass="EMObject")
+    form.addParam("shownInput", PointerParam, pointerClass="EMObject", condition="useIt")
     protocol.getParam = form.getParam
     protocol.evalParamCondition = lambda name: False
 
     worker = RuntimePostgresqlProtocolWorker(projectId=7, protocolId=31)
     worker.protocol = protocol
-    refs = [{"inputName": "inputStructure"}, {"inputName": "inputVolume"}]
-    active, inactive = worker.partitionInputRefsByCondition(refs)
-    assert [ref["inputName"] for ref in active] == ["inputStructure", "inputVolume"]
-    assert inactive == []
+    active, inactive = worker.partitionInputRefsByCondition([{"inputName": "inputObj"}, {"inputName": "shownInput"}])
+    assert [ref["inputName"] for ref in active] == ["inputObj"]
+    assert [ref["inputName"] for ref in inactive] == ["shownInput"]
