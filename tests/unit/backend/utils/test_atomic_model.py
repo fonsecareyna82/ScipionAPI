@@ -292,6 +292,40 @@ def test_SavingAFitLaunchesANewRunLinkedToTheModelAndTheMap(monkeypatch, tmp_pat
     assert not run.inputVolume.hasExtended()
 
 
+def test_SavingAFitSendsTheChainsMovedOnTheirOwnInAngstroms(monkeypatch, tmp_path, pdbFile):
+    import json
+    from pyworkflow.object import Pointer, String
+
+    service, mapper = serviceWithMap(monkeypatch, tmp_path, pdbFile, origin=[-2.0, -4.0, -6.0])
+    monkeypatch.setattr(service, "_resolveMetadataActionInputContext",
+                        lambda **kwargs: {"output": String("x"), "parentProtocolId": 3}, raising=False)
+
+    class FakeRun:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            self.inputStructure, self.inputVolume = Pointer(), Pointer()
+
+    service.currentProject = type("P", (), {"newProtocol": lambda self, cls, **kwargs: FakeRun(**kwargs)})()
+    launched = {}
+    monkeypatch.setattr(service, "_launchBatchProtocol",
+                        lambda mapper, projectId, run, params, user: launched.update(run=run) or {}, raising=False)
+    identity = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+    service.saveAtomicModelFit(mapper, 1, 5, "outputVolume", 0,
+                               {"protocolId": "3", "outputName": "outputPdb", "itemId": None},
+                               identity, [0, 0, 0], "", {"id": 7},
+                               chainMoves={"B": (identity, [0.0, 0.0, 1.5])})
+    run = launched["run"]
+    assert [float(v) for v in run.kwargs["translation"].split()] == [0.0, 0.0, 0.0]
+    # 1.5 voxels of 2 Å
+    assert json.loads(run.kwargs["chainMoves"]) == {"B": identity + [0.0, 0.0, 3.0]}
+
+    with pytest.raises(HTTPException):
+        service.saveAtomicModelFit(mapper, 1, 5, "outputVolume", 0,
+                                   {"protocolId": "3", "outputName": "outputPdb", "itemId": None},
+                                   identity, [0, 0, 0], "", {"id": 7},
+                                   chainMoves={"B": ([2, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 0])})
+
+
 def test_SavingAFitRefusesAMoveThatIsNotARotation(monkeypatch, tmp_path, pdbFile):
     service, mapper = serviceWithMap(monkeypatch, tmp_path, pdbFile)
     with pytest.raises(HTTPException) as refused:

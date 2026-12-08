@@ -14456,16 +14456,21 @@ class ProjectService:
 
     def saveAtomicModelFit(self, mapper, projectId: int, protocolId, outputName: str, volumeId,
                            model: Dict[str, Any], rotation, translationVoxels, name: str,
-                           currentUser) -> Dict[str, Any]:
+                           currentUser, chainMoves: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Saves an atomic model moved by hand over a map as a new model: launches the protocol that writes the
         moved copy (the original is not changed). The move comes in the map's voxels, as the viewer makes it:
-        v' = R v + t."""
+        v' = R v + t; chainMoves ({chain: (R, t)}) are chains moved on their own."""
         from app.backend.utils.atomic_model import mapVoxelMoveToAngstroms
 
         _volume, samplingRate, origin, _dims = self._atomicModelMapPlacement(mapper, projectId, protocolId,
                                                                              outputName, volumeId)
+        chainMovesA = {}
         try:
             rotationA, translationA = mapVoxelMoveToAngstroms(rotation, translationVoxels, origin, samplingRate)
+            for chain, (chainRotation, chainTranslation) in (chainMoves or {}).items():
+                chainR, chainT = mapVoxelMoveToAngstroms(chainRotation, chainTranslation, origin, samplingRate)
+                chainMovesA[str(chain)] = [round(float(value), 10) for value in chainR.ravel()] + \
+                    [round(float(value), 6) for value in chainT]
         except ValueError as error:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error))
 
@@ -14497,6 +14502,7 @@ class ProjectService:
             ProtFitAtomStructByHand,
             rotation=" ".join("%.10g" % value for value in rotationA.ravel()),
             translation=" ".join("%.6f" % value for value in translationA),
+            chainMoves=json.dumps(chainMovesA, sort_keys=True) if chainMovesA else "",
             label=(name or "").strip() or "fit atomic model by hand",
         )
         for attribute, context, item in (("inputStructure", modelContext, modelItem),

@@ -3204,13 +3204,22 @@ def getAtomicModelForVolume(
     return service.getAtomicModelForVolume(mapper, projectId, protocolId, outputName, volumeId, model)
 
 
+class AtomicChainMove(BaseModel):
+    """A chain moved on its own, in the map's voxels (v' = R v + t)."""
+    chain: str = Field(..., min_length=1, max_length=16)
+    rotation: List[float] = Field(..., min_items=9, max_items=9)
+    translation: List[float] = Field(..., min_items=3, max_items=3)
+
+
 class AtomicModelFitRequest(BaseModel):
-    """An atomic model moved by hand over a map, in the map's voxels (v' = R v + t), to save as a new model."""
+    """An atomic model moved by hand over a map, in the map's voxels (v' = R v + t), to save as a new model.
+    The chains listed in chains take their own move instead."""
     modelProtocolId: str
     modelOutputName: str
     modelItemId: Optional[str] = None
-    rotation: List[float] = Field(..., min_items=9, max_items=9)
-    translation: List[float] = Field(..., min_items=3, max_items=3)
+    rotation: List[float] = Field([1, 0, 0, 0, 1, 0, 0, 0, 1], min_items=9, max_items=9)
+    translation: List[float] = Field([0, 0, 0], min_items=3, max_items=3)
+    chains: List[AtomicChainMove] = Field([], max_items=5000)
     name: Optional[str] = Field(None, max_length=200)
 
 
@@ -3237,8 +3246,10 @@ def saveAtomicModelFit(
         raise HTTPException(status_code=404, detail="Project not found")
     model = {"protocolId": payload.modelProtocolId, "outputName": payload.modelOutputName,
              "itemId": payload.modelItemId}
+    chainMoves = {move.chain: (move.rotation, move.translation) for move in payload.chains}
     return service.saveAtomicModelFit(mapper, projectId, protocolId, outputName, volumeId, model,
-                                      payload.rotation, payload.translation, payload.name or "", currentUser)
+                                      payload.rotation, payload.translation, payload.name or "", currentUser,
+                                      chainMoves=chainMoves)
 
 
 @router.get(
