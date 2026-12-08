@@ -20,11 +20,18 @@ def test_TheAnswersBecomeTheInstallersVariables():
         "CHIMERA_INSTALL_SCOPE": "user", "CHIMERA_LICENSE_ACCEPTED": "1"}
 
 
-def test_MissingProgramsAreTold():
-    told = plugin_requirements.describe("scipion-em-chimera", which=lambda program: None)
-    assert told["needsLicense"] and told["missingPrograms"] == ["flatpak"]
-    assert plugin_requirements.describe("scipion-em-chimera", which=lambda program: "/usr/bin/" + program)[
+def test_MissingProgramsAreTold(monkeypatch):
+    monkeypatch.setitem(plugin_requirements.REQUIREMENTS, "scipion-em-example", {"programs": ["example-tool"]})
+    told = plugin_requirements.describe("scipion-em-example", which=lambda program: None)
+    assert told["missingPrograms"] == ["example-tool"]
+    assert plugin_requirements.describe("scipion-em-example", which=lambda program: "/usr/bin/" + program)[
         "missingPrograms"] == []
+
+
+def test_ChimeraNeedsNoFlatpakBeforehand():
+    """ChimeraX comes from the package of the distribution when there is one: flatpak is not asked for first."""
+    told = plugin_requirements.describe("scipion-em-chimera", which=lambda program: None)
+    assert told["needsLicense"] and told["missingPrograms"] == []
 
 
 def test_WebProcessesNeverAskWhoItIsFor():

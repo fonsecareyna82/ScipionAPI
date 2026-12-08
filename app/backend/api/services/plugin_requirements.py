@@ -18,7 +18,8 @@ REQUIREMENTS: Dict[str, Dict[str, Any]] = {
         "license": {"title": "UCSF ChimeraX license",
                     "url": "https://www.cgl.ucsf.edu/chimerax/docs/licensing.html",
                     "variable": "CHIMERA_LICENSE_ACCEPTED"},
-        "programs": ["flatpak"],
+        # No program asked for beforehand: ChimeraX comes from the package of the distribution, unpacked without
+        # sudo; only where there is none it needs flatpak, and its installation says so when it is missing
         # Asked at a terminal; on the web always for the user that runs it
         "fixed": {"CHIMERA_INSTALL_SCOPE": "user"},
         # Installed already on this machine (for this user or for all, e.g. by an administrator): nothing is
