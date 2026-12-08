@@ -4157,3 +4157,22 @@ def test_WithoutADatabaseNoRunIsRecorded():
     worker._startRunRecord()
 
     assert worker._runRecord is None
+
+
+def test_HiddenInputsAreAlwaysRestored():
+    """A run made by a viewer sets its inputs in hidden params (condition False): the worker restores them."""
+    from pwem.protocols import ProtFitAtomStructByHand
+    from pyworkflow.protocol.params import Form
+
+    protocol = ProtFitAtomStructByHand.__new__(ProtFitAtomStructByHand)
+    form = Form(protocol)
+    protocol._defineParams(form)
+    protocol.getParam = form.getParam
+    protocol.evalParamCondition = lambda name: False
+
+    worker = RuntimePostgresqlProtocolWorker(projectId=7, protocolId=31)
+    worker.protocol = protocol
+    refs = [{"inputName": "inputStructure"}, {"inputName": "inputVolume"}]
+    active, inactive = worker.partitionInputRefsByCondition(refs)
+    assert [ref["inputName"] for ref in active] == ["inputStructure", "inputVolume"]
+    assert inactive == []

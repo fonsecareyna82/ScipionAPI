@@ -1621,6 +1621,13 @@ class RuntimePostgresqlProtocolWorker:
         if param is None:
             return True
 
+        # A hidden input (the condition False of form.addHidden) is never shown in the form but always set by
+        # code, e.g. by a viewer that creates the run: it is always used
+        condition = getattr(param, "condition", None)
+        conditionText = condition.get() if hasattr(condition, "get") else condition
+        if str(conditionText or "").strip() == "False":
+            return True
+
         try:
             return bool(self.protocol.evalParamCondition(inputName))
         except Exception:
