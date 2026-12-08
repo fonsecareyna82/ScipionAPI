@@ -352,3 +352,22 @@ def test_SavingAFitRefusesAMoveThatIsNotARotation(monkeypatch, tmp_path, pdbFile
                                    {"protocolId": "3", "outputName": "outputPdb", "itemId": None},
                                    [2, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 0], "", {"id": 7})
     assert refused.value.status_code == 422
+
+
+def test_FittingToTheMapReadsTheModelReplaysTheMovesAndTellsTheScores(monkeypatch, tmp_path, pdbFile):
+    service, mapper = serviceWithMap(monkeypatch, tmp_path, pdbFile, origin=[-2.0, -4.0, -6.0])
+    identity = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+    result = service.fitAtomicModelToMap(
+        mapper, 1, 5, "outputVolume", 0, {"protocolId": "3", "outputName": "outputPdb", "itemId": None},
+        [{"chain": None, "rotation": identity, "translation": [1.0, 0.0, 0.0]}], {}, level=0.5)
+    # An empty map: nothing better to go to
+    assert result["rotation"] == pytest.approx(identity)
+    assert result["translation"] == pytest.approx([0, 0, 0])
+    assert result["before"] == result["after"]
+    assert result["atoms"] > 0 and result["shiftAngstrom"] == pytest.approx(0)
+
+    with pytest.raises(HTTPException) as wrong:
+        service.fitAtomicModelToMap(mapper, 1, 5, "outputVolume", 0,
+                                    {"protocolId": "3", "outputName": "outputPdb", "itemId": None},
+                                    [], {"chain": "Z"})
+    assert wrong.value.status_code == 422

@@ -3237,6 +3237,49 @@ class AtomicModelFitRequest(BaseModel):
     name: Optional[str] = Field(None, max_length=200)
 
 
+class AtomicModelFitToMapRequest(BaseModel):
+    """A part of an atomic model to fit into the map, from where it was placed by hand (after steps)."""
+    modelProtocolId: str
+    modelOutputName: str
+    modelItemId: Optional[str] = None
+    steps: List[AtomicMoveStep] = Field([], max_items=2000)
+    chain: Optional[str] = Field(None, max_length=16)
+    first: Optional[int] = None
+    last: Optional[int] = None
+    hinge: Optional[int] = None
+    side: Optional[Literal["after", "before"]] = None
+    # The level of the surface drawn, to tell how many atoms fall inside it
+    level: Optional[float] = None
+
+
+@router.post(
+    "/{projectId}/protocols/{protocolId}/outputs/{outputName}/volumes/{volumeId}/atomic-model/fit-to-map",
+    response_model=Any,
+    status_code=status.HTTP_200_OK,
+)
+def fitAtomicModelToMap(
+    projectId: int,
+    protocolId: int,
+    outputName: str,
+    volumeId: str,
+    payload: AtomicModelFitToMapRequest = Body(...),
+    currentUser: Dict[str, Any] = Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    """The rigid move that fits a part of an atomic model into the map from where it was placed by hand; nothing
+    is saved."""
+    project = service.getProjectDbRow(mapper, projectId, currentUser)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    model = {"protocolId": payload.modelProtocolId, "outputName": payload.modelOutputName,
+             "itemId": payload.modelItemId}
+    part = {"chain": payload.chain, "first": payload.first, "last": payload.last, "hinge": payload.hinge,
+            "side": payload.side}
+    return service.fitAtomicModelToMap(mapper, projectId, protocolId, outputName, volumeId, model,
+                                       [step.dict() for step in payload.steps], part, payload.level)
+
+
 @router.post(
     "/{projectId}/protocols/{protocolId}/outputs/{outputName}/volumes/{volumeId}/atomic-model/fit",
     response_model=Any,

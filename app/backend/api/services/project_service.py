@@ -14431,6 +14431,41 @@ class ProjectService:
             atomicModelCache.put(key, result)
         return result
 
+    def fitAtomicModelToMap(self, mapper, projectId: int, protocolId, outputName: str, volumeId,
+                            model: Dict[str, Any], steps: List[Dict[str, Any]], part: Dict[str, Any],
+                            level: Optional[float] = None) -> Dict[str, Any]:
+        """The rigid move (map voxels, v' = R v + t) that fits a part of an atomic model into the map from where it
+        was placed by hand (after the moves in steps), with how well it sits before and after."""
+        from app.backend.mapper.scipion_set_mapper import ScipionSetPostgresqlMapper
+        from app.backend.utils.atomic_model import AtomicModelError, readAtomicModel, toMapVoxels
+        from app.backend.utils.atomic_model_fit import (
+            AtomicModelFitError, applyMoveSteps, fitPartToMap, makePart, partMask, partPivot,
+        )
+        from app.backend.utils.volume_utils import readVolumeArray3d
+        from app.backend.viewers.postgresql_path_resolver import PostgresqlProjectPathResolver
+
+        volume, samplingRate, origin, _dims = self._atomicModelMapPlacement(mapper, projectId, protocolId,
+                                                                            outputName, volumeId)
+        itemId = model.get("itemId")
+        stored = ScipionSetPostgresqlMapper(mapper.db).getProjectAtomicModelFile(
+            projectId, model["protocolId"], model["outputName"], int(itemId) if itemId not in (None, "") else None)
+        path = PostgresqlProjectPathResolver(mapper.db, projectId).resolveExistingPath(stored) if stored else None
+        if not path:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="The file of the atomic model was not found: %s" % (stored or "no such output"))
+        try:
+            atoms = readAtomicModel(path)
+            voxels = applyMoveSteps(atoms, toMapVoxels(atoms["positions"], origin, samplingRate), steps)
+            fitPart = makePart(part)
+            mask = partMask(atoms, fitPart)
+            array, _props = readVolumeArray3d(volume["fileName"])
+            result = fitPartToMap(np.asarray(array), voxels, mask, partPivot(atoms, voxels, fitPart, mask),
+                                  turnOnly=fitPart.hinge is not None, level=level)
+        except (AtomicModelError, AtomicModelFitError) as error:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error))
+        result["shiftAngstrom"] = result["shift"] * samplingRate
+        return result
+
     def _atomicModelMapPlacement(self, mapper, projectId: int, protocolId, outputName: str, volumeId):
         """How the atomic models are placed on a map: (its file info, pixel size, origin in Å, size in voxels)."""
         from app.backend.utils.atomic_model import defaultMapOrigin
