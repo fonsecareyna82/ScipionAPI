@@ -3211,6 +3211,18 @@ class AtomicChainMove(BaseModel):
     translation: List[float] = Field(..., min_items=3, max_items=3)
 
 
+class AtomicMoveStep(BaseModel):
+    """A move of a part of the model, in the map's voxels (v' = R v + t): the whole model (no chain), a chain,
+    residues first-last of a chain, or the side of a chain after or before a hinge residue."""
+    chain: Optional[str] = Field(None, max_length=16)
+    first: Optional[int] = None
+    last: Optional[int] = None
+    hinge: Optional[int] = None
+    side: Optional[Literal["after", "before"]] = None
+    rotation: List[float] = Field(..., min_items=9, max_items=9)
+    translation: List[float] = Field(..., min_items=3, max_items=3)
+
+
 class AtomicModelFitRequest(BaseModel):
     """An atomic model moved by hand over a map, in the map's voxels (v' = R v + t), to save as a new model.
     The chains listed in chains take their own move instead."""
@@ -3220,6 +3232,8 @@ class AtomicModelFitRequest(BaseModel):
     rotation: List[float] = Field([1, 0, 0, 0, 1, 0, 0, 0, 1], min_items=9, max_items=9)
     translation: List[float] = Field([0, 0, 0], min_items=3, max_items=3)
     chains: List[AtomicChainMove] = Field([], max_items=5000)
+    # Moves of parts made after the moves above, in order
+    steps: List[AtomicMoveStep] = Field([], max_items=2000)
     name: Optional[str] = Field(None, max_length=200)
 
 
@@ -3249,7 +3263,7 @@ def saveAtomicModelFit(
     chainMoves = {move.chain: (move.rotation, move.translation) for move in payload.chains}
     return service.saveAtomicModelFit(mapper, projectId, protocolId, outputName, volumeId, model,
                                       payload.rotation, payload.translation, payload.name or "", currentUser,
-                                      chainMoves=chainMoves)
+                                      chainMoves=chainMoves, steps=[step.dict() for step in payload.steps])
 
 
 @router.get(

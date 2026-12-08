@@ -14456,10 +14456,12 @@ class ProjectService:
 
     def saveAtomicModelFit(self, mapper, projectId: int, protocolId, outputName: str, volumeId,
                            model: Dict[str, Any], rotation, translationVoxels, name: str,
-                           currentUser, chainMoves: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                           currentUser, chainMoves: Optional[Dict[str, Any]] = None,
+                           steps: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
         """Saves an atomic model moved by hand over a map as a new model: launches the protocol that writes the
         moved copy (the original is not changed). The move comes in the map's voxels, as the viewer makes it:
-        v' = R v + t; chainMoves ({chain: (R, t)}) are chains moved on their own."""
+        v' = R v + t; chainMoves ({chain: (R, t)}) are chains moved on their own; steps, moves of parts
+        (chain, residues first-last, hinge and side) made after, in order."""
         from app.backend.utils.atomic_model import mapVoxelMoveToAngstroms
 
         _volume, samplingRate, origin, _dims = self._atomicModelMapPlacement(mapper, projectId, protocolId,
@@ -14471,6 +14473,20 @@ class ProjectService:
                 chainR, chainT = mapVoxelMoveToAngstroms(chainRotation, chainTranslation, origin, samplingRate)
                 chainMovesA[str(chain)] = [round(float(value), 10) for value in chainR.ravel()] + \
                     [round(float(value), 6) for value in chainT]
+            stepsA = []
+            for step in steps or []:
+                stepR, stepT = mapVoxelMoveToAngstroms(step["rotation"], step["translation"], origin, samplingRate)
+                part = {key: step[key] for key in ("chain", "first", "last", "hinge", "side")
+                        if step.get(key) not in (None, "")}
+                if ("first" in part) != ("last" in part):
+                    raise ValueError("A range of residues needs its first and last residues")
+                if ("first" in part or "hinge" in part) and "chain" not in part:
+                    raise ValueError("A range of residues or a hinge needs its chain")
+                if ("hinge" in part) != ("side" in part):
+                    raise ValueError("A hinge needs its side")
+                part["move"] = [round(float(value), 10) for value in stepR.ravel()] + \
+                    [round(float(value), 6) for value in stepT]
+                stepsA.append(part)
         except ValueError as error:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error))
 
@@ -14503,6 +14519,7 @@ class ProjectService:
             rotation=" ".join("%.10g" % value for value in rotationA.ravel()),
             translation=" ".join("%.6f" % value for value in translationA),
             chainMoves=json.dumps(chainMovesA, sort_keys=True) if chainMovesA else "",
+            moveSteps=json.dumps(stepsA) if stepsA else "",
             label=(name or "").strip() or "fit atomic model by hand",
         )
         for attribute, context, item in (("inputStructure", modelContext, modelItem),

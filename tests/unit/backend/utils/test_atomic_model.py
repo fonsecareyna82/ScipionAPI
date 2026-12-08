@@ -325,6 +325,25 @@ def test_SavingAFitSendsTheChainsMovedOnTheirOwnInAngstroms(monkeypatch, tmp_pat
                                    identity, [0, 0, 0], "", {"id": 7},
                                    chainMoves={"B": ([2, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 0])})
 
+    # Steps of parts, in order, each in Å
+    service.saveAtomicModelFit(mapper, 1, 5, "outputVolume", 0,
+                               {"protocolId": "3", "outputName": "outputPdb", "itemId": None},
+                               identity, [0, 0, 0], "", {"id": 7},
+                               steps=[{"chain": "A", "first": 3, "last": 9, "hinge": None, "side": None,
+                                       "rotation": identity, "translation": [1.0, 0.0, 0.0]},
+                                      {"chain": "A", "first": None, "last": None, "hinge": 12, "side": "after",
+                                       "rotation": identity, "translation": [0.0, 0.5, 0.0]}])
+    assert json.loads(launched["run"].kwargs["moveSteps"]) == [
+        {"chain": "A", "first": 3, "last": 9, "move": identity + [2.0, 0.0, 0.0]},
+        {"chain": "A", "hinge": 12, "side": "after", "move": identity + [0.0, 1.0, 0.0]},
+    ]
+    for wrong in ({"first": 3, "last": 9}, {"chain": "A", "first": 3}, {"chain": "A", "hinge": 3}):
+        with pytest.raises(HTTPException):
+            service.saveAtomicModelFit(mapper, 1, 5, "outputVolume", 0,
+                                       {"protocolId": "3", "outputName": "outputPdb", "itemId": None},
+                                       identity, [0, 0, 0], "", {"id": 7},
+                                       steps=[{**wrong, "rotation": identity, "translation": [0, 0, 0]}])
+
 
 def test_SavingAFitRefusesAMoveThatIsNotARotation(monkeypatch, tmp_path, pdbFile):
     service, mapper = serviceWithMap(monkeypatch, tmp_path, pdbFile)
