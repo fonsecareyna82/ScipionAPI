@@ -8,6 +8,7 @@ from app.backend.utils.atomic_model import (
     buildAtomicModelForMap,
     defaultMapOrigin,
     findBonds,
+    mapVoxelMoveToAngstroms,
     readAtomicModel,
     toMapVoxels,
 )
@@ -220,3 +221,81 @@ def test_ChoosesTheItemOfASetOfModels(monkeypatch, pdbFile):
     with pytest.raises(HTTPException) as missing:
         service.getAtomicModelAlone(mapper, 7, "220", "outputAtomStructs", "1")  # a.cif cannot be found
     assert missing.value.status_code == 404
+
+
+def _rotationAbout(axis, angle):
+    axis = np.asarray(axis, dtype=float) / np.linalg.norm(axis)
+    k = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+    return np.eye(3) + np.sin(angle) * k + (1 - np.cos(angle)) * k @ k
+
+
+def test_AMoveInTheMapVoxelsIsTheSameMoveInAngstroms():
+    origin, sampling = [-10.0, 4.0, 7.5], 1.3
+    rotation = _rotationAbout([1, 2, 3], 0.7)
+    translation = [2.0, -3.0, 0.5]
+    atoms = np.array([[1.0, 2.0, 3.0], [-4.0, 0.0, 12.0], [30.0, -7.0, 2.0]])
+
+    voxels = toMapVoxels(atoms, origin, sampling)
+    movedVoxels = voxels @ rotation.T + translation
+    rotationA, translationA = mapVoxelMoveToAngstroms(rotation.ravel().tolist(), translation, origin, sampling)
+    movedAtoms = atoms @ rotationA.T + translationA
+    assert toMapVoxels(movedAtoms, origin, sampling) == pytest.approx(movedVoxels)
+
+
+def test_AMoveThatIsNotARotationIsRefused():
+    with pytest.raises(ValueError):
+        mapVoxelMoveToAngstroms(np.diag([2.0, 1.0, 1.0]), [0, 0, 0], [0, 0, 0], 1.0)
+    with pytest.raises(ValueError):
+        mapVoxelMoveToAngstroms(np.diag([-1.0, 1.0, 1.0]), [0, 0, 0], [0, 0, 0], 1.0)
+    with pytest.raises(ValueError):
+        mapVoxelMoveToAngstroms(np.eye(3), [0, 0], [0, 0, 0], 1.0)
+
+
+def test_SavingAFitLaunchesANewRunLinkedToTheModelAndTheMap(monkeypatch, tmp_path, pdbFile):
+    from pyworkflow.object import Pointer, Set, String
+
+    service, mapper = serviceWithMap(monkeypatch, tmp_path, pdbFile, origin=[-2.0, -4.0, -6.0])
+    modelSet, singleMap = Set(), String("map")
+    contexts = {("3", "outputAtomStructs"): {"output": modelSet, "parentProtocolId": 3},
+                (5, "outputVolume"): {"output": singleMap, "parentProtocolId": 5}}
+    monkeypatch.setattr(service, "_resolveMetadataActionInputContext",
+                        lambda **kwargs: contexts[(kwargs["protocolId"], kwargs["outputName"])], raising=False)
+
+    class FakeRun:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            self.inputStructure, self.inputVolume = Pointer(), Pointer()
+
+    class FakeProject:
+        def newProtocol(self, cls, **kwargs):
+            assert cls.__name__ == "ProtFitAtomStructByHand"
+            return FakeRun(**kwargs)
+
+    launched = {}
+    service.currentProject = FakeProject()
+    monkeypatch.setattr(service, "_launchBatchProtocol",
+                        lambda mapper, projectId, run, params, user: launched.update(run=run, params=params)
+                        or {"protocolId": "9"}, raising=False)
+
+    result = service.saveAtomicModelFit(
+        mapper, 1, 5, "outputVolume", 0, {"protocolId": "3", "outputName": "outputAtomStructs", "itemId": "4"},
+        [0, -1, 0, 1, 0, 0, 0, 0, 1], [1.0, 0.0, 0.0], "  my fit ", {"id": 7})
+
+    assert result == {"protocolId": "9"}
+    assert launched["params"] == {"inputStructure": "3.outputAtomStructs.4", "inputVolume": "5.outputVolume"}
+    run = launched["run"]
+    assert run.kwargs["label"] == "my fit"
+    assert [float(v) for v in run.kwargs["rotation"].split()] == [0, -1, 0, 1, 0, 0, 0, 0, 1]
+    # t' = 2 * (1, 0, 0) + origin - R origin, origin (-2, -4, -6): R origin = (4, -2, -6)
+    assert [float(v) for v in run.kwargs["translation"].split()] == pytest.approx([-4.0, -2.0, 0.0])
+    assert run.inputStructure.getExtended() == "4"
+    assert not run.inputVolume.hasExtended()
+
+
+def test_SavingAFitRefusesAMoveThatIsNotARotation(monkeypatch, tmp_path, pdbFile):
+    service, mapper = serviceWithMap(monkeypatch, tmp_path, pdbFile)
+    with pytest.raises(HTTPException) as refused:
+        service.saveAtomicModelFit(mapper, 1, 5, "outputVolume", 0,
+                                   {"protocolId": "3", "outputName": "outputPdb", "itemId": None},
+                                   [2, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 0], "", {"id": 7})
+    assert refused.value.status_code == 422

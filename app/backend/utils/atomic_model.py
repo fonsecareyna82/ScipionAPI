@@ -140,6 +140,24 @@ def toMapVoxels(positions: np.ndarray, originShifts: Sequence[float], samplingRa
     return (np.asarray(positions, dtype=np.float64) - np.asarray(originShifts, dtype=np.float64)) / float(samplingRate)
 
 
+def mapVoxelMoveToAngstroms(rotation, translationVoxels, originShifts: Sequence[float],
+                            samplingRate: float) -> Tuple[np.ndarray, np.ndarray]:
+    """A rigid move of the atoms made in the voxels of a map (v' = R v + t) as the same move in Å
+    (x' = R x + t'), with v = (x - origin) / pixel size: t' = pixel size * t + origin - R origin.
+    The rotation must be a proper one (no scaling or mirror)."""
+    rotation = np.asarray(rotation, dtype=np.float64).reshape(-1)
+    translation = np.asarray(translationVoxels, dtype=np.float64).reshape(-1)
+    if rotation.size != 9 or translation.size != 3:
+        raise ValueError("The move needs a rotation of 9 values and a translation of 3")
+    if not (np.all(np.isfinite(rotation)) and np.all(np.isfinite(translation))):
+        raise ValueError("The move has values that are not numbers")
+    rotation = rotation.reshape(3, 3)
+    if np.abs(rotation @ rotation.T - np.eye(3)).max() > 1e-3 or abs(np.linalg.det(rotation) - 1.0) > 1e-3:
+        raise ValueError("The rotation of the move is not a proper rotation")
+    origin = np.asarray(originShifts, dtype=np.float64)
+    return rotation, float(samplingRate) * translation + origin - rotation @ origin
+
+
 def _drawable(model: Dict[str, Any], positions: np.ndarray) -> Dict[str, Any]:
     """What the viewer draws of a model, with the atoms at the given positions."""
     withBonds = len(positions) <= MAX_ATOMS_WITH_BONDS

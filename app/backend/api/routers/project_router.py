@@ -3204,6 +3204,43 @@ def getAtomicModelForVolume(
     return service.getAtomicModelForVolume(mapper, projectId, protocolId, outputName, volumeId, model)
 
 
+class AtomicModelFitRequest(BaseModel):
+    """An atomic model moved by hand over a map, in the map's voxels (v' = R v + t), to save as a new model."""
+    modelProtocolId: str
+    modelOutputName: str
+    modelItemId: Optional[str] = None
+    rotation: List[float] = Field(..., min_items=9, max_items=9)
+    translation: List[float] = Field(..., min_items=3, max_items=3)
+    name: Optional[str] = Field(None, max_length=200)
+
+
+@router.post(
+    "/{projectId}/protocols/{protocolId}/outputs/{outputName}/volumes/{volumeId}/atomic-model/fit",
+    response_model=Any,
+    status_code=status.HTTP_200_OK,
+)
+def saveAtomicModelFit(
+    projectId: int,
+    protocolId: int,
+    outputName: str,
+    volumeId: str,
+    payload: AtomicModelFitRequest = Body(...),
+    currentUser=Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    """Saves an atomic model moved by hand over a map as a new model of the project (a new run); the original
+    model is not changed."""
+    project = service.loadPostgresqlRuntimeProjectForMutation(mapper=mapper, projectId=projectId,
+                                                              currentUser=currentUser)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    model = {"protocolId": payload.modelProtocolId, "outputName": payload.modelOutputName,
+             "itemId": payload.modelItemId}
+    return service.saveAtomicModelFit(mapper, projectId, protocolId, outputName, volumeId, model,
+                                      payload.rotation, payload.translation, payload.name or "", currentUser)
+
+
 @router.get(
     "/{projectId}/protocols/{protocolId}/outputs/{outputName}/angular-distribution",
     response_model=Any,

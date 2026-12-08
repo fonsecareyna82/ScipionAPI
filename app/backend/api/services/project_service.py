@@ -14404,28 +14404,11 @@ class ProjectService:
                                 model: Dict[str, Any]) -> Dict[str, Any]:
         """An atomic model of the project placed in the voxels of a map, to draw it over the map's surface."""
         from app.backend.mapper.scipion_set_mapper import ScipionSetPostgresqlMapper
-        from app.backend.utils.atomic_model import (
-            AtomicModelError, atomicModelCache, buildAtomicModelForMap, defaultMapOrigin,
-        )
-        from app.backend.utils.volume_utils import readVolumeArray3d
+        from app.backend.utils.atomic_model import AtomicModelError, atomicModelCache, buildAtomicModelForMap
         from app.backend.viewers.postgresql_path_resolver import PostgresqlProjectPathResolver
 
-        reader = self._getPostgresqlVolumeReaderIfAvailable(
-            mapper=mapper, projectId=projectId, protocolId=protocolId, outputName=outputName,
-            protocolIdIsScipionId=True,
-        )
-        volume = reader.getVolumeFile(volumeId) if reader is not None else None
-        if not volume:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The map was not found: %s"
-                                % (getattr(reader, "lastSkipReason", None) or "no such output"))
-        array, props = readVolumeArray3d(volume["fileName"])
-        dimsXyz = [int(size) for size in array.shape[::-1]]
-        extractSampling = getattr(reader, "_extractSamplingRate", None)
-        samplingRate = volume.get("samplingRate") or (extractSampling(props or {}) if extractSampling else None)
-        if not samplingRate:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                                detail="The map has no pixel size: its atomic models cannot be placed on it")
-        origin = volume.get("originShifts") or defaultMapOrigin(dimsXyz, float(samplingRate))
+        volume, samplingRate, origin, dimsXyz = self._atomicModelMapPlacement(mapper, projectId, protocolId,
+                                                                              outputName, volumeId)
 
         setMapper = ScipionSetPostgresqlMapper(mapper.db)
         itemId = model.get("itemId")
@@ -14447,6 +14430,124 @@ class ProjectService:
             result["mapDims"] = dimsXyz
             atomicModelCache.put(key, result)
         return result
+
+    def _atomicModelMapPlacement(self, mapper, projectId: int, protocolId, outputName: str, volumeId):
+        """How the atomic models are placed on a map: (its file info, pixel size, origin in Å, size in voxels)."""
+        from app.backend.utils.atomic_model import defaultMapOrigin
+        from app.backend.utils.volume_utils import readVolumeArray3d
+
+        reader = self._getPostgresqlVolumeReaderIfAvailable(
+            mapper=mapper, projectId=projectId, protocolId=protocolId, outputName=outputName,
+            protocolIdIsScipionId=True,
+        )
+        volume = reader.getVolumeFile(volumeId) if reader is not None else None
+        if not volume:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The map was not found: %s"
+                                % (getattr(reader, "lastSkipReason", None) or "no such output"))
+        array, props = readVolumeArray3d(volume["fileName"])
+        dimsXyz = [int(size) for size in array.shape[::-1]]
+        extractSampling = getattr(reader, "_extractSamplingRate", None)
+        samplingRate = volume.get("samplingRate") or (extractSampling(props or {}) if extractSampling else None)
+        if not samplingRate:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail="The map has no pixel size: its atomic models cannot be placed on it")
+        origin = volume.get("originShifts") or defaultMapOrigin(dimsXyz, float(samplingRate))
+        return volume, float(samplingRate), [float(value) for value in origin], dimsXyz
+
+    def saveAtomicModelFit(self, mapper, projectId: int, protocolId, outputName: str, volumeId,
+                           model: Dict[str, Any], rotation, translationVoxels, name: str,
+                           currentUser) -> Dict[str, Any]:
+        """Saves an atomic model moved by hand over a map as a new model: launches the protocol that writes the
+        moved copy (the original is not changed). The move comes in the map's voxels, as the viewer makes it:
+        v' = R v + t."""
+        from app.backend.utils.atomic_model import mapVoxelMoveToAngstroms
+
+        _volume, samplingRate, origin, _dims = self._atomicModelMapPlacement(mapper, projectId, protocolId,
+                                                                             outputName, volumeId)
+        try:
+            rotationA, translationA = mapVoxelMoveToAngstroms(rotation, translationVoxels, origin, samplingRate)
+        except ValueError as error:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error))
+
+        modelContext = self._resolveMetadataActionInputContext(
+            mapper=mapper, projectId=projectId, protocolId=model["protocolId"], outputName=model["outputName"],
+            protocolIdIsScipionId=True)
+        mapContext = self._resolveMetadataActionInputContext(
+            mapper=mapper, projectId=projectId, protocolId=protocolId, outputName=outputName,
+            protocolIdIsScipionId=True)
+
+        def pointerValue(context, name, item):
+            value = "%s.%s" % (context["parentProtocolId"], name)
+            return value + ".%s" % item if item is not None else value
+
+        modelItem = model.get("itemId")
+        modelItem = None if modelItem in (None, "") else int(modelItem)
+        from pyworkflow.object import Set
+
+        # A map of a set is pointed to as an item of it
+        mapItem = int(volumeId) if isinstance(mapContext["output"], Set) else None
+        params = {
+            "inputStructure": pointerValue(modelContext, model["outputName"], modelItem),
+            "inputVolume": pointerValue(mapContext, outputName, mapItem),
+        }
+
+        from pwem.protocols import ProtFitAtomStructByHand
+
+        protocol = self.currentProject.newProtocol(
+            ProtFitAtomStructByHand,
+            rotation=" ".join("%.10g" % value for value in rotationA.ravel()),
+            translation=" ".join("%.6f" % value for value in translationA),
+            label=(name or "").strip() or "fit atomic model by hand",
+        )
+        for attribute, context, item in (("inputStructure", modelContext, modelItem),
+                                         ("inputVolume", mapContext, mapItem)):
+            pointer = getattr(protocol, attribute)
+            pointer.set(context["output"])
+            if item is not None:
+                pointer.setExtended(str(item))
+        return self._launchBatchProtocol(mapper, projectId, protocol, params, currentUser)
+
+    def _launchBatchProtocol(self, mapper, projectId: int, protocol, params: Dict[str, Any],
+                             currentUser) -> Dict[str, Any]:
+        """Stores and launches a protocol made from a viewer (not from a form), with the inputs in params as
+        "<protocol id>.<output>[.<item>]" so that the project graph links it to them."""
+        runtimeMapper = getattr(self.currentProject, "mapper", None)
+        if runtimeMapper is None:
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                                detail="The project could not be opened to save the new run")
+        runtimeMapper.store(protocol)
+        runtimeMapper.commit()
+        newProtocolId = self._getScipionObjectId(protocol)
+        if newProtocolId is None:
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                                detail="The new run was created without an id")
+
+        inputSync = self.syncPostgresqlRuntimeProtocolInputsAndDependencies(
+            mapper=mapper, projectId=projectId, protocol=protocol, params=params) or {}
+        parents = {str(value) for value in inputSync.get("parentProtocolIds") or []}
+        missing = [value for value in params.values() if value.split(".", 1)[0] not in parents]
+        if missing:
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                                detail="The new run could not be linked to its inputs: %s" % ", ".join(missing))
+
+        currentUserId = currentUser.get("id") if isinstance(currentUser, dict) else getattr(currentUser, "id", None)
+        if currentUserId is not None:
+            currentUserId = int(currentUserId)
+            RuntimeProtocolStatusSyncService().persistProtocolExecutionUser(
+                mapper=mapper, projectId=projectId, protocolId=newProtocolId, userId=currentUserId,
+                executionId=self._resolveProtocolExecutionId(currentUserId=currentUserId))
+
+        self.currentProject.launchProtocol(protocol)
+        try:
+            self.syncPostgresqlRuntimeProtocol(mapper=mapper, projectId=projectId, protocolId=newProtocolId,
+                                               registerOutputs=False, syncRelations=False, protocol=protocol,
+                                               authoritativeProtocolState=True)
+            self.syncPostgresqlRuntimeProtocolInputsAndDependencies(
+                mapper=mapper, projectId=projectId, protocol=protocol, params=params)
+        except Exception:
+            logger.exception("A run made from a viewer was launched but could not be synced. projectId=%s "
+                             "protocolId=%s", projectId, newProtocolId)
+        return {"protocolId": str(newProtocolId), "label": protocol.getObjLabel()}
 
     @staticmethod
     def _addSurfaceColorValues(mesh, meshShape, mapShape, colorReader, colorBy, binaryMesh: bool) -> None:
