@@ -493,6 +493,19 @@ def claimsACard(text: str) -> bool:
     return bool(_CARD_WORDS.search(text or ""))
 
 
+NO_OUTPUT_OPENED = ("You wrote that you opened something, but you called no open_output (nor open_project or "
+                    "show_in_graph) in this answer, so nothing opened for the user: an earlier answer opening "
+                    "something does not open it again. Call open_output now; when the user did not say which output "
+                    "and the protocol has several, leave outputName empty and the tool tells you which to ask about.")
+_OPENED_WORDS = re.compile(r"\b(opened|abierto|abierta|abro|ouvert|ouverte|aperto|aperta|ge[öo]ffnet|aberto|aberta)\b",
+                           re.IGNORECASE)
+
+
+def claimsOpened(text: str) -> bool:
+    """Whether an answer says it opened something for the user (a viewer, a project)."""
+    return bool(_OPENED_WORDS.search(text or ""))
+
+
 NO_DELETE_RULE = "- You cannot delete protocols or projects; the user does it from the project's graph."
 
 SEARCH_TOOL = _function(
@@ -568,9 +581,10 @@ SHOW_TOOL = _function(
 OUTPUT_TOOL = _function(
     "open_output", "Open an output of a protocol in the web's own viewer for the user (the one 'Analyze output' "
                    "opens): volumes, atomic models, particles, classes, CTFs, coordinates, micrographs, tilt series, "
-                   "tomograms... Every output that is not a plain value can be seen this way. Call it whenever the "
-                   "user asks to see, view, show or open an output (or a protocol's result); outputName may be left "
-                   "empty when the protocol has only one output.",
+                   "tomograms... Every output that is not a plain value can be seen this way. Call it every time the "
+                   "user asks to see, view, show or open an output (or a protocol's result), even when it was opened "
+                   "before. Give outputName only when the user said which one or the protocol has only one; else "
+                   "leave it empty and the tool tells you the outputs to ask about (offer_choices).",
     {"projectId": _PROJECT, "protocolId": _PROTOCOL,
      "outputName": {"type": "string", "description": "The output's name, as protocol_details gives it"}},
     ["projectId", "protocolId", "outputName"])
@@ -1261,6 +1275,15 @@ class AssistantAgent:
                     nudged = True
                     messages.append({"role": "assistant", "content": text})
                     messages.append({"role": "system", "content": NO_CARD_MADE})
+                    text = ""
+                    continue
+                if (not nudged and round_ < MAX_ROUNDS and self.tools.canOpenOutputs and claimsOpened(text)
+                        and not any(card.get("kind") in ("viewOutput", "openProject", "focus")
+                                    for card in self.tools.cards)):
+                    # It said it opened an output without opening one (it copied an earlier answer): asked once
+                    nudged = True
+                    messages.append({"role": "assistant", "content": text})
+                    messages.append({"role": "system", "content": NO_OUTPUT_OPENED})
                     text = ""
                     continue
                 break

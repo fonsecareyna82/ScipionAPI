@@ -483,6 +483,34 @@ def test_AnOutputOpensInTheWebViewer():
     assert "open_output" not in {tool["function"]["name"] for tool in AssistantTools(*read).definitions()}
 
 
+def test_SayingItOpenedAnOutputWithoutOpeningOneIsAskedAgain():
+    from app.backend.api.services.assistant_agent import AssistantAgent, AssistantTools, NO_OUTPUT_OPENED
+    from app.backend.api.services.assistant_outputs import viewerFor
+
+    protocol = {"protocolId": "217", "label": "extract"}
+    outputs = [{"outputName": "outputParticles", "setClassName": "SetOfParticles"},
+               {"outputName": "outputCoordinates", "setClassName": "SetOfCoordinates"}]
+    read = [lambda: [], lambda p: [], lambda p, q: None, lambda p, q, c: "", lambda p, q: {}, lambda q: []]
+    tools = AssistantTools(*read, openOutput=lambda p, q, name: viewerFor(p, protocol, outputs, name))
+    model = ScriptedModel([
+        {"content": "He abierto el output outputParticles del protocolo #217."},
+        call("open_output", {"projectId": 7, "protocolId": "217", "outputName": ""}),
+        {"content": "¿Cuál quieres ver, outputParticles u outputCoordinates?"}])
+    answer = AssistantAgent(model, tools).answer("quiero ver el output del 217", "")
+    assert model.sent[1]["messages"][-1] == {"role": "system", "content": NO_OUTPUT_OPENED}
+    # Two outputs and none named: the tool asks which
+    assert "Say which output to open: outputParticles, outputCoordinates" in model.sent[2]["messages"][-1]["content"]
+    assert answer["text"].startswith("¿Cuál") and answer["cards"] == []
+
+    # Asked once only; and not when it did open one
+    tools = AssistantTools(*read, openOutput=lambda p, q, name: viewerFor(p, protocol, outputs, name))
+    model = ScriptedModel([call("open_output", {"projectId": 7, "protocolId": "217",
+                                                "outputName": "outputParticles"}),
+                           {"content": "Lo he abierto."}])
+    answer = AssistantAgent(model, tools).answer("abre las partículas del 217", "")
+    assert len(model.sent) == 2 and answer["cards"][0]["kind"] == "viewOutput"
+
+
 def test_TheCustomOperationToolOnlyForWhoMayRunIt():
     from app.backend.api.services.assistant_agent import AssistantTools
 
