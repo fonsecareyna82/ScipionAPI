@@ -203,7 +203,8 @@ _VOLUME_SURFACE_CACHE_LOCK = threading.Lock()
 _VOLUME_SURFACE_CACHE = collections.OrderedDict()
 _VOLUME_SURFACE_CACHE_MAX_ITEMS = 12
 _VOLUME_PREVIEW_CACHE_CONTROL = "private, max-age=300, stale-while-revalidate=3600"
-# The class Scipion writes for a protocol it could not read when exporting a workflow (its plugin was missing)
+# The class Scipion writes for a protocol it could not read when exporting a workflow (its plugin missing there, or
+# not offering that protocol any more)
 LEGACY_PROTOCOL_CLASS = "LegacyProtocol"
 # Part of the slice cache key and ETag: bump it when the way slices look changes,
 # so browsers do not keep showing the old images
@@ -8704,11 +8705,14 @@ class ProjectService:
             len(leftOut), "" if len(leftOut) == 1 else "s", "is" if len(leftOut) == 1 else "are",
             "; ".join(label(protocol) for protocol in leftOut.values()))
         if exportedWithout:
-            text += (" The workflow was exported where %s plugin was not installed, so %s saved without %s kind "
-                     "and settings: export it again from an installation that has it." % (
+            text += (" The installation that exported the workflow could not read %s (%s plugin is not installed "
+                     "there, or does not offer that protocol any more), so %s saved without %s kind and settings: "
+                     "export it again from an installation that reads %s." % (
+                         "it" if len(exportedWithout) == 1 else "them",
                          "its" if len(exportedWithout) == 1 else "their",
                          "it was" if len(exportedWithout) == 1 else "they were",
-                         "its" if len(exportedWithout) == 1 else "their"))
+                         "its" if len(exportedWithout) == 1 else "their",
+                         "it" if len(exportedWithout) == 1 else "them"))
         if losing:
             text += " These protocols lose an input taken from them: %s." % "; ".join(losing)
         return text
