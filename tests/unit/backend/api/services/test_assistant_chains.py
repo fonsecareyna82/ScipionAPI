@@ -260,3 +260,23 @@ def test_AddedWithoutLaunchingStartsWhenAsked(chains):
     assert service.launched == ["200", "201"]
     with pytest.raises(ProposalError):
         runner.continueCard(7, result["chainId"], None)
+
+
+def test_ANumberTakenFromAnOutputNotMadeYetIsLaunchedAsALink(chains):
+    from pyworkflow.protocol.params import IntParam, PointerParam
+
+    runner, service, db = chains
+    db.pointerParams = lambda projectId, protocolId, forForm=False: (
+        {"inputParticles": "22.outputParticles", "boxSize": "235.boxSizeEven"} if str(protocolId) == "200" else {})
+
+    class Protocol:
+        params = {"inputParticles": PointerParam(pointerClass="SetOfParticles"),
+                  "boxSize": IntParam(allowsPointers=True)}
+
+        def getParam(self, name):
+            return self.params.get(name)
+
+    service.currentProject = type("Project", (), {"getProtocol": lambda self, protocolId: Protocol()})()
+    runner.apply(7, "WH:3D", "22", "outputParticles", None, {}, ["5", "6", "7"], {})
+    assert service.launchParams["200"] == {"inputParticles": "22.outputParticles",
+                                           "boxSize": {"pointerMode": True, "value": "235.boxSizeEven"}}

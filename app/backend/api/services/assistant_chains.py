@@ -13,6 +13,7 @@ from app.backend.api.services import assistant_templates as templates
 from app.backend.api.services.assistant_actions import ProposalError
 from app.backend.mapper.assistant_mapper import AssistantPostgresqlMapper
 from app.backend.mapper.help_chat_mapper import HelpChatPostgresqlMapper
+from app.backend.runtime.protocol_save_service import RuntimeProtocolSaveService
 
 logger = logging.getLogger(__name__)
 
@@ -233,7 +234,7 @@ class TemplateChains:
                 # With its inputs, as the protocol form launches one: without them the save empties them
                 self.service.launchProtocol(mapper=self.mapper, projectId=projectId, protocolId=protocolId,
                                             protocolClassName=row.get("className"),
-                                            params=self.db.pointerParams(projectId, protocolId, forForm=True),
+                                            params=self._launchParams(projectId, protocolId),
                                             executeMode="schedule", currentUserId=self.currentUser.get("id"),
                                             protocolIdIsScipionId=True)
                 launched.append(protocolId)
@@ -243,6 +244,28 @@ class TemplateChains:
                 errors.append("#%s: %s" % (protocolId, detail))
         self.db.saveChainProgress(projectId, chainId, passed, launched)
         return {"launched": [pid for pid in toLaunch if pid in launched], "errors": errors}
+
+    def _launchParams(self, projectId: int, protocolId) -> Dict[str, Any]:
+        """The protocol's inputs as its form sends them. A number or text taken from an output (e.g. a box size) goes
+        as a link: the stored refs only say so once that output exists, so the protocol's own parameter decides."""
+        params = self.db.pointerParams(projectId, protocolId, forForm=True)
+        project = getattr(self.service, "currentProject", None)
+        try:
+            protocol = project.getProtocol(int(protocolId)) if project is not None else None
+        except Exception:
+            protocol = None
+        if protocol is None:
+            return params
+        for name, value in list(params.items()):
+            if not isinstance(value, str):
+                continue
+            try:
+                param = protocol.getParam(name)
+            except Exception:
+                param = None
+            if param is not None and RuntimeProtocolSaveService._allowsScalarPointers(param):
+                params[name] = {"pointerMode": True, "value": value}
+        return params
 
     # Reading -------------------------------------------------------------------------------------------------
     def chainsOf(self, projectId: int) -> List[Dict[str, Any]]:
