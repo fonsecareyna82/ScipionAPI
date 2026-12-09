@@ -73,8 +73,32 @@ def toolsFor(tools: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
     return converted
 
 
+CACHE_POINT = {"type": "ephemeral"}
+
+
+def systemFor(parts: List[str]) -> List[Dict[str, Any]]:
+    """The system text as blocks: the first one (the rules, the same on every call) marked to be cached with the
+    tools before it; what follows (where the user is now) changes and is not."""
+    blocks: List[Dict[str, Any]] = [{"type": "text", "text": part} for part in parts if part]
+    if blocks:
+        blocks[0]["cache_control"] = dict(CACHE_POINT)
+    return blocks
+
+
+def markLastForCache(messages: List[Dict[str, Any]]) -> None:
+    """The conversation so far is cached too, up to its last message (each turn of the agent reads the earlier
+    ones from the cache). Only a user message is marked: a text or a tool result, never Claude's own blocks."""
+    if not messages or messages[-1].get("role") != "user":
+        return
+    last = messages[-1]
+    if isinstance(last["content"], str):
+        last["content"] = [{"type": "text", "text": last["content"]}]
+    if last["content"]:
+        last["content"][-1] = dict(last["content"][-1], cache_control=dict(CACHE_POINT))
+
+
 def messagesFor(messages: List[Dict[str, Any]]):
-    """(system, messages) in Anthropic's shape from the agent's chat messages."""
+    """(system parts, messages) in Anthropic's shape from the agent's chat messages."""
     system: List[str] = []
     result: List[Dict[str, Any]] = []
     notes: List[str] = []
@@ -119,7 +143,7 @@ def messagesFor(messages: List[Dict[str, Any]]):
                 previous["content"].append(block)
             else:
                 result.append({"role": "user", "content": [block]})
-    return "\n\n".join(part for part in system if part), result
+    return [part for part in system if part], result
 
 
 def _plain(block: Any) -> Dict[str, Any]:
@@ -159,9 +183,10 @@ class AnthropicProvider:
             raise AssistantProviderError("No model is chosen")
         api = self._api()
         system, converted = messagesFor(messages)
+        markLastForCache(converted)
         request: Dict[str, Any] = {"model": self.model, "max_tokens": MAX_TOKENS, "messages": converted}
         if system:
-            request["system"] = system
+            request["system"] = systemFor(system)
         if tools:
             request["tools"] = toolsFor(tools)
         try:
@@ -176,8 +201,12 @@ class AnthropicProvider:
         except Exception as error:
             raise _failure(error)
         usage = getattr(response, "usage", None)
-        tokens = {"inputTokens": int(getattr(usage, "input_tokens", 0) or 0),
-                  "outputTokens": int(getattr(usage, "output_tokens", 0) or 0)}
+        # Anthropic counts apart what it read from its cache and what it wrote to it: all of it was input
+        cached = int(getattr(usage, "cache_read_input_tokens", 0) or 0)
+        written = int(getattr(usage, "cache_creation_input_tokens", 0) or 0)
+        tokens = {"inputTokens": int(getattr(usage, "input_tokens", 0) or 0) + cached + written,
+                  "outputTokens": int(getattr(usage, "output_tokens", 0) or 0),
+                  "cachedTokens": cached}
         if getattr(response, "stop_reason", None) == "refusal":
             return {"message": {"content": REFUSED}, "finishReason": "refusal", "usage": tokens}
         blocks = list(getattr(response, "content", None) or [])

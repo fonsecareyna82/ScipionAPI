@@ -55,7 +55,7 @@ def test_MessagesTakeAnthropicsShape():
         {"role": "tool", "tool_call_id": "t1", "content": "CUDA out of memory"},
         {"role": "tool", "tool_call_id": "t2", "content": "{}"},
     ])
-    assert system == "You are the assistant."
+    assert system == ["You are the assistant."]
     assert messages[2] == {"role": "user", "content": "[ScipionWeb: Reply in the language of the next user "
                                                       "message.]\n\nWhy did #145 fail?"}
     assert messages[3]["content"][0] == {"type": "tool_use", "id": "t1", "name": "protocol_log",
@@ -83,13 +83,27 @@ def test_AToolCallComesBackWithItsRawContent():
     answer = AnthropicProvider("sk-ant", "claude-haiku-5-5", client).chat(
         [{"role": "system", "content": "S"}, {"role": "user", "content": "Q"}], TOOLS)
     call = client.messages.calls[0]
-    assert call["model"] == "claude-haiku-5-5" and call["system"] == "S" and call["max_tokens"] > 1000
+    assert call["model"] == "claude-haiku-5-5" and call["max_tokens"] > 1000
+    # The rules are cached with the tools before them, and the conversation up to its last message
+    assert call["system"] == [{"type": "text", "text": "S", "cache_control": {"type": "ephemeral"}}]
+    assert call["messages"][-1]["content"] == [{"type": "text", "text": "Q", "cache_control": {"type": "ephemeral"}}]
     assert call["tools"][0]["name"] == "protocol_log" and "betas" not in call
     assert answer["message"]["content"] == "Let me look."
     assert answer["message"]["tool_calls"] == [{"id": "t1", "type": "function", "function": {
         "name": "protocol_log", "arguments": json.dumps({"projectId": 7})}}]
     assert answer["message"]["_raw"][0] == {"type": "thinking", "thinking": "", "signature": "s"}
-    assert answer["usage"] == {"inputTokens": 120, "outputTokens": 30}
+    assert answer["usage"] == {"inputTokens": 120, "outputTokens": 30, "cachedTokens": 0}
+
+
+def test_WhatTheCacheGaveIsCountedAsInput():
+    client = FakeClient([NS(content=[Block(type="text", text="Done.")], stop_reason="end_turn",
+                            usage=NS(input_tokens=50, output_tokens=5, cache_read_input_tokens=12000,
+                                     cache_creation_input_tokens=300))])
+    answer = AnthropicProvider("sk-ant", "claude-haiku-5-5", client).chat(
+        [{"role": "system", "content": "S"}, {"role": "system", "content": "Where"}, {"role": "user", "content": "Q"}])
+    assert answer["usage"] == {"inputTokens": 12350, "outputTokens": 5, "cachedTokens": 12000}
+    # Where the user is changes: after the cached rules, not marked
+    assert client.messages.calls[0]["system"][1] == {"type": "text", "text": "Where"}
 
 
 def test_ModelsThatCanFallBackAskForIt():

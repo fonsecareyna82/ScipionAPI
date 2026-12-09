@@ -1248,22 +1248,26 @@ class AssistantAgent:
             rule += "\n" + TUTOR_RULE.replace("{next}", TUTOR_NEXT if self.tools.canPropose else TUTOR_NEXT_READ_ONLY)
             # Names in it are the user's own: data, with the context, not with the rules
             context += "\n\nWhere the project is on its road:\n" + (tutor or TUTOR_NO_PROJECT)
-        messages: List[Dict[str, Any]] = [{"role": "system",
-                                           "content": SYSTEM_PROMPT.replace("{actions}", rule) + "\n\n" + context}]
+        # What never changes for this user goes first (the tools, then the rules), and the conversation grows only at
+        # its end: providers keep that start in their cache, and read it back cheaper and faster on the next calls.
+        # Where the user is now (it changes from one question to the next) comes last, before the question.
+        messages: List[Dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT.replace("{actions}", rule)}]
         messages += historyMessages(history or [])
         if history:
             # Small models follow the language of the conversation so far; the question's own language wins
             messages.append({"role": "system", "content": "Reply in the language of the next user message."})
+        if context:
+            messages.append({"role": "system", "content": context})
         messages.append({"role": "user", "content": _clip(question, MAX_QUESTION_CHARS)})
         steps: List[str] = []
-        usage = {"inputTokens": 0, "outputTokens": 0}
+        usage = {"inputTokens": 0, "outputTokens": 0, "cachedTokens": 0}
         text = ""
         nudged = False
         for round_ in range(MAX_ROUNDS + 1):
             # The last round has no tools, so the model has to answer with what it read
             reply = self.provider.chat(messages, self.tools.definitions() if round_ < MAX_ROUNDS else None)
             for key in usage:
-                usage[key] += reply["usage"][key]
+                usage[key] += int(reply["usage"].get(key) or 0)
             message = reply["message"]
             calls = message.get("tool_calls") or []
             if not calls:
@@ -1303,11 +1307,13 @@ class AssistantAgent:
                                                           "you; do not call more tools."})
             reply = self.provider.chat(messages, None)
             for key in usage:
-                usage[key] += reply["usage"][key]
+                usage[key] += int(reply["usage"].get(key) or 0)
             text = str(reply["message"].get("content") or "").strip()
         if not text and (self.tools.cards or self.tools.proposals):
             # What the tools made is still worth showing
             text = "See below."
+        logger.info("Assistant answer: %d tools used; tokens in %d (%d from the provider's cache), out %d",
+                    len(steps), usage["inputTokens"], usage["cachedTokens"], usage["outputTokens"])
         if not text:
             raise AssistantProviderError("The model gave no answer")
         return {"text": text, "steps": steps, "cards": self.tools.cards + self.tools.proposals, "usage": usage,

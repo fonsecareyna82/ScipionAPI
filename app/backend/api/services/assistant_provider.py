@@ -94,6 +94,16 @@ RETRY_STATUSES = (500, 502, 503, 504)
 _THINKING = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 
+def cachedTokens(usage: Dict[str, Any]) -> int:
+    """The input tokens an OpenAI-compatible provider read from its cache: prompt_tokens_details.cached_tokens
+    (OpenAI and the servers that copy it); 0 when it keeps no cache or does not say."""
+    details = usage.get("prompt_tokens_details") if isinstance(usage, dict) else None
+    try:
+        return int((details or {}).get("cached_tokens") or 0)
+    except (TypeError, ValueError, AttributeError):
+        return 0
+
+
 def withoutReasoning(text: str) -> str:
     """The answer without the reasoning some models write into it: "<think>...</think>answer", or only the closing
     "...</think>answer" when the server took the opening tag away. Shown, it read as part of the answer."""
@@ -185,5 +195,7 @@ class AssistantProvider:
             "message": message,
             "finishReason": choices[0].get("finish_reason"),
             "usage": {"inputTokens": int(usage.get("prompt_tokens") or 0),
-                      "outputTokens": int(usage.get("completion_tokens") or 0)},
+                      "outputTokens": int(usage.get("completion_tokens") or 0),
+                      # Of the input, what the provider read from its cache (said by those that keep one)
+                      "cachedTokens": cachedTokens(usage)},
         }
