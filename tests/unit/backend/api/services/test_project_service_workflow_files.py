@@ -374,6 +374,41 @@ def test_AWorkflowWithProtocolsThisInstallationDoesNotKnowCannotLoad(workflowFil
     assert "does not say which" in result["disabledReason"]
 
 
+def test_ProtocolsExportedWithoutTheirClassAreToldAsLeftOutWithWhatLosesAnInput(workflowFileService, monkeypatch):
+    # Exported where its plugin was missing: Scipion wrote LegacyProtocol, and loading leaves it out
+    service, browserRoot = workflowFileService
+    known = {"ProtImportMovies", "ProtImodCtfCorrection", "ProtAssignTransformationMatrixTiltSeries"}
+    monkeypatch.setattr(service, "_knownProtocolClassNames", lambda: known)
+    name = _legacy(browserRoot, [
+        {"object.id": "1", "object.className": "ProtImportMovies", "object.label": "import movies"},
+        {"object.id": "2", "object.className": "LegacyProtocol", "object.label": "align and reconstruct",
+         "inputSetOfTiltSeries": "1.outputMovies"},
+        {"object.id": "3", "object.className": "ProtImodCtfCorrection", "object.label": "CTF correction",
+         "inputSetOfTiltSeries": "1.outputMovies", "inputSetOfCtfTomoSeries": "2.CTFTomoSeries",
+         "overlapPatches": "0.33 0.33"},
+        {"object.id": "4", "object.className": "ProtAssignTransformationMatrixTiltSeries", "object.label": "assign",
+         "getTMSetOfTiltSeries": "2.TiltSeries", "setTMSetOfTiltSeries": "1.outputMovies"}],
+        header="Scipion required plugins: tomo, imod\n\n")
+
+    result = service.inspectWorkflowFile(workflowPath=name)
+
+    # Nothing to install would bring it back: it loads, telling what is lost
+    assert result["canLoad"] is True and result["unknownProtocolClasses"] == []
+    warning = result["leftOutWarning"]
+    assert warning.startswith("1 protocol cannot be made here and is left out: align and reconstruct.")
+    assert "saved without its kind and settings" in warning
+    assert warning.endswith("These protocols lose an input taken from them: CTF correction; assign.")
+
+
+def test_AWorkflowLosingNothingHasNoLeftOutWarning(workflowFileService, monkeypatch):
+    service, browserRoot = workflowFileService
+    monkeypatch.setattr(service, "_knownProtocolClassNames", lambda: {"ProtImportMovies"})
+    name = _legacy(browserRoot, [{"object.id": "1", "object.className": "ProtImportMovies"}],
+                   header="Scipion required plugins: \n\n")
+
+    assert service.inspectWorkflowFile(workflowPath=name)["leftOutWarning"] == ""
+
+
 def test_AWorkflowWithAProtocolWithoutClassIsRefused(workflowFileService):
     service, browserRoot = workflowFileService
     name = _legacy(browserRoot, [{"object.id": "1"}])

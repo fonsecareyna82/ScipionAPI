@@ -203,6 +203,8 @@ _VOLUME_SURFACE_CACHE_LOCK = threading.Lock()
 _VOLUME_SURFACE_CACHE = collections.OrderedDict()
 _VOLUME_SURFACE_CACHE_MAX_ITEMS = 12
 _VOLUME_PREVIEW_CACHE_CONTROL = "private, max-age=300, stale-while-revalidate=3600"
+# The class Scipion writes for a protocol it could not read when exporting a workflow (its plugin was missing)
+LEGACY_PROTOCOL_CLASS = "LegacyProtocol"
 # Part of the slice cache key and ETag: bump it when the way slices look changes,
 # so browsers do not keep showing the old images
 _VOLUME_SLICE_RENDER_VERSION = 3
@@ -4726,6 +4728,8 @@ class ProjectService:
                         "canLoad": not missingPluginNames and not design["unknownProtocolClasses"],
                         "disabledReason": self._workflowDisabledReason(missingPluginNames,
                                                                        design["unknownProtocolClasses"]),
+                        "leftOutWarning": self._leftOutWorkflowWarning(
+                            protocols, None if missingPluginNames else knownClasses),
                     }
                 )
             except Exception:
@@ -8547,6 +8551,9 @@ class ProjectService:
             "unknownProtocolClasses": design["unknownProtocolClasses"],
             "canLoad": not missingPluginNames and not design["unknownProtocolClasses"],
             "disabledReason": self._workflowDisabledReason(missingPluginNames, design["unknownProtocolClasses"]),
+            # With plugins missing it cannot load anyway: only what was exported without its class is told
+            "leftOutWarning": self._leftOutWorkflowWarning(
+                workflow, None if missingPluginNames else self._knownProtocolClassNames()),
         }
 
         if includeWorkflow:
@@ -8655,10 +8662,56 @@ class ProjectService:
             return {"problem": "A protocol in it has no class"}
         if declaresPlugins:
             return {"problem": None, "designWarning": "", "unknownProtocolClasses": []}
-        unknown = sorted({name for name in classNames if knownClasses is not None and name not in knownClasses})
+        # A protocol exported without its class is not a plugin to install: it is told as left out
+        unknown = sorted({name for name in classNames if knownClasses is not None and name not in knownClasses
+                          and name != LEGACY_PROTOCOL_CLASS})
         return {"problem": None, "unknownProtocolClasses": unknown,
                 "designWarning": "It does not say which plugins it needs: export it again from Scipion or "
                                  "ScipionWeb to migrate it."}
+
+    @staticmethod
+    def _leftOutWorkflowWarning(protocols: Any, knownClasses: Optional[TypingSet[str]]) -> str:
+        """What a workflow loses here: its protocols that cannot be made (exported without their class, or of a
+        class this installation does not know; knownClasses None: only the first) are left out when it loads, and
+        the protocols taking an input from them are left without it. "" when nothing is lost."""
+        if not isinstance(protocols, list):
+            return ""
+
+        def label(protocol: Dict[str, Any]) -> str:
+            return str(protocol.get("object.label") or protocol.get("object.className") or protocol.get("object.id"))
+
+        leftOut = {}
+        for protocol in protocols:
+            if not isinstance(protocol, dict):
+                continue
+            className = str(protocol.get("object.className") or "").strip()
+            if className == LEGACY_PROTOCOL_CLASS or (knownClasses is not None and className not in knownClasses):
+                leftOut[str(protocol.get("object.id"))] = protocol
+        if not leftOut:
+            return ""
+        losing = []
+        for protocol in protocols:
+            if not isinstance(protocol, dict) or str(protocol.get("object.id")) in leftOut:
+                continue
+            for value in protocol.values():
+                values = value if isinstance(value, list) else [value]
+                if any(isinstance(item, str) and "." in item and item.split(".", 1)[0] in leftOut for item in values):
+                    losing.append(label(protocol))
+                    break
+        exportedWithout = [protocol for protocol in leftOut.values()
+                           if str(protocol.get("object.className") or "").strip() == LEGACY_PROTOCOL_CLASS]
+        text = "%d protocol%s cannot be made here and %s left out: %s." % (
+            len(leftOut), "" if len(leftOut) == 1 else "s", "is" if len(leftOut) == 1 else "are",
+            "; ".join(label(protocol) for protocol in leftOut.values()))
+        if exportedWithout:
+            text += (" The workflow was exported where %s plugin was not installed, so %s saved without %s kind "
+                     "and settings: export it again from an installation that has it." % (
+                         "its" if len(exportedWithout) == 1 else "their",
+                         "it was" if len(exportedWithout) == 1 else "they were",
+                         "its" if len(exportedWithout) == 1 else "their"))
+        if losing:
+            text += " These protocols lose an input taken from them: %s." % "; ".join(losing)
+        return text
 
     @staticmethod
     def _workflowDisabledReason(missingPluginNames: List[str], unknownClasses: List[str]) -> str:
@@ -11223,6 +11276,7 @@ class ProjectService:
         return {
             "status": 1 if errors else 0,
             "errors": errors,
+            "leftOutWarning": self._leftOutWorkflowWarning(workflowContent, self._knownProtocolClassNames()),
             "workflow": [],
             "created": created,
             "protocolsCount": int(syncInfo.get("protocols", 0)),

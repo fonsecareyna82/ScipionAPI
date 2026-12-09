@@ -3331,6 +3331,8 @@ def test_ImportWorkflowProtocolsSanitizesExternalReferences(
     mapper,
     monkeypatch,
 ):
+    # Every protocol of these workflows can be made here
+    monkeypatch.setattr(service, "_knownProtocolClassNames", lambda: None)
     loadedJsonPayloads = []
     importedProtocolA = FakeProtocol(
         objId=20,
@@ -3427,6 +3429,7 @@ def test_ImportWorkflowProtocolsSanitizesExternalReferences(
     assert result == {
         "status": 0,
         "errors": [],
+        "leftOutWarning": "",
         "workflow": [],
         "created": [
             {
@@ -3484,6 +3487,8 @@ def test_ImportWorkflowProtocolsKeepsReferencesForSameProject(
     mapper,
     monkeypatch,
 ):
+    # Every protocol of these workflows can be made here
+    monkeypatch.setattr(service, "_knownProtocolClassNames", lambda: None)
     loadedJsonPayloads = []
     importedProtocol = FakeProtocol(
         objId=20,
@@ -3562,6 +3567,7 @@ def test_ImportWorkflowProtocolsKeepsReferencesForSameProject(
     assert result == {
         "status": 0,
         "errors": [],
+        "leftOutWarning": "",
         "workflow": [],
         "created": [
             {
