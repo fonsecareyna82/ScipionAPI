@@ -12,7 +12,7 @@ import pprint
 import re
 import sys
 
-SITE = "https://fonsecareyna82.github.io/scipion-docs/"
+SITE = "https://fonsecareyna82.github.io/scipion-docs/latest/"
 OUT = os.path.join(os.path.dirname(__file__), "..", "app", "backend", "resources", "help_guide.py")
 # Pages that are not for the users of the web
 SKIP = {"index.md"}

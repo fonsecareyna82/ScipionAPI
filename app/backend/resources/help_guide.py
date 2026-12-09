@@ -12,7 +12,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'The Settings environment section is intended for variables that ScipionWeb and plugin execution need to '
           'read at runtime, especially path variables used by external scientific software.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/environment-variables/#what-this-page-covers'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/environment-variables/#what-this-page-covers'},
  {'area': 'user-guide',
   'page': 'Environment Variables in Settings',
   'title': 'Why this is useful',
@@ -29,7 +29,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'This is useful for deployments where large external packages are already managed by administrators, '
           'modules, shared storage, containers, or site-specific installation policies.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/environment-variables/#why-this-is-useful'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/environment-variables/#why-this-is-useful'},
  {'area': 'user-guide',
   'page': 'Environment Variables in Settings',
   'title': 'Hot runtime assimilation',
@@ -40,7 +40,7 @@ GUIDE = [{'area': 'user-guide',
           'Validate after changing variables:\n'
           'Even when ScipionWeb picks up the value dynamically, you should still validate the affected plugin or '
           'protocol after changing an environment variable.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/environment-variables/#hot-runtime-assimilation'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/environment-variables/#hot-runtime-assimilation'},
  {'area': 'user-guide',
   'page': 'Environment Variables in Settings',
   'title': 'Common plugin variable pattern',
@@ -61,7 +61,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'The exact variable name depends on the plugin. In many cases, the plugin installation or plugin '
           'documentation already defines the expected variable name.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/environment-variables/#common-plugin-variable-pattern'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/environment-variables/#common-plugin-variable-pattern'},
  {'area': 'user-guide',
   'page': 'Environment Variables in Settings',
   'title': 'Recommended workflow for external software',
@@ -76,7 +76,7 @@ GUIDE = [{'area': 'user-guide',
           '6. Save the variable.\n'
           '7. Run a small validation workflow or open a protocol that depends on the plugin.\n'
           '8. Check logs if the plugin still cannot locate the external binary.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/environment-variables/#recommended-workflow-for-external-software'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/environment-variables/#recommended-workflow-for-external-software'},
  {'area': 'user-guide',
   'page': 'Environment Variables in Settings',
   'title': 'Add a new environment variable',
@@ -94,7 +94,7 @@ GUIDE = [{'area': 'user-guide',
           '- the path exists on the server where ScipionWeb runs\n'
           '- the user running ScipionWeb has permission to read and execute files from that path\n'
           '- the path points to the software installation root expected by the plugin',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/environment-variables/#add-a-new-environment-variable'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/environment-variables/#add-a-new-environment-variable'},
  {'area': 'user-guide',
   'page': 'Environment Variables in Settings',
   'title': 'Modify an existing variable',
@@ -109,7 +109,7 @@ GUIDE = [{'area': 'user-guide',
           'Changing paths can affect running work:\n'
           'Avoid changing a variable used by active workflows unless you understand the impact. A running or queued '
           'protocol may depend on the previous value.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/environment-variables/#modify-an-existing-variable'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/environment-variables/#modify-an-existing-variable'},
  {'area': 'user-guide',
   'page': 'Environment Variables in Settings',
   'title': 'Good practice',
@@ -119,7 +119,7 @@ GUIDE = [{'area': 'user-guide',
           '- document externally managed software versions outside ScipionWeb when needed\n'
           '- test a minimal protocol after changing a plugin path\n'
           '- avoid duplicating binary installations when a stable external installation already exists',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/environment-variables/#good-practice'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/environment-variables/#good-practice'},
  {'area': 'user-guide',
   'page': 'Environment Variables in Settings',
   'title': 'Common mistakes',
@@ -131,7 +131,7 @@ GUIDE = [{'area': 'user-guide',
           '- forget that the ScipionWeb service user needs filesystem permissions\n'
           '- install plugin binaries unnecessarily even though the external software is already available\n'
           '- update a variable while another workflow is still using the previous path',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/environment-variables/#common-mistakes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/environment-variables/#common-mistakes'},
  {'area': 'user-guide',
   'page': 'Environment Variables in Settings',
   'title': 'If a plugin still cannot find the software',
@@ -150,7 +150,7 @@ GUIDE = [{'area': 'user-guide',
           '2. correct the variable in Settings\n'
           '3. run a small plugin-specific validation protocol\n'
           '4. inspect protocol and backend logs if the path is still not detected',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/environment-variables/#if-a-plugin-still-cannot-find-the-software'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/environment-variables/#if-a-plugin-still-cannot-find-the-software'},
  {'area': 'user-guide',
   'page': 'First Login and Session Basics',
   'title': 'Before you troubleshoot login',
@@ -160,7 +160,7 @@ GUIDE = [{'area': 'user-guide',
           '- the backend instance is actually reachable\n'
           '- your browser is not reusing stale session state from another instance\n'
           '- you are not mixing tabs from different environments',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/first-login/#before-you-troubleshoot-login'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/first-login/#before-you-troubleshoot-login'},
  {'area': 'user-guide',
   'page': 'First Login and Session Basics',
   'title': 'After login, verify that',
@@ -173,7 +173,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'If the interface appears but project-related data never loads, the problem is often session state or '
           'backend/API connectivity rather than visual rendering.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/first-login/#after-login-verify-that'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/first-login/#after-login-verify-that'},
  {'area': 'user-guide',
   'page': 'First Login and Session Basics',
   'title': 'Common first-login problems',
@@ -193,7 +193,7 @@ GUIDE = [{'area': 'user-guide',
           'The page loads but actions fail\n'
           '\n'
           'Open browser DevTools and inspect failed network requests under /api.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/first-login/#common-first-login-problems'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/first-login/#common-first-login-problems'},
  {'area': 'user-guide',
   'page': 'First Login and Session Basics',
   'title': 'Useful recovery actions',
@@ -207,7 +207,7 @@ GUIDE = [{'area': 'user-guide',
           'Private window test:\n'
           'A private window is often the fastest way to check whether the issue is caused by cached tokens or stale '
           'local browser state.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/first-login/#useful-recovery-actions'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/first-login/#useful-recovery-actions'},
  {'area': 'user-guide',
   'page': 'First Login and Session Basics',
   'title': 'Good habits for multi-environment work',
@@ -217,7 +217,7 @@ GUIDE = [{'area': 'user-guide',
           '- avoid leaving old tabs open for long periods\n'
           '- confirm the URL before changing protected data\n'
           '- do not assume a saved session belongs to the environment you intend to use now',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/first-login/#good-habits-for-multi-environment-work'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/first-login/#good-habits-for-multi-environment-work'},
  {'area': 'user-guide',
   'page': 'First Login and Session Basics',
   'title': 'When to ask an administrator for help',
@@ -227,7 +227,7 @@ GUIDE = [{'area': 'user-guide',
           '- your account should exist but access is denied\n'
           '- the instance is reachable but protected data never loads\n'
           '- the backend appears healthy but login still fails consistently',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/first-login/#when-to-ask-an-administrator-for-help'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/first-login/#when-to-ask-an-administrator-for-help'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'What this settings area is for',
@@ -250,7 +250,7 @@ GUIDE = [{'area': 'user-guide',
           'In ScipionWeb, host and queue settings are managed from Settings > Host. You do not need to manually edit '
           'hosts.conf for the ScipionWeb workflow described on this page. The examples below show the values that '
           'should be entered in the web form.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#what-this-settings-area-is-for'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#what-this-settings-area-is-for'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'How ScipionWeb manages queued execution',
@@ -274,7 +274,7 @@ GUIDE = [{'area': 'user-guide',
           'Changes in this section can affect new protocol runs immediately. Avoid editing queue commands, '
           'templates, or resource definitions while users are launching or validating workflows unless the change is '
           'intentional.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#how-scipionweb-manages-queued-execution'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#how-scipionweb-manages-queued-execution'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Set it up automatically',
@@ -312,7 +312,7 @@ GUIDE = [{'area': 'user-guide',
           '- a scheduler is installed but not set up;\n'
           '- a configured queue no longer exists in the scheduler;\n'
           '- queues are configured but the server has no scheduler commands.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#set-it-up-automatically'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#set-it-up-automatically'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'General host configuration',
@@ -340,7 +340,7 @@ GUIDE = [{'area': 'user-guide',
           'Multi-Node Task Routing. This is independent of, and does not require, SLURM. A node joined with '
           'install.sh --join   --queue protocols-gpu --host gpu-nodes creates the Host gpu-nodes and its mapping for '
           "you: users then pick gpu-nodes in the protocol's form. ➡️ Several Machines",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#general-host-configuration'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#general-host-configuration'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Submit configuration',
@@ -385,7 +385,7 @@ GUIDE = [{'area': 'user-guide',
           'If a queued job fails with No module named pyworkflow, the scheduler is probably running the job outside '
           'the expected Scipion Python environment. Add the required conda or environment activation before '
           '%(JOBCOMMAND)s in the submit template.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#submit-configuration'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#submit-configuration'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Queue configuration',
@@ -416,7 +416,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'then JOBQUEUE should correspond to an existing SLURM partition, such as debug, cpu, gpu, or the '
           'site-specific partition name.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#queue-configuration'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#queue-configuration'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'SLURM overview',
@@ -439,7 +439,7 @@ GUIDE = [{'area': 'user-guide',
           '- squeue to monitor jobs\n'
           '- scancel to cancel jobs\n'
           '- optional GRES configuration for GPU scheduling',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#slurm-overview'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#slurm-overview'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Install SLURM packages',
@@ -459,7 +459,7 @@ GUIDE = [{'area': 'user-guide',
           'which slurmctld\n'
           '\n'
           'Some older distributions may use /etc/slurm-llnl/ instead of /etc/slurm/ for configuration files.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#install-slurm-packages'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#install-slurm-packages'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Enable MUNGE',
@@ -471,7 +471,7 @@ GUIDE = [{'area': 'user-guide',
           'munge -n | unmunge\n'
           '\n'
           'The last command should decode a MUNGE credential without errors.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#enable-munge'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#enable-munge'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Collect node information',
@@ -489,7 +489,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Use the values from your real machine. Do not copy CPU, memory, socket, or thread values from examples '
           'without checking your own host.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#collect-node-information'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#collect-node-information'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Create runtime directories',
@@ -505,7 +505,7 @@ GUIDE = [{'area': 'user-guide',
           'sudo chown -R slurm:slurm /var/log/slurm\n'
           '\n'
           'It is normal for the slurm user to have /usr/sbin/nologin as its shell.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#create-runtime-directories'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#create-runtime-directories'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Minimal CPU-only SLURM configuration',
@@ -544,7 +544,7 @@ GUIDE = [{'area': 'user-guide',
           'PartitionName=debug Nodes=myhost Default=YES MaxTime=INFINITE State=UP\n'
           '\n'
           'Replace myhost with hostname -s, and replace the hardware values with the output from slurmd -C.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#minimal-cpu-only-slurm-configuration'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#minimal-cpu-only-slurm-configuration'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Add GPU support with GRES',
@@ -596,7 +596,7 @@ GUIDE = [{'area': 'user-guide',
           'sudo slurmd -C\n'
           '\n'
           'A valid slurmd -G output should report the GPU file, for example /dev/nvidia0.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#add-gpu-support-with-gres'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#add-gpu-support-with-gres'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Start and verify SLURM services',
@@ -635,7 +635,7 @@ GUIDE = [{'area': 'user-guide',
           'sudo scontrol update NodeName=myhost State=UNDRAIN\n'
           '\n'
           'Some SLURM versions reject State=RESUME; use State=UNDRAIN in that case.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#start-and-verify-slurm-services'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#start-and-verify-slurm-services'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Validate SLURM before connecting ScipionWeb',
@@ -646,7 +646,7 @@ GUIDE = [{'area': 'user-guide',
           'bash\n'
           'cat > /tmp/testslurmcpu.sh   /tmp/testslurmgpu.sh   Host\n'
           '5. run a small Scipion protocol through the queue',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#validate-slurm-before-connecting-scipionweb'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#validate-slurm-before-connecting-scipionweb'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Configure ScipionWeb for a CPU SLURM queue',
@@ -704,7 +704,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'After saving the Host settings, launch a small Scipion protocol and verify that ScipionWeb submits the '
           'job with sbatch, receives a job id, and tracks the job with squeue.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#configure-scipionweb-for-a-cpu-slurm-queue'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#configure-scipionweb-for-a-cpu-slurm-queue'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Configure ScipionWeb for a GPU SLURM queue',
@@ -760,7 +760,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Make sure the queue name matches the real SLURM partition and that the node actually reports the '
           'requested GPU resources in sinfo and scontrol show node.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#configure-scipionweb-for-a-gpu-slurm-queue'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#configure-scipionweb-for-a-gpu-slurm-queue'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Monitor jobs',
@@ -776,7 +776,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'A job can request gpu:1 and still show little or no GPU activity if the application has not reached a '
           'CUDA-heavy step yet.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#monitor-jobs'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#monitor-jobs'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Logs and troubleshooting',
@@ -808,7 +808,7 @@ GUIDE = [{'area': 'user-guide',
           '| Invalid node state specified | The SLURM version may not accept RESUME | Use State=UNDRAIN |\n'
           '| No module named pyworkflow | Job is using the wrong Python environment under SLURM | Activate the '
           'Scipion environment in the submit template before %(JOBCOMMAND)s |',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#logs-and-troubleshooting'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#logs-and-troubleshooting'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Practical checklist',
@@ -825,7 +825,7 @@ GUIDE = [{'area': 'user-guide',
           '- the queue names in ScipionWeb match real SLURM partitions\n'
           '- the resource keys in the queue section match placeholders in the submit template\n'
           '- a small Scipion protocol can run through the configured queue',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#practical-checklist'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#practical-checklist'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'Good practice',
@@ -837,7 +837,7 @@ GUIDE = [{'area': 'user-guide',
           '- keep the submit template readable and documented\n'
           '- validate scheduler commands outside ScipionWeb before debugging ScipionWeb itself\n'
           '- document site-specific queue policies for shared installations',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#good-practice'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#good-practice'},
  {'area': 'user-guide',
   'page': 'Hosts and Queues',
   'title': 'When to use this configuration',
@@ -852,7 +852,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'For simple local development without queue scheduling, a minimal local execution setup may be enough. For '
           'shared production environments, a queue-backed Host configuration is strongly recommended.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/hosts-and-queues/#when-to-use-this-configuration'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/hosts-and-queues/#when-to-use-this-configuration'},
  {'area': 'user-guide',
   'page': 'Outputs and Viewers',
   'title': 'Typical output workflow',
@@ -863,7 +863,7 @@ GUIDE = [{'area': 'user-guide',
           '3. open the relevant preview or viewer\n'
           '4. inspect the data in the context of the project and protocol history\n'
           '5. decide whether a downstream protocol can use that output',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/outputs/#typical-output-workflow'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/outputs/#typical-output-workflow'},
  {'area': 'user-guide',
   'page': 'Outputs and Viewers',
   'title': 'Open an output',
@@ -882,7 +882,7 @@ GUIDE = [{'area': 'user-guide',
           '- the selected output belongs to the expected run\n'
           '- the viewer matches the output type\n'
           '- browser and backend requests are succeeding',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/outputs/#open-an-output'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/outputs/#open-an-output'},
  {'area': 'user-guide',
   'page': 'Outputs and Viewers',
   'title': 'Common viewer expectations',
@@ -900,7 +900,7 @@ GUIDE = [{'area': 'user-guide',
           'Metadata outputs can be inspected in a table-oriented viewer.\n'
           '\n'
           'The exact viewer depends on the output class and the backend data available for that output.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/outputs/#common-viewer-expectations'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/outputs/#common-viewer-expectations'},
  {'area': 'user-guide',
   'page': 'Outputs and Viewers',
   'title': 'Desktop viewers from another computer',
@@ -915,7 +915,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'If your administrator has not enabled this (see Desktop Viewers in the Browser), the viewer opens on the '
           "server's screen instead.",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/outputs/#desktop-viewers-from-another-computer'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/outputs/#desktop-viewers-from-another-computer'},
  {'area': 'user-guide',
   'page': 'Outputs and Viewers',
   'title': 'While inspecting results',
@@ -928,7 +928,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Outputs are most useful when interpreted as part of a workflow, not as isolated files detached from the '
           'protocol history.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/outputs/#while-inspecting-results'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/outputs/#while-inspecting-results'},
  {'area': 'user-guide',
   'page': 'Outputs and Viewers',
   'title': 'Use outputs as downstream inputs',
@@ -941,7 +941,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'This is especially important in projects with repeated runs, duplicated protocols, or several similar '
           'outputs.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/outputs/#use-outputs-as-downstream-inputs'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/outputs/#use-outputs-as-downstream-inputs'},
  {'area': 'user-guide',
   'page': 'Outputs and Viewers',
   'title': 'If a viewer does not open',
@@ -960,7 +960,7 @@ GUIDE = [{'area': 'user-guide',
           '3. try the viewer again\n'
           '4. inspect browser network errors\n'
           '5. check API logs if the viewer request fails server-side',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/outputs/#if-a-viewer-does-not-open'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/outputs/#if-a-viewer-does-not-open'},
  {'area': 'user-guide',
   'page': 'Outputs and Viewers',
   'title': 'Good practice',
@@ -970,7 +970,7 @@ GUIDE = [{'area': 'user-guide',
           '- compare what you see with what the workflow stage should produce\n'
           '- confirm that downstream steps are using the intended outputs\n'
           '- avoid relying only on memory when multiple similar runs exist in the same project',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/outputs/#good-practice'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/outputs/#good-practice'},
  {'area': 'user-guide',
   'page': 'Plugins',
   'title': 'Typical plugin-related tasks',
@@ -981,7 +981,7 @@ GUIDE = [{'area': 'user-guide',
           '- start an installation or removal flow\n'
           '- monitor plugin-related task progress\n'
           '- confirm that the UI reflects the new plugin state',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/plugins/#typical-plugin-related-tasks'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/plugins/#typical-plugin-related-tasks'},
  {'area': 'user-guide',
   'page': 'Plugins',
   'title': 'What to verify before changing plugin state',
@@ -990,7 +990,7 @@ GUIDE = [{'area': 'user-guide',
           '- Valkey and Celery are healthy\n'
           '- the plugin action is allowed for your role or workflow\n'
           '- you understand whether the change affects only your current workflow or the whole instance',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/plugins/#what-to-verify-before-changing-plugin-state'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/plugins/#what-to-verify-before-changing-plugin-state'},
  {'area': 'user-guide',
   'page': 'Plugins',
   'title': 'During plugin operations',
@@ -1004,7 +1004,7 @@ GUIDE = [{'area': 'user-guide',
           'Environment awareness:\n'
           'Plugin actions are especially easy to misread when local, staging, and production environments do not all '
           'have the same plugin state.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/plugins/#during-plugin-operations'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/plugins/#during-plugin-operations'},
  {'area': 'user-guide',
   'page': 'Plugins',
   'title': 'Common plugin pitfalls',
@@ -1014,7 +1014,7 @@ GUIDE = [{'area': 'user-guide',
           '- the worker is unhealthy even though the API is reachable\n'
           '- environment-specific dependencies break an installation flow\n'
           '- a user assumes a plugin is globally available because it was available elsewhere',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/plugins/#common-plugin-pitfalls'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/plugins/#common-plugin-pitfalls'},
  {'area': 'user-guide',
   'page': 'Plugins',
   'title': 'If a plugin operation gets stuck',
@@ -1025,7 +1025,7 @@ GUIDE = [{'area': 'user-guide',
           '- task status endpoint responses\n'
           '- whether the plugin introduced environment-specific dependency issues\n'
           '- whether the final state requires a refresh, restart, or explicit reload of backend-managed data',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/plugins/#if-a-plugin-operation-gets-stuck'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/plugins/#if-a-plugin-operation-gets-stuck'},
  {'area': 'user-guide',
   'page': 'Projects',
   'title': 'Typical project workflow',
@@ -1037,7 +1037,7 @@ GUIDE = [{'area': 'user-guide',
           '4. review visible protocols and outputs\n'
           '5. perform the next workflow action from the correct project context\n'
           '6. share the project if collaboration is needed',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/projects/#typical-project-workflow'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/projects/#typical-project-workflow'},
  {'area': 'user-guide',
   'page': 'Projects',
   'title': 'Create a project',
@@ -1055,7 +1055,7 @@ GUIDE = [{'area': 'user-guide',
           '- the project appears in the project list\n'
           '- the name is easy to distinguish from similar projects\n'
           '- the project opens without API or authentication errors',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/projects/#create-a-project'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/projects/#create-a-project'},
  {'area': 'user-guide',
   'page': 'Projects',
   'title': 'Open an existing project',
@@ -1076,7 +1076,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'This matters because many later actions depend on being in the right project context before launching, '
           'reviewing, or sharing anything.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/projects/#open-an-existing-project'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/projects/#open-an-existing-project'},
  {'area': 'user-guide',
   'page': 'Projects',
   'title': 'Rename a project',
@@ -1093,7 +1093,7 @@ GUIDE = [{'area': 'user-guide',
           '- no teammate is actively depending on the previous name\n'
           '- the new name follows your team convention\n'
           '- the rename is being applied in the intended environment',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/projects/#rename-a-project'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/projects/#rename-a-project'},
  {'area': 'user-guide',
   'page': 'Projects',
   'title': 'Share a project',
@@ -1106,7 +1106,7 @@ GUIDE = [{'area': 'user-guide',
           'Shared work needs coordination:\n'
           'In collaborative environments, project-level actions should be treated as workflow changes, not just '
           'cosmetic edits.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/projects/#share-a-project'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/projects/#share-a-project'},
  {'area': 'user-guide',
   'page': 'Projects',
   'title': 'Project hygiene recommendations',
@@ -1115,7 +1115,7 @@ GUIDE = [{'area': 'user-guide',
           '- review old projects deliberately instead of letting them accumulate without context\n'
           '- document collaboration expectations when the same project is shared by several users\n'
           '- prefer clarity over short-lived convenience in naming and organization',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/projects/#project-hygiene-recommendations'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/projects/#project-hygiene-recommendations'},
  {'area': 'user-guide',
   'page': 'Projects',
   'title': 'If a project action fails',
@@ -1133,7 +1133,7 @@ GUIDE = [{'area': 'user-guide',
           '2. log out and log in again if authentication looks stale\n'
           '3. inspect failed browser network requests\n'
           '4. check API logs if the backend returns an error',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/projects/#if-a-project-action-fails'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/projects/#if-a-project-action-fails'},
  {'area': 'user-guide',
   'page': 'Protocol Execution',
   'title': 'Common workflow',
@@ -1146,7 +1146,7 @@ GUIDE = [{'area': 'user-guide',
           '5. launch the protocol\n'
           '6. monitor execution state and logs\n'
           '7. inspect outputs when execution finishes',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/protocols/#common-workflow'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/protocols/#common-workflow'},
  {'area': 'user-guide',
   'page': 'Protocol Execution',
   'title': 'Open and configure a protocol',
@@ -1162,7 +1162,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Before changing values, confirm that you are editing the intended protocol run and not a similarly named '
           'one.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/protocols/#open-and-configure-a-protocol'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/protocols/#open-and-configure-a-protocol'},
  {'area': 'user-guide',
   'page': 'Protocol Execution',
   'title': 'Save before launching',
@@ -1176,7 +1176,7 @@ GUIDE = [{'area': 'user-guide',
           'Saved configuration vs execution:\n'
           'A protocol can be configured without being launched. Likewise, visible outputs may belong to a previous '
           'execution if a new launch has not finished yet.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/protocols/#save-before-launching'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/protocols/#save-before-launching'},
  {'area': 'user-guide',
   'page': 'Protocol Execution',
   'title': 'Before launch',
@@ -1189,7 +1189,7 @@ GUIDE = [{'area': 'user-guide',
           '- you understand whether you are configuring, saving, or launching\n'
           '\n'
           'A careful pre-launch check is often the difference between a clean workflow and a confusing rerun later.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/protocols/#before-launch'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/protocols/#before-launch'},
  {'area': 'user-guide',
   'page': 'Protocol Execution',
   'title': 'Launch and monitor execution',
@@ -1210,7 +1210,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'If the UI state does not update, refresh the project view and confirm the backend requests are '
           'succeeding.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/protocols/#launch-and-monitor-execution'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/protocols/#launch-and-monitor-execution'},
  {'area': 'user-guide',
   'page': 'Protocol Execution',
   'title': 'After execution',
@@ -1223,7 +1223,7 @@ GUIDE = [{'area': 'user-guide',
           '- whether the result matches what the workflow stage should have produced\n'
           '\n'
           'A good habit is to inspect outputs before launching dependent downstream protocols.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/protocols/#after-execution'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/protocols/#after-execution'},
  {'area': 'user-guide',
   'page': 'Protocol Execution',
   'title': 'Common sources of confusion',
@@ -1237,7 +1237,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Whenever something feels inconsistent, go back to the project context and verify the full protocol '
           'lifecycle again.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/protocols/#common-sources-of-confusion'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/protocols/#common-sources-of-confusion'},
  {'area': 'user-guide',
   'page': 'Protocol Execution',
   'title': 'If execution does not behave as expected',
@@ -1256,7 +1256,7 @@ GUIDE = [{'area': 'user-guide',
           'valkey-cli ping\n'
           '\n'
           'If tasks remain pending, see Known Issues and Workarounds.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/protocols/#if-execution-does-not-behave-as-expected'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/protocols/#if-execution-does-not-behave-as-expected'},
  {'area': 'user-guide',
   'page': 'Settings',
   'title': 'What Settings is for',
@@ -1276,7 +1276,7 @@ GUIDE = [{'area': 'user-guide',
           'Some settings affect all users:\n'
           'Before changing instance, environment, host, or queue settings, confirm whether the change affects only '
           'your account or the whole ScipionWeb deployment.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/settings/#what-settings-is-for'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/settings/#what-settings-is-for'},
  {'area': 'user-guide',
   'page': 'Settings',
   'title': 'Main settings areas',
@@ -1399,7 +1399,7 @@ GUIDE = [{'area': 'user-guide',
           'Use these sections carefully. They are useful for reviewing the current state, debugging configuration '
           'issues, or confirming what ScipionWeb has loaded, but they may not be intended for routine editing by all '
           'users.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/settings/#main-settings-areas'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/settings/#main-settings-areas'},
  {'area': 'user-guide',
   'page': 'Settings',
   'title': 'Recommended workflow before changing settings',
@@ -1413,7 +1413,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'This is especially important for environment variables and host/queue settings, because they can affect '
           'plugin discovery and protocol execution.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/settings/#recommended-workflow-before-changing-settings'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/settings/#recommended-workflow-before-changing-settings'},
  {'area': 'user-guide',
   'page': 'Settings',
   'title': 'Validation after changes',
@@ -1426,7 +1426,7 @@ GUIDE = [{'area': 'user-guide',
           '- after changing an environment variable, open or run a plugin protocol that depends on it\n'
           '- after changing host or queue settings, launch a small protocol through the configured queue\n'
           '- after changing instance settings, verify that the expected behavior is visible for the intended users',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/settings/#validation-after-changes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/settings/#validation-after-changes'},
  {'area': 'user-guide',
   'page': 'Settings',
   'title': 'Good practice',
@@ -1437,7 +1437,7 @@ GUIDE = [{'area': 'user-guide',
           '- avoid changing runtime paths without validating the affected plugin\n'
           '- keep queue names aligned with the real scheduler configuration\n'
           '- prefer clear names and conservative defaults over ad-hoc values',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/settings/#good-practice'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/settings/#good-practice'},
  {'area': 'user-guide',
   'page': 'Settings',
   'title': 'Common settings mistakes',
@@ -1450,7 +1450,7 @@ GUIDE = [{'area': 'user-guide',
           '- configure a queue name that does not exist in the scheduler\n'
           '- change a submit template without checking the generated job script behavior\n'
           '- modify settings in a test deployment and expect production to change',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/settings/#common-settings-mistakes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/settings/#common-settings-mistakes'},
  {'area': 'user-guide',
   'page': 'Settings',
   'title': 'If a settings change does not persist',
@@ -1470,7 +1470,7 @@ GUIDE = [{'area': 'user-guide',
           '3. validate with the smallest affected workflow\n'
           '4. inspect browser network requests if the value disappears\n'
           '5. check backend logs if the API reports an error',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/settings/#if-a-settings-change-does-not-persist'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/settings/#if-a-settings-change-does-not-persist'},
  {'area': 'user-guide',
   'page': 'Sharing and Collaboration',
   'title': 'Typical sharing workflow',
@@ -1480,7 +1480,7 @@ GUIDE = [{'area': 'user-guide',
           '2. granting access to the intended teammate\n'
           '3. verifying that the collaborator can open the project\n'
           '4. keeping naming and ownership expectations clear',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/sharing/#typical-sharing-workflow'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/sharing/#typical-sharing-workflow'},
  {'area': 'user-guide',
   'page': 'Sharing and Collaboration',
   'title': 'Before sharing a project',
@@ -1490,7 +1490,7 @@ GUIDE = [{'area': 'user-guide',
           '- the project is really the one meant for collaboration\n'
           '- the target user exists in the same instance\n'
           '- your team agrees on how project changes will be coordinated',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/sharing/#before-sharing-a-project'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/sharing/#before-sharing-a-project'},
  {'area': 'user-guide',
   'page': 'Sharing and Collaboration',
   'title': 'Good collaboration practices',
@@ -1503,7 +1503,7 @@ GUIDE = [{'area': 'user-guide',
           'Shared context matters:\n'
           'Collaboration works better when teammates do not need to guess which project state is considered current '
           'or trustworthy.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/sharing/#good-collaboration-practices'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/sharing/#good-collaboration-practices'},
  {'area': 'user-guide',
   'page': 'Sharing and Collaboration',
   'title': 'Common collaboration pitfalls',
@@ -1513,7 +1513,7 @@ GUIDE = [{'area': 'user-guide',
           '- two users assume different workflow stages are current\n'
           '- high-impact actions happen without coordination\n'
           '- one user is working in a different environment than the others',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/sharing/#common-collaboration-pitfalls'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/sharing/#common-collaboration-pitfalls'},
  {'area': 'user-guide',
   'page': 'Sharing and Collaboration',
   'title': 'If sharing does not work as expected',
@@ -1524,7 +1524,7 @@ GUIDE = [{'area': 'user-guide',
           '- whether the collaborator is logged into the correct environment\n'
           '- whether browser requests return auth or permission errors\n'
           '- whether stale session state is hiding recent permission changes',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/sharing/#if-sharing-does-not-work-as-expected'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/sharing/#if-sharing-does-not-work-as-expected'},
  {'area': 'user-guide',
   'page': 'Sign Up',
   'title': 'When to use sign-up',
@@ -1535,12 +1535,12 @@ GUIDE = [{'area': 'user-guide',
           '- your institution or team uses self-registration for new users\n'
           '\n'
           'If you already have credentials, go directly to First Login and Session Basics.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/sign-up/#when-to-use-sign-up'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/sign-up/#when-to-use-sign-up'},
  {'area': 'user-guide',
   'page': 'Sign Up',
   'title': 'Open the sign-up page',
   'text': 'From the login screen, choose the sign-up option to open the registration form.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/sign-up/#open-the-sign-up-page'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/sign-up/#open-the-sign-up-page'},
  {'area': 'user-guide',
   'page': 'Sign Up',
   'title': 'Fill in your account details',
@@ -1554,7 +1554,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Use an email address that administrators can recognize, especially on shared facilities or institutional '
           'deployments.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/sign-up/#fill-in-your-account-details'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/sign-up/#fill-in-your-account-details'},
  {'area': 'user-guide',
   'page': 'Sign Up',
   'title': 'Submit the form',
@@ -1563,7 +1563,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'If registration is disabled or restricted on a specific deployment, the form will not be available or the '
           'request may be rejected. In that case, contact the instance administrator.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/sign-up/#submit-the-form'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/sign-up/#submit-the-form'},
  {'area': 'user-guide',
   'page': 'Sign Up',
   'title': 'After creating the account',
@@ -1575,7 +1575,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'The first successful login confirms that the account is valid and that the browser session was created '
           'correctly.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/sign-up/#after-creating-the-account'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/sign-up/#after-creating-the-account'},
  {'area': 'user-guide',
   'page': 'Sign Up',
   'title': 'Common sign-up problems',
@@ -1599,7 +1599,7 @@ GUIDE = [{'area': 'user-guide',
           'Confirm that you are using the same username or email address and password that you registered. If the '
           'problem persists, ask the administrator to verify that the account exists and that the backend is '
           'reachable.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/sign-up/#common-sign-up-problems'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/sign-up/#common-sign-up-problems'},
  {'area': 'user-guide',
   'page': 'Sign Up',
   'title': 'Good practices',
@@ -1608,7 +1608,7 @@ GUIDE = [{'area': 'user-guide',
           '- Keep your password private.\n'
           '- Confirm that you are signing up on the intended ScipionWeb instance.\n'
           '- Use separate accounts for local, staging, and production instances when required.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/sign-up/#good-practices'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/sign-up/#good-practices'},
  {'area': 'user-guide',
   'page': 'Tags',
   'title': 'What tags are for',
@@ -1628,7 +1628,7 @@ GUIDE = [{'area': 'user-guide',
           '- tomo\n'
           '- final candidate\n'
           '- deprecated',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/tags/#what-tags-are-for'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/tags/#what-tags-are-for'},
  {'area': 'user-guide',
   'page': 'Tags',
   'title': 'Typical tag workflow',
@@ -1640,7 +1640,7 @@ GUIDE = [{'area': 'user-guide',
           '4. assign tags to protocols from the workflow view\n'
           '5. use the visible labels to understand the project structure faster\n'
           '6. update or remove tags when the project convention changes',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/tags/#typical-tag-workflow'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/tags/#typical-tag-workflow'},
  {'area': 'user-guide',
   'page': 'Tags',
   'title': 'Open the tag manager',
@@ -1659,7 +1659,7 @@ GUIDE = [{'area': 'user-guide',
           'Tags organize the workflow:\n'
           'Tags help users read and group protocols visually. They do not replace protocol parameters, execution '
           'status, outputs, or project permissions.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/tags/#open-the-tag-manager'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/tags/#open-the-tag-manager'},
  {'area': 'user-guide',
   'page': 'Tags',
   'title': 'Create a new tag',
@@ -1682,7 +1682,7 @@ GUIDE = [{'area': 'user-guide',
           '- avoid creating several tags that mean nearly the same thing\n'
           '- reserve colors for meaning, not decoration\n'
           '- keep descriptions focused on when the tag should be used',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/tags/#create-a-new-tag'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/tags/#create-a-new-tag'},
  {'area': 'user-guide',
   'page': 'Tags',
   'title': 'Edit or delete existing tags',
@@ -1692,7 +1692,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Before deleting a tag, check whether it is already assigned to protocols. Removing a tag can make the '
           'workflow harder to interpret if collaborators were using it as part of their review process.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/tags/#edit-or-delete-existing-tags'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/tags/#edit-or-delete-existing-tags'},
  {'area': 'user-guide',
   'page': 'Tags',
   'title': 'Assign tags to protocols',
@@ -1711,7 +1711,7 @@ GUIDE = [{'area': 'user-guide',
           'When assigning tags, review whether the label describes the protocol itself, the current review status, '
           'or the role of the protocol inside the workflow. Mixing these meanings in the same tag set can make the '
           'workflow harder to read.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/tags/#assign-tags-to-protocols'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/tags/#assign-tags-to-protocols'},
  {'area': 'user-guide',
   'page': 'Tags',
   'title': 'Review tagged protocols',
@@ -1727,7 +1727,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'In collaborative projects, tags are especially useful when combined with consistent project naming, '
           'comments, and clear communication about which protocols are considered final.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/tags/#review-tagged-protocols'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/tags/#review-tagged-protocols'},
  {'area': 'user-guide',
   'page': 'Tags',
   'title': 'Good practice',
@@ -1737,7 +1737,7 @@ GUIDE = [{'area': 'user-guide',
           '- keep tag names short enough to remain readable on protocol cards\n'
           '- remove obsolete tags only after checking their current assignments\n'
           '- avoid using tags as a substitute for protocol comments or execution status',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/tags/#good-practice'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/tags/#good-practice'},
  {'area': 'user-guide',
   'page': 'Tags',
   'title': 'Common sources of confusion',
@@ -1751,7 +1751,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'When a tag convention becomes unclear, simplify the tag list and agree on a small set of meanings before '
           'continuing.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/tags/#common-sources-of-confusion'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/tags/#common-sources-of-confusion'},
  {'area': 'user-guide',
   'page': 'Tags',
   'title': 'If tags do not appear as expected',
@@ -1770,7 +1770,7 @@ GUIDE = [{'area': 'user-guide',
           '2. reopen the tag manager and confirm the tag still exists\n'
           '3. assign the tag again from the protocol menu\n'
           '4. check backend logs if the API reports an error',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/tags/#if-tags-do-not-appear-as-expected'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/tags/#if-tags-do-not-appear-as-expected'},
  {'area': 'user-guide',
   'page': 'Working Efficiently',
   'title': '1. Confirm context before acting',
@@ -1783,7 +1783,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'A large fraction of user confusion comes from acting in the wrong context rather than from a broken '
           'feature.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/working-efficiently/#1-confirm-context-before-acting'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/working-efficiently/#1-confirm-context-before-acting'},
  {'area': 'user-guide',
   'page': 'Working Efficiently',
   'title': '2. Prefer clear naming over fast naming',
@@ -1794,7 +1794,7 @@ GUIDE = [{'area': 'user-guide',
           '- is this the current workflow or an older attempt?\n'
           '\n'
           'Good names reduce mistakes later in protocol execution, sharing, and output review.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/working-efficiently/#2-prefer-clear-naming-over-fast-naming'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/working-efficiently/#2-prefer-clear-naming-over-fast-naming'},
  {'area': 'user-guide',
   'page': 'Working Efficiently',
   'title': '3. Treat save and launch as different moments',
@@ -1805,7 +1805,7 @@ GUIDE = [{'area': 'user-guide',
           '- launch only when the saved state is the one you want\n'
           '\n'
           'This helps avoid confusion about whether a protocol was merely edited or actually executed.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/working-efficiently/#3-treat-save-and-launch-as-different-moments'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/working-efficiently/#3-treat-save-and-launch-as-different-moments'},
  {'area': 'user-guide',
   'page': 'Working Efficiently',
   'title': '4. Review outputs early',
@@ -1817,7 +1817,7 @@ GUIDE = [{'area': 'user-guide',
           '- unexpected parameter choices\n'
           '- runs that completed but produced the wrong kind of result\n'
           '- downstream steps that should not continue yet',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/working-efficiently/#4-review-outputs-early'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/working-efficiently/#4-review-outputs-early'},
  {'area': 'user-guide',
   'page': 'Working Efficiently',
   'title': '5. Coordinate shared work explicitly',
@@ -1827,7 +1827,7 @@ GUIDE = [{'area': 'user-guide',
           '- make it clear which project state is current\n'
           '- avoid silent assumptions about who validated which outputs\n'
           '- keep naming and ownership conventions stable',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/working-efficiently/#5-coordinate-shared-work-explicitly'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/working-efficiently/#5-coordinate-shared-work-explicitly'},
  {'area': 'user-guide',
   'page': 'Working Efficiently',
   'title': '6. Use the browser as a debugging surface',
@@ -1839,7 +1839,7 @@ GUIDE = [{'area': 'user-guide',
           '- whether the page is showing stale state\n'
           '\n'
           'You do not need to be a backend developer to benefit from checking the browser first.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/working-efficiently/#6-use-the-browser-as-a-debugging-surface'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/working-efficiently/#6-use-the-browser-as-a-debugging-surface'},
  {'area': 'user-guide',
   'page': 'Working Efficiently',
   'title': '7. Recheck before assuming the system is wrong',
@@ -1852,7 +1852,7 @@ GUIDE = [{'area': 'user-guide',
           '- the output belongs to the workflow step you think it does\n'
           '\n'
           'This habit saves a surprising amount of time.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/user-guide/working-efficiently/#7-recheck-before-assuming-the-system-is-wrong'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/working-efficiently/#7-recheck-before-assuming-the-system-is-wrong'},
  {'area': 'installation',
   'page': 'Choose Your Setup',
   'title': 'One machine',
@@ -1865,7 +1865,7 @@ GUIDE = [{'area': 'user-guide',
           './install.sh                # asks for the admin user and installs\n'
           '\n'
           'Then open the address it prints in a browser. ➡️ Guided Installation',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/choose-setup/#one-machine'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/choose-setup/#one-machine'},
  {'area': 'installation',
   'page': 'Choose Your Setup',
   'title': 'One machine, without Internet',
@@ -1884,7 +1884,7 @@ GUIDE = [{'area': 'user-guide',
           './install.sh\n'
           '\n'
           '➡️ Installing Without Internet',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/choose-setup/#one-machine-without-internet'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/choose-setup/#one-machine-without-internet'},
  {'area': 'installation',
   'page': 'Choose Your Setup',
   'title': 'Several machines',
@@ -1922,7 +1922,7 @@ GUIDE = [{'area': 'user-guide',
           '~/scipionweb/scripts/scipionapi multinode compute off\n'
           '\n'
           '➡️ Several Machines (Multi-Node) · Example: a three-machine cluster, step by step',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/choose-setup/#several-machines'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/choose-setup/#several-machines'},
  {'area': 'installation',
   'page': 'Choose Your Setup',
   'title': 'What you need in every setup',
@@ -1931,7 +1931,7 @@ GUIDE = [{'area': 'user-guide',
           '- PostgreSQL and Valkey on the machine that runs the web (the main node)\n'
           '\n'
           './install.sh --check-only checks all of it and tells you exactly what to install. ➡️ Prerequisites',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/choose-setup/#what-you-need-in-every-setup'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/choose-setup/#what-you-need-in-every-setup'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': 'Overview',
@@ -1948,7 +1948,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Prerequisite:\n'
           'Make sure the installation is already working (for example via provision) before switching to systemd.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#overview'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#overview'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': '1. Stop CLI-Managed Services',
@@ -1959,7 +1959,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Avoid mixed process management:\n'
           'Do not run the same API/worker both through the CLI and systemd at the same time.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#1-stop-cli-managed-services'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#1-stop-cli-managed-services'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': '2. Locate Installation Paths',
@@ -1982,7 +1982,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Use absolute paths only:\n'
           'Always use absolute paths in systemd service files (WorkingDirectory, ExecStart, SCIPIONHOME, etc.).',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#2-locate-installation-paths'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#2-locate-installation-paths'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': '3. Create the systemd Service for the API',
@@ -2015,7 +2015,7 @@ GUIDE = [{'area': 'user-guide',
           'Service dependencies:\n'
           'After= controls startup order. Wants= asks systemd to also start PostgreSQL and Valkey when starting the '
           'API service.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#3-create-the-systemd-service-for-the-api'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#3-create-the-systemd-service-for-the-api'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': '4. Create the systemd Service for the Celery Worker',
@@ -2048,12 +2048,12 @@ GUIDE = [{'area': 'user-guide',
           'Celery and API separation:\n'
           'Keeping the API and Celery worker in separate services makes restarts, monitoring, and troubleshooting '
           'much easier.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#4-create-the-systemd-service-for-the-celery-worker'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#4-create-the-systemd-service-for-the-celery-worker'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': '5. Reload systemd',
   'text': 'Reload the systemd daemon after creating or modifying service files:\n\nsudo systemctl daemon-reload',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#5-reload-systemd'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#5-reload-systemd'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': '6. Enable Services on Boot',
@@ -2061,7 +2061,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'sudo systemctl enable scipionapi\n'
           'sudo systemctl enable scipion-celery',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#6-enable-services-on-boot'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#6-enable-services-on-boot'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': '7. Start Services',
@@ -2073,7 +2073,7 @@ GUIDE = [{'area': 'user-guide',
           'Start order:\n'
           'Start order between API and Celery is usually flexible, but Valkey must be available before the worker '
           'can process tasks.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#7-start-services'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#7-start-services'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': '8. Check Status',
@@ -2092,7 +2092,7 @@ GUIDE = [{'area': 'user-guide',
           'text\n'
           'active\n'
           'active',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#8-check-status'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#8-check-status'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': 'Logs',
@@ -2106,7 +2106,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           '- journalctl -u scipionapi -n 100 --no-pager\n'
           '- journalctl -u scipion-celery -n 100 --no-pager',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#logs'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#logs'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': 'Optional: nginx Reverse Proxy',
@@ -2131,7 +2131,7 @@ GUIDE = [{'area': 'user-guide',
           'Integrated mode paths:\n'
           'If you use integrated mode (frontend served by the API) and custom API mount paths (for example /api), '
           'verify nginx forwards requests without breaking those routes.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#optional-nginx-reverse-proxy'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#optional-nginx-reverse-proxy'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': 'Hardening and Operational Tips (Recommended)',
@@ -2163,7 +2163,7 @@ GUIDE = [{'area': 'user-guide',
           'sudo systemctl restart scipionapi\n'
           'sudo systemctl restart scipion-celery\n'
           'sudo systemctl status scipionapi scipion-celery',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#hardening-and-operational-tips-recommended'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#hardening-and-operational-tips-recommended'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': 'Troubleshooting',
@@ -2185,7 +2185,7 @@ GUIDE = [{'area': 'user-guide',
           'Celery starts but tasks do not run:\n'
           'Verify Valkey connectivity, broker URL configuration, and check worker logs for import/configuration '
           'errors.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#troubleshooting'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#troubleshooting'},
  {'area': 'installation',
   'page': 'Production Deployment with systemd',
   'title': 'Summary',
@@ -2207,7 +2207,7 @@ GUIDE = [{'area': 'user-guide',
           '← Previous: Upgrade\n'
           '\n'
           'Next: Multi-Node Cluster Deployment →',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/deployment-systemd/#summary'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/deployment-systemd/#summary'},
  {'area': 'installation',
   'page': 'Download and Extract Bundles',
   'title': 'Official download endpoint',
@@ -2225,7 +2225,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'manifest.json records the available releases, their matching API/Web artifacts, SHA256 metadata, and the '
           'version identified as latest.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/download-bundles/#official-download-endpoint'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/download-bundles/#official-download-endpoint'},
  {'area': 'installation',
   'page': 'Download and Extract Bundles',
   'title': 'Release artifact naming',
@@ -2243,7 +2243,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Keep the API and Web artifacts on the same release version unless you are intentionally performing a '
           'compatibility test.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/download-bundles/#release-artifact-naming'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/download-bundles/#release-artifact-naming'},
  {'area': 'installation',
   'page': 'Download and Extract Bundles',
   'title': 'Recommended manual directory layout',
@@ -2269,7 +2269,7 @@ GUIDE = [{'area': 'user-guide',
           '└── alembic.ini\n'
           '\n'
           'The Web ZIP can remain compressed and be passed directly to provision --web-dist.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/download-bundles/#recommended-manual-directory-layout'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/download-bundles/#recommended-manual-directory-layout'},
  {'area': 'installation',
   'page': 'Download and Extract Bundles',
   'title': 'Download a specific release',
@@ -2290,7 +2290,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'curl -O "https://scipion.cnb.csic.es/downloads/scipion/scipionWeb/ScipionAPI-v4.0.1.zip"\n'
           'curl -O "https://scipion.cnb.csic.es/downloads/scipion/scipionWeb/ScipionWeb-v4.0.1-dist.zip"',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/download-bundles/#download-a-specific-release'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/download-bundles/#download-a-specific-release'},
  {'area': 'installation',
   'page': 'Download and Extract Bundles',
   'title': 'Inspect the public manifest',
@@ -2322,7 +2322,7 @@ GUIDE = [{'area': 'user-guide',
           '}\n'
           '\n'
           'The guided installer and updater use this metadata automatically.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/download-bundles/#inspect-the-public-manifest'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/download-bundles/#inspect-the-public-manifest'},
  {'area': 'installation',
   'page': 'Download and Extract Bundles',
   'title': 'Verify checksums manually',
@@ -2335,7 +2335,7 @@ GUIDE = [{'area': 'user-guide',
           'sha256sum ScipionWeb-v4.0.1-dist.zip\n'
           '\n'
           'Do not continue if the calculated checksum differs from the published checksum.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/download-bundles/#verify-checksums-manually'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/download-bundles/#verify-checksums-manually'},
  {'area': 'installation',
   'page': 'Download and Extract Bundles',
   'title': 'Extract the API bundle',
@@ -2357,7 +2357,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'bash\n'
           'chmod +x scripts/scipionapi',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/download-bundles/#extract-the-api-bundle'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/download-bundles/#extract-the-api-bundle'},
  {'area': 'installation',
   'page': 'Download and Extract Bundles',
   'title': 'Web bundle usage',
@@ -2371,7 +2371,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Manual extraction is optional. If you inspect the Web ZIP, its packaged content should resolve to a valid '
           'Vite dist directory containing the expected index.html and assets.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/download-bundles/#web-bundle-usage'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/download-bundles/#web-bundle-usage'},
  {'area': 'installation',
   'page': 'Download and Extract Bundles',
   'title': 'When this manual path is appropriate',
@@ -2385,7 +2385,7 @@ GUIDE = [{'area': 'user-guide',
           '- hosting the frontend separately\n'
           '\n'
           'For ordinary end-user installation, prefer the Guided Installation.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/download-bundles/#when-this-manual-path-is-appropriate'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/download-bundles/#when-this-manual-path-is-appropriate'},
  {'area': 'installation',
   'page': 'Download and Extract Bundles',
   'title': 'Common mistakes',
@@ -2401,7 +2401,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Treating this as the recommended new-user path:\n'
           'Manual downloading is supported, but install.sh is the normal installation entrypoint now.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/download-bundles/#common-mistakes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/download-bundles/#common-mistakes'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': '1. Download the installer',
@@ -2413,7 +2413,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'install.sh is intentionally standalone. You do not need to download the API or Web ZIP files yourself for '
           'the normal installation path.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#1-download-the-installer'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#1-download-the-installer'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': '2. Check the machine first',
@@ -2439,7 +2439,7 @@ GUIDE = [{'area': 'user-guide',
           'Run the preflight first:\n'
           '--check-only is the fastest way to distinguish a host prerequisite problem from a ScipionWeb installation '
           'problem.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#2-check-the-machine-first'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#2-check-the-machine-first'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': '3. Run the installer',
@@ -2461,7 +2461,7 @@ GUIDE = [{'area': 'user-guide',
           '$HOME/scipionweb\n'
           '\n'
           'The default release is latest.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#3-run-the-installer'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#3-run-the-installer'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': 'What the installer does',
@@ -2479,7 +2479,7 @@ GUIDE = [{'area': 'user-guide',
           '9. creates a .scipionweb-installation marker only after successful provisioning\n'
           '\n'
           'The API and Web artifacts therefore come from the same release entry in manifest.json.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#what-the-installer-does'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#what-the-installer-does'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': 'Install a specific version',
@@ -2494,7 +2494,7 @@ GUIDE = [{'area': 'user-guide',
           './install.sh --version 4.0.1\n'
           '\n'
           'Use latest to follow the latest value published in manifest.json.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#install-a-specific-version'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#install-a-specific-version'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': 'Choose another installation directory',
@@ -2508,7 +2508,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'bash\n'
           '/path/to/scipionweb/scripts/scipionapi update',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#choose-another-installation-directory'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#choose-another-installation-directory'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': 'API/Web port selection',
@@ -2528,7 +2528,7 @@ GUIDE = [{'area': 'user-guide',
           'grep \'^APIPORT=\' "$HOME/scipionweb/scipionhome/.env"\n'
           '\n'
           'Adjust the path if you selected a custom installation directory.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#apiweb-port-selection'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#apiweb-port-selection'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': 'Non-interactive installation',
@@ -2558,7 +2558,7 @@ GUIDE = [{'area': 'user-guide',
           'SCIPIONAPICONDAEXE\n'
           '\n'
           'Avoid placing real passwords directly in shell command arguments.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#non-interactive-installation'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#non-interactive-installation'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': 'Install from the release files, without downloading',
@@ -2569,7 +2569,7 @@ GUIDE = [{'area': 'user-guide',
           './install.sh --local-dir /media/usb/scipionweb-v4.0.0\n'
           '\n'
           '➡️ Installing Without Internet',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#install-from-the-release-files-without-downloading'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#install-from-the-release-files-without-downloading'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': 'Add this machine as a compute node',
@@ -2588,7 +2588,7 @@ GUIDE = [{'area': 'user-guide',
           "| --host NAME | The Scipion host whose protocols go to the node's queue |\n"
           '\n'
           '➡️ Several Machines (Multi-Node)',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#add-this-machine-as-a-compute-node'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#add-this-machine-as-a-compute-node'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': 'Verify the installation',
@@ -2608,7 +2608,7 @@ GUIDE = [{'area': 'user-guide',
           'bash\n'
           './scripts/scipionapi doctor\n'
           './scripts/scipionapi logs',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#verify-the-installation'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#verify-the-installation'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': 'Failed installation behavior',
@@ -2621,7 +2621,7 @@ GUIDE = [{'area': 'user-guide',
           '/scipionhome/logs/\n'
           '\n'
           'Fix the reported problem and then decide whether to retry or clean up the incomplete installation.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#failed-installation-behavior'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#failed-installation-behavior'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': 'Updating later',
@@ -2635,7 +2635,7 @@ GUIDE = [{'area': 'user-guide',
           'application files and the deployed Web bundle.\n'
           '\n'
           'See Upgrade / Reinstall Notes for details.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#updating-later'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#updating-later'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': 'Completely removing a guided installation',
@@ -2654,7 +2654,7 @@ GUIDE = [{'area': 'user-guide',
           'layout before destructive cleanup.\n'
           '\n'
           'See the uninstall CLI reference before using full removal on important systems.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#completely-removing-a-guided-installation'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#completely-removing-a-guided-installation'},
  {'area': 'installation',
   'page': 'Guided Installation',
   'title': 'When to use the manual paths instead',
@@ -2670,7 +2670,7 @@ GUIDE = [{'area': 'user-guide',
           'For normal new installations, prefer:\n'
           '\n'
           '> Prerequisites → install.sh --check-only → install.sh',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/guided-install/#when-to-use-the-manual-paths-instead'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/guided-install/#when-to-use-the-manual-paths-instead'},
  {'area': 'installation',
   'page': 'Manual Installation',
   'title': 'Mental model',
@@ -2682,7 +2682,7 @@ GUIDE = [{'area': 'user-guide',
           '4. runtime startup and verification\n'
           '\n'
           'That makes this path slower, but useful when you need to inspect each layer independently.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/manual-install/#mental-model'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/manual-install/#mental-model'},
  {'area': 'installation',
   'page': 'Manual Installation',
   'title': '1. Prepare the ScipionAPI source/package',
@@ -2697,7 +2697,7 @@ GUIDE = [{'area': 'user-guide',
           'alembic/\n'
           'pyproject.toml\n'
           'alembic.ini',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/manual-install/#1-prepare-the-scipionapi-sourcepackage'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/manual-install/#1-prepare-the-scipionapi-sourcepackage'},
  {'area': 'installation',
   'page': 'Manual Installation',
   'title': '2. Create the Conda environment',
@@ -2707,7 +2707,7 @@ GUIDE = [{'area': 'user-guide',
           'conda create -n scipion4Web python=3.11 -y\n'
           'conda activate scipion4Web\n'
           'python -m pip install --upgrade pip',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/manual-install/#2-create-the-conda-environment'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/manual-install/#2-create-the-conda-environment'},
  {'area': 'installation',
   'page': 'Manual Installation',
   'title': '3. Install dependencies',
@@ -2718,7 +2718,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'For packaged operational installs, prefer the project wrapper/bootstrap path where possible because it '
           'keeps Conda/runtime handling aligned with the normal ScipionAPI lifecycle.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/manual-install/#3-install-dependencies'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/manual-install/#3-install-dependencies'},
  {'area': 'installation',
   'page': 'Manual Installation',
   'title': '4. Prepare PostgreSQL',
@@ -2734,7 +2734,7 @@ GUIDE = [{'area': 'user-guide',
           'DATABASEPASS\n'
           '\n'
           'Verify connectivity before applying migrations.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/manual-install/#4-prepare-postgresql'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/manual-install/#4-prepare-postgresql'},
  {'area': 'installation',
   'page': 'Manual Installation',
   'title': '5. Prepare `SCIPION_HOME`',
@@ -2751,7 +2751,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           "Use the CLI's install command whenever possible to generate/align runtime state rather than "
           'hand-maintaining every key.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/manual-install/#5-prepare-scipion_home'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/manual-install/#5-prepare-scipion_home'},
  {'area': 'installation',
   'page': 'Manual Installation',
   'title': '6. Configure/install runtime state',
@@ -2784,7 +2784,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Otherwise the installation can preserve an existing APIPORT or select a free port automatically and '
           'persist it in .env.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/manual-install/#6-configureinstall-runtime-state'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/manual-install/#6-configureinstall-runtime-state'},
  {'area': 'installation',
   'page': 'Manual Installation',
   'title': '7. Migrations',
@@ -2799,7 +2799,7 @@ GUIDE = [{'area': 'user-guide',
           'alembic upgrade head\n'
           '\n'
           'Do this only when you intentionally need the lower-level migration step separate from install/provision.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/manual-install/#7-migrations'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/manual-install/#7-migrations'},
  {'area': 'installation',
   'page': 'Manual Installation',
   'title': '8. Start services',
@@ -2819,7 +2819,7 @@ GUIDE = [{'area': 'user-guide',
           'curl "http://localhost:${APIPORT}/health"\n'
           '\n'
           'Do not assume port 8080 unless you explicitly configured that value.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/manual-install/#8-start-services'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/manual-install/#8-start-services'},
  {'area': 'installation',
   'page': 'Manual Installation',
   'title': '9. Diagnostics',
@@ -2830,7 +2830,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'For development/manual work, keeping API and worker logs visible can make startup and queue problems '
           'easier to diagnose.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/manual-install/#9-diagnostics'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/manual-install/#9-diagnostics'},
  {'area': 'installation',
   'page': 'Manual Installation',
   'title': 'Adding the Web UI manually',
@@ -2844,7 +2844,7 @@ GUIDE = [{'area': 'user-guide',
           '--web-dist /path/to/ScipionWeb-vX.Y.Z-dist.zip\n'
           '\n'
           'See Provision and Integrated Mode.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/manual-install/#adding-the-web-ui-manually'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/manual-install/#adding-the-web-ui-manually'},
  {'area': 'installation',
   'page': 'Manual Installation',
   'title': 'When this path is best',
@@ -2861,7 +2861,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'text\n'
           'Prerequisites → install.sh --check-only → install.sh',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/manual-install/#when-this-path-is-best'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/manual-install/#when-this-path-is-best'},
  {'area': 'installation',
   'page': 'Manual Installation',
   'title': 'Common mistakes',
@@ -2879,7 +2879,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Using manual installation when a managed update is enough:\n'
           'For an existing packaged installation, use ./scripts/scipionapi update for normal version changes.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/manual-install/#common-mistakes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/manual-install/#common-mistakes'},
  {'area': 'installation',
   'page': 'Multi-Node Cluster Deployment',
   'title': 'Architecture Overview',
@@ -2903,7 +2903,7 @@ GUIDE = [{'area': 'user-guide',
           'Start smaller if you are unsure:\n'
           'If you only need to keep the API off the compute nodes, a single worker node already exercises this '
           'entire setup. Add the remaining nodes once the first one works end to end.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-cluster/#architecture-overview'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-cluster/#architecture-overview'},
  {'area': 'installation',
   'page': 'Multi-Node Cluster Deployment',
   'title': 'Prerequisites',
@@ -2915,7 +2915,7 @@ GUIDE = [{'area': 'user-guide',
           'Python environment are not shared over NFS for performance reasons — only project data is).\n'
           '- The plugins each worker actually needs installed on that worker. A shared filesystem does not make a '
           'plugin "installed" on a node that never ran its installer.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-cluster/#prerequisites'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-cluster/#prerequisites'},
  {'area': 'installation',
   'page': 'Multi-Node Cluster Deployment',
   'title': 'Step 1 — Master Setup',
@@ -2969,7 +2969,7 @@ GUIDE = [{'area': 'user-guide',
           'Protocol execution is normally not run on the master, so the machine serving the web UI stays responsive. '
           'If the master also has spare capacity, --role protocols (or --role all) is a valid choice too. See start '
           '/ stop / restart / status / logs — --role.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-cluster/#step-1-master-setup'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-cluster/#step-1-master-setup'},
  {'area': 'installation',
   'page': 'Multi-Node Cluster Deployment',
   'title': 'Step 2 — Each Worker Node',
@@ -3024,7 +3024,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'dotenv\n'
           'PROTOCOLSCELERYQUEUE=protocols-gpu',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-cluster/#step-2-each-worker-node'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-cluster/#step-2-each-worker-node'},
  {'area': 'installation',
   'page': 'Multi-Node Cluster Deployment',
   'title': 'Step 3 — Route Protocols to the Right Node',
@@ -3049,7 +3049,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Because scipionhome/config is on the shared filesystem, this file only needs to exist once and every '
           'node/master sees the same mapping immediately.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-cluster/#step-3-route-protocols-to-the-right-node'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-cluster/#step-3-route-protocols-to-the-right-node'},
  {'area': 'installation',
   'page': 'Multi-Node Cluster Deployment',
   'title': 'Step 4 — Verify the Cluster',
@@ -3074,7 +3074,7 @@ GUIDE = [{'area': 'user-guide',
           'Launch a protocol whose Host maps to protocols-gpu in celeryqueuerouting.json, and confirm in Settings > '
           "Jobs > Active jobs that its worker column shows the GPU node's hostname, not one of the plain protocols "
           'workers.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-cluster/#step-4-verify-the-cluster'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-cluster/#step-4-verify-the-cluster'},
  {'area': 'installation',
   'page': 'Multi-Node Cluster Deployment',
   'title': 'Networking Checklist',
@@ -3087,7 +3087,7 @@ GUIDE = [{'area': 'user-guide',
           '- [ ] Each worker node has the plugins it needs installed locally\n'
           '- [ ] scipionhome/config/celeryqueuerouting.json (if used) is reachable from every node through the '
           'shared filesystem',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-cluster/#networking-checklist'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-cluster/#networking-checklist'},
  {'area': 'installation',
   'page': 'Multi-Node Cluster Deployment',
   'title': 'Common Issues',
@@ -3111,12 +3111,12 @@ GUIDE = [{'area': 'user-guide',
           'The mapping is read fresh on every dispatch, so no restart is needed — but it is read from '
           'SCIPIONHOME/config/, so double-check the file actually landed on the shared mount and not on a single '
           "node's local disk.",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-cluster/#common-issues'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-cluster/#common-issues'},
  {'area': 'installation',
   'page': 'Multi-Node Cluster Deployment',
   'title': 'Navigation',
   'text': '← Previous: Production Deployment\n\nNext: doctor command →',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-cluster/#navigation'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-cluster/#navigation'},
  {'area': 'installation',
   'page': 'Example: A Three-Machine Cluster, Step by Step',
   'title': 'The machines',
@@ -3137,7 +3137,7 @@ GUIDE = [{'area': 'user-guide',
           '┌──────┴──────┐\n'
           '▼             ▼\n'
           'gpu-01        gpu-02          ← each takes a protocol when it has room',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-example/#the-machines'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-example/#the-machines'},
  {'area': 'installation',
   'page': 'Example: A Three-Machine Cluster, Step by Step',
   'title': 'Step 0 — Prepare the machines (once, usually by the system administrators)',
@@ -3184,7 +3184,7 @@ GUIDE = [{'area': 'user-guide',
           'on gpu-01 (and gpu-02), as scipion\n'
           'ls ~                       # the same files as on the master\n'
           'touch ~/test-from-gpu-01   # then, on the master: ls ~/test-from-gpu-01',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-example/#step-0-prepare-the-machines-once-usually-by-the-system-administrators'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-example/#step-0-prepare-the-machines-once-usually-by-the-system-administrators'},
  {'area': 'installation',
   'page': 'Example: A Three-Machine Cluster, Step by Step',
   'title': 'Step 1 — Install ScipionWeb on the master',
@@ -3199,7 +3199,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'This is the normal installation, in ~/scipionweb. When it ends, you already have a working web: open the '
           'address it prints and sign in as the administrator.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-example/#step-1-install-scipionweb-on-the-master'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-example/#step-1-install-scipionweb-on-the-master'},
  {'area': 'installation',
   'page': 'Example: A Three-Machine Cluster, Step by Step',
   'title': 'Step 2 — Open the master to the nodes',
@@ -3218,7 +3218,7 @@ GUIDE = [{'area': 'user-guide',
           '- PostgreSQL and Valkey accept the machines of 10.0.0.x, and only them, and Valkey got a password.\n'
           '- The .env now names scipion-master instead of localhost.\n'
           '- Every file was backed up first in ~/scipionweb/scipionhome/multinode/.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-example/#step-2-open-the-master-to-the-nodes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-example/#step-2-open-the-master-to-the-nodes'},
  {'area': 'installation',
   'page': 'Example: A Three-Machine Cluster, Step by Step',
   'title': 'Step 3 — Join the GPU nodes',
@@ -3245,7 +3245,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'If a line says FAIL, it explains why and nothing is changed: fix it (usually step 0) and run the same '
           'command again.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-example/#step-3-join-the-gpu-nodes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-example/#step-3-join-the-gpu-nodes'},
  {'area': 'installation',
   'page': 'Example: A Three-Machine Cluster, Step by Step',
   'title': 'Step 4 — Keep the master from computing',
@@ -3255,7 +3255,7 @@ GUIDE = [{'area': 'user-guide',
           '~/scipionweb/scripts/scipionapi multinode compute off\n'
           '\n'
           'From now on every protocol runs on gpu-01 or gpu-02.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-example/#step-4-keep-the-master-from-computing'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-example/#step-4-keep-the-master-from-computing'},
  {'area': 'installation',
   'page': 'Example: A Three-Machine Cluster, Step by Step',
   'title': 'Step 5 — Check that it works',
@@ -3274,7 +3274,7 @@ GUIDE = [{'area': 'user-guide',
           '3. The protocol finishes in the web as usual.\n'
           '\n'
           "That's the whole cluster.",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-example/#step-5-check-that-it-works'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-example/#step-5-check-that-it-works'},
  {'area': 'installation',
   'page': 'Example: A Three-Machine Cluster, Step by Step',
   'title': 'Daily life',
@@ -3288,7 +3288,7 @@ GUIDE = [{'area': 'user-guide',
           '| Update ScipionWeb | the master | scipionapi update, then scipionapi restart on each node |\n'
           "| Install a plugin | the web | It reaches every node through the shared disk; restart the nodes' workers "
           '|',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-example/#daily-life'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-example/#daily-life'},
  {'area': 'installation',
   'page': 'Example: A Three-Machine Cluster, Step by Step',
   'title': 'The GPUs: the user chooses them',
@@ -3301,7 +3301,7 @@ GUIDE = [{'area': 'user-guide',
           '- So, protocols that run at the same time should use different GPU IDs: one 0, another 1, and so on.\n'
           '\n'
           "If something fails, the protocol's log says why. For automatic GPU sharing, use SLURM (below).",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-example/#the-gpus-the-user-chooses-them'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-example/#the-gpus-the-user-chooses-them'},
  {'area': 'installation',
   'page': 'Example: A Three-Machine Cluster, Step by Step',
   'title': 'Later: machines that are not all alike',
@@ -3317,7 +3317,7 @@ GUIDE = [{'area': 'user-guide',
           '~/scipionweb/install.sh --join ~/scipionweb\n'
           '\n'
           'Users then choose the host gpu-nodes in the form of a GPU protocol. Everything else runs on cpu-01.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-example/#later-machines-that-are-not-all-alike'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-example/#later-machines-that-are-not-all-alike'},
  {'area': 'installation',
   'page': 'Example: A Three-Machine Cluster, Step by Step',
   'title': 'The same cluster with SLURM',
@@ -3332,7 +3332,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           "SLURM then chooses the node and the GPUs, and a protocol can leave its GPU IDs at 0. Keep the master's "
           'protocol worker on (no compute off): it submits the jobs and follows them. ➡️ With SLURM',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node-example/#the-same-cluster-with-slurm'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node-example/#the-same-cluster-with-slurm'},
  {'area': 'installation',
   'page': 'Several Machines (Multi-Node)',
   'title': 'Without SLURM: compute nodes',
@@ -3373,7 +3373,7 @@ GUIDE = [{'area': 'user-guide',
           '- Alternatively, give a node a --concurrency no higher than the protocols its GPUs can hold.\n'
           '\n'
           "If something fails, the protocol's log says so. For automatic GPU sharing, use SLURM.",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node/#without-slurm-compute-nodes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node/#without-slurm-compute-nodes'},
  {'area': 'installation',
   'page': 'Several Machines (Multi-Node)',
   'title': 'Before you start: three requirements',
@@ -3403,7 +3403,7 @@ GUIDE = [{'area': 'user-guide',
           'Nodes with their own local installation:\n'
           'If your nodes cannot share the installation and the Conda environment, follow Multi-Node: Manual Setup '
           'instead. Step 2 below (multinode enable) is useful there too.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node/#before-you-start-three-requirements'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node/#before-you-start-three-requirements'},
  {'area': 'installation',
   'page': 'Several Machines (Multi-Node)',
   'title': 'Step 1 — Install the main node',
@@ -3412,7 +3412,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'bash\n'
           './install.sh',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node/#step-1-install-the-main-node'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node/#step-1-install-the-main-node'},
  {'area': 'installation',
   'page': 'Several Machines (Multi-Node)',
   'title': 'Step 2 — Open the main node to the nodes',
@@ -3462,7 +3462,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'At the end it checks that the database and Valkey answer on the network name, and prints the command for '
           'the nodes.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node/#step-2-open-the-main-node-to-the-nodes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node/#step-2-open-the-main-node-to-the-nodes'},
  {'area': 'installation',
   'page': 'Several Machines (Multi-Node)',
   'title': 'Step 3 — Join each compute node',
@@ -3499,7 +3499,7 @@ GUIDE = [{'area': 'user-guide',
           '| --queue NAME | The queue the node takes protocols from | protocols |\n'
           '| --concurrency N | How many protocols it runs at a time | its number of GPUs, or 4 |\n'
           "| --host NAME | Sends the protocols of this Scipion host to the node's queue (see below) | — |",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node/#step-3-join-each-compute-node'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node/#step-3-join-each-compute-node'},
  {'area': 'installation',
   'page': 'Several Machines (Multi-Node)',
   'title': 'Step 4 — Keep the main node from computing',
@@ -3531,7 +3531,7 @@ GUIDE = [{'area': 'user-guide',
           'worker on.\n'
           '\n'
           'To let the main node compute again: scipionapi multinode compute on.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node/#step-4-keep-the-main-node-from-computing'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node/#step-4-keep-the-main-node-from-computing'},
  {'area': 'installation',
   'page': 'Several Machines (Multi-Node)',
   'title': 'Send some protocols to some nodes (GPU nodes)',
@@ -3554,7 +3554,7 @@ GUIDE = [{'area': 'user-guide',
           'Several groups of nodes:\n'
           'Repeat with other names: --queue protocols-bigmem --host bigmem-nodes, and so on. The mapping is kept in '
           "scipionhome/config/celeryqueuerouting.json. Edit a host's settings in Settings → Hosts and Queues.",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node/#send-some-protocols-to-some-nodes-gpu-nodes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node/#send-some-protocols-to-some-nodes-gpu-nodes'},
  {'area': 'installation',
   'page': 'Several Machines (Multi-Node)',
   'title': 'With SLURM',
@@ -3588,7 +3588,7 @@ GUIDE = [{'area': 'user-guide',
           'A cluster with SLURM can also have compute nodes joined to ScipionWeb, for example a GPU workstation '
           "outside SLURM. Protocols on the SLURM host go to SLURM; protocols on the node's host go to the node (Send "
           'some protocols to some nodes).',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node/#with-slurm'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node/#with-slurm'},
  {'area': 'installation',
   'page': 'Several Machines (Multi-Node)',
   'title': 'Check the installation',
@@ -3606,7 +3606,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'On a node, scipionapi status shows its worker, and scipionapi doctor checks it (database, Valkey, shared '
           'folders…).',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node/#check-the-installation'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node/#check-the-installation'},
  {'area': 'installation',
   'page': 'Several Machines (Multi-Node)',
   'title': 'Everyday operations',
@@ -3627,7 +3627,7 @@ GUIDE = [{'area': 'user-guide',
           "Start the node's worker at boot:\n"
           'Put scipionapi start in a @reboot crontab entry of the ScipionWeb user, or in a systemd unit. See '
           'Production Deployment.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node/#everyday-operations'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node/#everyday-operations'},
  {'area': 'installation',
   'page': 'Several Machines (Multi-Node)',
   'title': 'Troubleshooting',
@@ -3645,7 +3645,7 @@ GUIDE = [{'area': 'user-guide',
           "chosen in the protocol's form, and celeryqueuerouting.json |\n"
           '| A protocol fails only on one node | A program or a data folder missing on that node | Check that the '
           "node sees the same data paths; see the node's celery-protocols.log |",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node/#troubleshooting'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node/#troubleshooting'},
  {'area': 'installation',
   'page': 'Several Machines (Multi-Node)',
   'title': 'What runs where',
@@ -3661,7 +3661,7 @@ GUIDE = [{'area': 'user-guide',
           'Security:\n'
           'Opening the database and Valkey to a network is safe only on a trusted internal network. Keep the network '
           'in step 2 as small as possible. ➡️ Security Notes',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/multi-node/#what-runs-where'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/multi-node/#what-runs-where'},
  {'area': 'installation',
   'page': 'Installing Without Internet',
   'title': '1. Get the release files',
@@ -3684,7 +3684,7 @@ GUIDE = [{'area': 'user-guide',
           'chmod +x install.sh\n'
           '\n'
           'Copy the folder to the target machine: a USB stick, scp, a shared folder…',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/offline-install/#1-get-the-release-files'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/offline-install/#1-get-the-release-files'},
  {'area': 'installation',
   'page': 'Installing Without Internet',
   'title': '2. Install',
@@ -3718,7 +3718,7 @@ GUIDE = [{'area': 'user-guide',
           'Both ZIP files are needed:\n'
           'The API and Web files of the same version must both be in the folder. If one is missing, the installer '
           'tries to download it.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/offline-install/#2-install'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/offline-install/#2-install'},
  {'area': 'installation',
   'page': 'Installing Without Internet',
   'title': '3. Update later, also without Internet',
@@ -3729,13 +3729,13 @@ GUIDE = [{'area': 'user-guide',
           '~/scipionweb/scripts/scipionapi update --base-url file:///media/usb/scipionweb-v4.1.0/\n'
           '\n'
           'Preview first with --dry-run. ➡️ Upgrade Guide',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/offline-install/#3-update-later-also-without-internet'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/offline-install/#3-update-later-also-without-internet'},
  {'area': 'installation',
   'page': 'Installing Without Internet',
   'title': 'Several machines without Internet',
   'text': "Install the main node as above. Compute nodes download nothing: they use the main node's installation on "
           'the shared disk. ➡️ Several Machines (Multi-Node)',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/offline-install/#several-machines-without-internet'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/offline-install/#several-machines-without-internet'},
  {'area': 'installation',
   'page': 'Prerequisites',
   'title': 'What you need',
@@ -3757,7 +3757,7 @@ GUIDE = [{'area': 'user-guide',
           '- run migrations\n'
           '- deploy the compiled Web UI\n'
           '- run FastAPI and Celery services',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/prerequisites/#what-you-need'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/prerequisites/#what-you-need'},
  {'area': 'installation',
   'page': 'Prerequisites',
   'title': 'Supported operating system',
@@ -3768,7 +3768,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Other Linux distributions:\n'
           'Other Linux distributions may work, but package names and service-management commands can differ.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/prerequisites/#supported-operating-system'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/prerequisites/#supported-operating-system'},
  {'area': 'installation',
   'page': 'Prerequisites',
   'title': '1. Install Conda',
@@ -3818,7 +3818,7 @@ GUIDE = [{'area': 'user-guide',
           'Make PATH changes persistent:\n'
           'If conda only works after a manual PATH change, make that shell configuration persistent before '
           'continuing.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/prerequisites/#1-install-conda'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/prerequisites/#1-install-conda'},
  {'area': 'installation',
   'page': 'Prerequisites',
   'title': '2. Install PostgreSQL',
@@ -3852,7 +3852,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'If your deployment uses a custom or remote PostgreSQL setup, use the manual installation documentation '
           'instead of relying on the default local bootstrap.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/prerequisites/#2-install-postgresql'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/prerequisites/#2-install-postgresql'},
  {'area': 'installation',
   'page': 'Prerequisites',
   'title': '3. Install Valkey',
@@ -3878,7 +3878,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'text\n'
           'PONG',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/prerequisites/#3-install-valkey'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/prerequisites/#3-install-valkey'},
  {'area': 'installation',
   'page': 'Prerequisites',
   'title': '4. Install the basic utilities',
@@ -3896,7 +3896,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Only one of curl or wget is required by the installer, but having both available is useful for '
           'administration and troubleshooting.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/prerequisites/#4-install-the-basic-utilities'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/prerequisites/#4-install-the-basic-utilities'},
  {'area': 'installation',
   'page': 'Prerequisites',
   'title': '5. Ports',
@@ -3925,7 +3925,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'bash\n'
           './install.sh --api-port 39080',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/prerequisites/#5-ports'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/prerequisites/#5-ports'},
  {'area': 'installation',
   'page': 'Prerequisites',
   'title': '6. Permissions and installation directory',
@@ -3942,7 +3942,7 @@ GUIDE = [{'area': 'user-guide',
           'Avoid mixed ownership:\n'
           'Do not create parts of the ScipionWeb installation as root and then run the application as a regular user '
           'unless you intentionally manage ownership and permissions.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/prerequisites/#6-permissions-and-installation-directory'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/prerequisites/#6-permissions-and-installation-directory'},
  {'area': 'installation',
   'page': 'Prerequisites',
   'title': '7. Run the official preflight',
@@ -3972,7 +3972,7 @@ GUIDE = [{'area': 'user-guide',
           '- PostgreSQL administrative access\n'
           '\n'
           'If everything is ready, the installer exits successfully without installing ScipionWeb.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/prerequisites/#7-run-the-official-preflight'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/prerequisites/#7-run-the-official-preflight'},
  {'area': 'installation',
   'page': 'Prerequisites',
   'title': 'Fast sanity check',
@@ -3989,7 +3989,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'bash\n'
           './install.sh --check-only',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/prerequisites/#fast-sanity-check'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/prerequisites/#fast-sanity-check'},
  {'area': 'installation',
   'page': 'Prerequisites',
   'title': 'Common prerequisite failures',
@@ -4023,12 +4023,12 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'If your host intentionally does not allow this local administrative path, use the advanced/manual '
           'database setup instead.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/prerequisites/#common-prerequisite-failures'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/prerequisites/#common-prerequisite-failures'},
  {'area': 'installation',
   'page': 'Prerequisites',
   'title': 'Next step',
   'text': 'When ./install.sh --check-only succeeds, continue with the Guided Installation.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/prerequisites/#next-step'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/prerequisites/#next-step'},
  {'area': 'installation',
   'page': 'Provision (One-Shot Runtime Setup)',
   'title': 'What `provision` can do',
@@ -4045,7 +4045,7 @@ GUIDE = [{'area': 'user-guide',
           '- create or update the admin user\n'
           '- deploy and serve the Web bundle\n'
           '- start the API and Celery worker',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/provision/#what-provision-can-do'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/provision/#what-provision-can-do'},
  {'area': 'installation',
   'page': 'Provision (One-Shot Runtime Setup)',
   'title': 'Integrated mode: API + Web',
@@ -4074,7 +4074,7 @@ GUIDE = [{'area': 'user-guide',
           'Password options:\n'
           '--pass and --password remain available for compatibility, but a hidden prompt or --password-env is '
           'preferred because shell arguments can be stored in history or exposed through process inspection.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/provision/#integrated-mode-api-web'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/provision/#integrated-mode-api-web'},
  {'area': 'installation',
   'page': 'Provision (One-Shot Runtime Setup)',
   'title': 'Integrated-mode result',
@@ -4086,7 +4086,7 @@ GUIDE = [{'area': 'user-guide',
           '- the Web build receives runtime API configuration rather than requiring a rebuild for each host\n'
           '\n'
           'The deployed Web content is stored under the configured SCIPIONHOME runtime tree.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/provision/#integrated-mode-result'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/provision/#integrated-mode-result'},
  {'area': 'installation',
   'page': 'Provision (One-Shot Runtime Setup)',
   'title': 'API-only mode',
@@ -4098,7 +4098,7 @@ GUIDE = [{'area': 'user-guide',
           '--email "admin@example.com"\n'
           '\n'
           'In API-only mode, no compiled Web distribution is deployed by this command.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/provision/#api-only-mode'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/provision/#api-only-mode'},
  {'area': 'installation',
   'page': 'Provision (One-Shot Runtime Setup)',
   'title': 'Port behavior',
@@ -4123,7 +4123,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'bash\n'
           "grep '^APIPORT=' scipionhome/.env",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/provision/#port-behavior'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/provision/#port-behavior'},
  {'area': 'installation',
   'page': 'Provision (One-Shot Runtime Setup)',
   'title': 'Useful advanced options',
@@ -4142,7 +4142,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Use these options only when you have a deployment reason to override the defaults used by the guided '
           'installer.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/provision/#useful-advanced-options'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/provision/#useful-advanced-options'},
  {'area': 'installation',
   'page': 'Provision (One-Shot Runtime Setup)',
   'title': 'When to call `provision` directly',
@@ -4157,7 +4157,7 @@ GUIDE = [{'area': 'user-guide',
           '- you are debugging a specific installation layer\n'
           '\n'
           'For normal first-time installation, use Guided Installation.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/provision/#when-to-call-provision-directly'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/provision/#when-to-call-provision-directly'},
  {'area': 'installation',
   'page': 'Provision (One-Shot Runtime Setup)',
   'title': 'What happens during provisioning',
@@ -4174,7 +4174,7 @@ GUIDE = [{'area': 'user-guide',
           '9. admin-user creation/update\n'
           '10. Web bundle deployment\n'
           '11. API and Celery startup',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/provision/#what-happens-during-provisioning'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/provision/#what-happens-during-provisioning'},
  {'area': 'installation',
   'page': 'Provision (One-Shot Runtime Setup)',
   'title': 'Verify after provisioning',
@@ -4206,7 +4206,7 @@ GUIDE = [{'area': 'user-guide',
           'bash\n'
           './scripts/scipionapi doctor\n'
           './scripts/scipionapi logs',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/provision/#verify-after-provisioning'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/provision/#verify-after-provisioning'},
  {'area': 'installation',
   'page': 'Provision (One-Shot Runtime Setup)',
   'title': 'Re-running `provision`',
@@ -4220,7 +4220,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'For an already-installed packaged release that simply needs a newer version, prefer ./scripts/scipionapi '
           'update rather than treating the upgrade as a new provision.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/provision/#re-running-provision'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/provision/#re-running-provision'},
  {'area': 'installation',
   'page': 'Provision (One-Shot Runtime Setup)',
   'title': 'Common issues',
@@ -4240,7 +4240,7 @@ GUIDE = [{'area': 'user-guide',
           'Assuming port 8080:\n'
           'Read APIPORT from .env or the provisioning output. Automatic port selection is supported and should be '
           'expected.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/provision/#common-issues'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/provision/#common-issues'},
  {'area': 'installation',
   'page': 'Provision (One-Shot Runtime Setup)',
   'title': 'Relationship to the guided installer',
@@ -4251,7 +4251,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'That separation keeps the end-user experience simple while preserving a powerful direct CLI for advanced '
           'deployments.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/provision/#relationship-to-the-guided-installer'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/provision/#relationship-to-the-guided-installer'},
  {'area': 'installation',
   'page': 'Optional: Desktop Viewers in the Browser',
   'title': 'How it behaves',
@@ -4267,7 +4267,7 @@ GUIDE = [{'area': 'user-guide',
           '- After reloading the page, the viewers that were open come back.\n'
           '- Each user can have 3 viewers open at the same time.\n'
           '- A viewer that nobody uses for 15 minutes is closed.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/remote-viewers/#how-it-behaves'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/remote-viewers/#how-it-behaves'},
  {'area': 'installation',
   'page': 'Optional: Desktop Viewers in the Browser',
   'title': '1. Install Xpra (Ubuntu)',
@@ -4296,12 +4296,12 @@ GUIDE = [{'area': 'user-guide',
           'Use the official repository:\n'
           'The xpra package of the distribution itself is often old and may come without the web page (xpra-html5). '
           'Install it from the Xpra repository as shown above.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/remote-viewers/#1-install-xpra-ubuntu'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/remote-viewers/#1-install-xpra-ubuntu'},
  {'area': 'installation',
   'page': 'Optional: Desktop Viewers in the Browser',
   'title': '2. Restart ScipionWeb',
   'text': 'bash\nscipionapi restart\n\nThen reload ScipionWeb in the browser. Nothing else needs configuring.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/remote-viewers/#2-restart-scipionweb'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/remote-viewers/#2-restart-scipionweb'},
  {'area': 'installation',
   'page': 'Optional: Desktop Viewers in the Browser',
   'title': '3. Check it works',
@@ -4313,7 +4313,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           "If no floating window appears (the viewer opens on the server's own screen, or fails to open), ScipionWeb "
           'did not find Xpra: check xpra --version as the user that runs ScipionWeb and restart it again.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/remote-viewers/#3-check-it-works'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/remote-viewers/#3-check-it-works'},
  {'area': 'installation',
   'page': 'Optional: Desktop Viewers in the Browser',
   'title': 'Network and security',
@@ -4324,20 +4324,20 @@ GUIDE = [{'area': 'user-guide',
           'off.\n'
           '- Behind a reverse proxy (nginx, Apache), the proxy must pass WebSocket connections to ScipionWeb under '
           '/api/.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/remote-viewers/#network-and-security'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/remote-viewers/#network-and-security'},
  {'area': 'installation',
   'page': 'Optional: Desktop Viewers in the Browser',
   'title': 'Several machines',
   'text': 'The viewers run on the machine that runs the ScipionWeb server (the main node). Install Xpra there. The '
           'data must be readable from that machine at the same paths, as is already required for multi-node setups.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/remote-viewers/#several-machines'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/remote-viewers/#several-machines'},
  {'area': 'installation',
   'page': 'Optional: Desktop Viewers in the Browser',
   'title': 'If 3D is slow',
   'text': "By default the picture is drawn by the server's processor. This is fine for most maps, but large maps or "
           'complex scenes may feel slow. If the server has a GPU, VirtualGL lets the viewers use it. It is not '
           'needed to start.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/remote-viewers/#if-3d-is-slow'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/remote-viewers/#if-3d-is-slow'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Upgrade mental model',
@@ -4349,7 +4349,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'The updater is designed around that model. It updates application-managed files and Web assets while '
           'preserving .env, projects, logs, and database configuration.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#upgrade-mental-model'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#upgrade-mental-model'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Recommended upgrade command',
@@ -4373,7 +4373,7 @@ GUIDE = [{'area': 'user-guide',
           '--base-url (or SCIPIONAPIUPDATEBASEURL) makes the update use only the address given.\n'
           '\n'
           'The manifest identifies the matching API and Web artifacts and contains their checksum metadata.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#recommended-upgrade-command'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#recommended-upgrade-command'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Preview before changing anything',
@@ -4384,7 +4384,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'A dry run resolves the target release and prints the planned changes without replacing application files, '
           'applying migrations, deploying Web assets, or restarting runtime services.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#preview-before-changing-anything'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#preview-before-changing-anything'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Upgrade to a specific version',
@@ -4401,7 +4401,7 @@ GUIDE = [{'area': 'user-guide',
           'ScipionWeb-v4.0.1-dist.zip\n'
           '\n'
           'Keep API and Web versions aligned during normal upgrades.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#upgrade-to-a-specific-version'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#upgrade-to-a-specific-version'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Reinstall the same version',
@@ -4414,7 +4414,7 @@ GUIDE = [{'area': 'user-guide',
           './scripts/scipionapi update --version v4.0.1 --force\n'
           '\n'
           'Use this for controlled repair or release validation, not as the normal upgrade path.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#reinstall-the-same-version'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#reinstall-the-same-version'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'What the updater does',
@@ -4437,7 +4437,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'The root install.sh is part of the managed API files, so an updated ScipionAPI release can also update '
           'the installer distributed with the installation.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#what-the-updater-does'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#what-the-updater-does'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Runtime data preserved by update',
@@ -4452,7 +4452,7 @@ GUIDE = [{'area': 'user-guide',
           '- the stable installation root\n'
           '\n'
           'The updater replaces only the files and Web deployment areas it manages.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#runtime-data-preserved-by-update'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#runtime-data-preserved-by-update'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Update metadata written to `.env`',
@@ -4469,7 +4469,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'ScipionWeb can use backend system endpoints to expose the installed version and update availability. The '
           "dashboard's check also looks on GitHub first and on the CNB server next, and waits at most 15 seconds.",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#update-metadata-written-to-env'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#update-metadata-written-to-env'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Update notifications in ScipionWeb',
@@ -4483,7 +4483,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'The Web UI may inform users that a newer release is available, but the actual server update should be run '
           'from a controlled shell session.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#update-notifications-in-scipionweb'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#update-notifications-in-scipionweb'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Useful update options',
@@ -4497,7 +4497,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Use --api-only and --web-only for controlled maintenance/debugging. Normal releases should move API and '
           'Web together.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#useful-update-options'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#useful-update-options'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Update without Internet',
@@ -4509,7 +4509,7 @@ GUIDE = [{'area': 'user-guide',
           './scripts/scipionapi update --base-url file:///media/usb/scipionweb-v4.1.0/\n'
           '\n'
           '➡️ Installing Without Internet',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#update-without-internet'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#update-without-internet'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Update several machines',
@@ -4521,7 +4521,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'A node that is restarted later keeps running the old code until then, so restart them all right after the '
           'update.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#update-several-machines'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#update-several-machines'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Backup and rollback thinking',
@@ -4537,7 +4537,7 @@ GUIDE = [{'area': 'user-guide',
           '2. run update --dry-run\n'
           '3. apply the update during a controlled maintenance window\n'
           '4. verify status, logs, login, project loading, and one basic workflow action',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#backup-and-rollback-thinking'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#backup-and-rollback-thinking'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Manual upgrade fallback',
@@ -4553,7 +4553,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'This path is more error-prone because the operator must preserve runtime paths, configuration, and '
           'version alignment explicitly.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#manual-upgrade-fallback'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#manual-upgrade-fallback'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Release publication and `manifest.json`',
@@ -4568,7 +4568,7 @@ GUIDE = [{'area': 'user-guide',
           '- publishes manifest.json last\n'
           '\n'
           'See Publish a ScipionWeb Release and the release CLI reference.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#release-publication-and-manifestjson'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#release-publication-and-manifestjson'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Common upgrade mistakes',
@@ -4585,7 +4585,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Treating an existing installation as a new install:\n'
           'Do not run a fresh install.sh over an existing installation directory. Use the installed update command.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#common-upgrade-mistakes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#common-upgrade-mistakes'},
  {'area': 'installation',
   'page': 'Upgrade Guide',
   'title': 'Guided-install users',
@@ -4598,7 +4598,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'The guided installation marker remains useful later for protected full uninstall; it does not change the '
           'normal update workflow.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/installation/upgrade/#guided-install-users'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/installation/upgrade/#guided-install-users'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'What is configured here',
@@ -4615,7 +4615,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'The exact set evolves with ScipionAPI versions. Treat the installed CLI/code as authoritative for '
           'supported keys.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#what-is-configured-here'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#what-is-configured-here'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Database settings',
@@ -4629,7 +4629,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Keep the split database values consistent with DATABASEURL when both are present. Inconsistent values can '
           'make bootstrap, administration, and runtime connectivity behave differently.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#database-settings'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#database-settings'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Security',
@@ -4639,7 +4639,7 @@ GUIDE = [{'area': 'user-guide',
           'SECRETKEY=\n'
           '\n'
           'Use a long private value and protect the .env file from unauthorized reading.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#security'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#security'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'API runtime',
@@ -4669,7 +4669,7 @@ GUIDE = [{'area': 'user-guide',
           'Reverse proxy deployments:\n'
           'The selected API port can remain an internal service port behind nginx/Apache or another reverse proxy. '
           'Public HTTPS exposure does not require hardcoding a particular backend port in the release bundle.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#api-runtime'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#api-runtime'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Valkey / Celery',
@@ -4680,7 +4680,7 @@ GUIDE = [{'area': 'user-guide',
           'CELERYLOGLEVEL=info\n'
           '\n'
           'Valkey must remain reachable for Celery background processing.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#valkey-celery'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#valkey-celery'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Multi-node deployment',
@@ -4714,7 +4714,7 @@ GUIDE = [{'area': 'user-guide',
           'streaming keeps its place all along). Not the same as Max concurrent runs per user (Settings → Instance), '
           'which shares them out among users |\n'
           '| LOGSPATH | scipionhome/logs/nodes/  |',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#multi-node-deployment'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#multi-node-deployment'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Runtime filesystem paths',
@@ -4726,7 +4726,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Depending on the installation version, paths may be absolute or resolved from the runtime workspace. '
           'Ensure the service user owns/has write access to the required runtime directories.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#runtime-filesystem-paths'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#runtime-filesystem-paths'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Integrated Web mode',
@@ -4746,7 +4746,7 @@ GUIDE = [{'area': 'user-guide',
           '- WEBAPIBASEURL tells the Web UI which API base path/URL to use\n'
           '\n'
           'For the normal integrated configuration, APIMOUNTPATH and WEBAPIBASEURL are usually both /api.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#integrated-web-mode'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#integrated-web-mode'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Conda integration',
@@ -4758,7 +4758,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'These values depend on the real Conda installation and should generally be managed by the '
           'provisioning/bootstrap flow rather than guessed manually.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#conda-integration'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#conda-integration'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Administrator bootstrap metadata',
@@ -4771,7 +4771,7 @@ GUIDE = [{'area': 'user-guide',
           'Do not rely on plaintext admin passwords in .env:\n'
           'The normal password flow uses the password to create/update the account. Do not add ADMINPASSWORD=  to '
           '.env as an operational shortcut.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#administrator-bootstrap-metadata'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#administrator-bootstrap-metadata'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Update metadata',
@@ -4783,7 +4783,7 @@ GUIDE = [{'area': 'user-guide',
           'SCIPIONAPIUPDATEBASEURL=https://scipion.cnb.csic.es/downloads/scipion/scipionWeb/\n'
           '\n'
           'This helps the backend/UI describe installed release state and update availability.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#update-metadata'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#update-metadata'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Example integrated `.env`',
@@ -4812,7 +4812,7 @@ GUIDE = [{'area': 'user-guide',
           'WEBAPIBASEURL=/api\n'
           '\n'
           '39080 is only an example. Read the real APIPORT generated for your installation.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#example-integrated-env'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#example-integrated-env'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Loading `.env` in a shell',
@@ -4825,7 +4825,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Be careful when doing this in shared shells because secrets become environment variables for child '
           'processes.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#loading-env-in-a-shell'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#loading-env-in-a-shell'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Back up configuration',
@@ -4836,7 +4836,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'For normal managed upgrades, the updater is designed to preserve the runtime workspace/configuration, but '
           'keeping an administrative backup remains sensible for important systems.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#back-up-configuration'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#back-up-configuration'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Permissions',
@@ -4846,7 +4846,7 @@ GUIDE = [{'area': 'user-guide',
           'chmod 600 "$SCIPIONHOME/.env"\n'
           '\n'
           'Ensure ownership matches the account that operates ScipionWeb.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#permissions'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#permissions'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Common mistakes',
@@ -4866,7 +4866,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Editing generated Conda settings casually:\n'
           'Test status, doctor, and restart after any manual change to Conda/runtime configuration.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#common-mistakes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#common-mistakes'},
  {'area': 'configuration',
   'page': 'Environment Variables (`.env`)',
   'title': 'Quick verification',
@@ -4886,7 +4886,7 @@ GUIDE = [{'area': 'user-guide',
           'bash\n'
           './scripts/scipionapi status\n'
           './scripts/scipionapi doctor --quick',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/env/#quick-verification'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/env/#quick-verification'},
  {'area': 'configuration',
   'page': 'API + Web Integrated Mode',
   'title': 'Overview',
@@ -4912,7 +4912,7 @@ GUIDE = [{'area': 'user-guide',
           'Automatic port selection:\n'
           'When no fixed --api-port is supplied, provisioning can select a free port automatically and persist it in '
           '.env.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/integrated-mode/#overview'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/integrated-mode/#overview'},
  {'area': 'configuration',
   'page': 'API + Web Integrated Mode',
   'title': 'Recommended installation path',
@@ -4926,7 +4926,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'The installer resolves a paired API + Web release, verifies checksums, and delegates integrated runtime '
           'setup to provision.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/integrated-mode/#recommended-installation-path'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/integrated-mode/#recommended-installation-path'},
  {'area': 'configuration',
   'page': 'API + Web Integrated Mode',
   'title': 'Direct/manual integrated provision',
@@ -4940,7 +4940,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'During provisioning, ScipionAPI deploys the Web assets under the runtime workspace and configures the '
           'frontend/API relationship.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/integrated-mode/#directmanual-integrated-provision'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/integrated-mode/#directmanual-integrated-provision'},
  {'area': 'configuration',
   'page': 'API + Web Integrated Mode',
   'title': 'Runtime behavior',
@@ -4963,7 +4963,7 @@ GUIDE = [{'area': 'user-guide',
           'text\n'
           'http://localhost: /\n'
           'http://localhost: /api/docs',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/integrated-mode/#runtime-behavior'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/integrated-mode/#runtime-behavior'},
  {'area': 'configuration',
   'page': 'API + Web Integrated Mode',
   'title': 'Important `.env` settings',
@@ -4985,7 +4985,7 @@ GUIDE = [{'area': 'user-guide',
           '- APIPORT is the persisted listening port\n'
           '\n'
           'In the normal configuration, APIMOUNTPATH and WEBAPIBASEURL are both /api.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/integrated-mode/#important-env-settings'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/integrated-mode/#important-env-settings'},
  {'area': 'configuration',
   'page': 'API + Web Integrated Mode',
   'title': 'Runtime frontend configuration',
@@ -4999,7 +4999,7 @@ GUIDE = [{'area': 'user-guide',
           '- release ZIPs remain installation-independent\n'
           '- automatic port selection does not require rebuilding ScipionWeb\n'
           '- reverse proxies can be introduced without publishing a new frontend artifact',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/integrated-mode/#runtime-frontend-configuration'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/integrated-mode/#runtime-frontend-configuration'},
  {'area': 'configuration',
   'page': 'API + Web Integrated Mode',
   'title': 'When integrated mode is a good fit',
@@ -5017,7 +5017,7 @@ GUIDE = [{'area': 'user-guide',
           '- simple networking\n'
           '- no separate static Web host requirement\n'
           '- one update path for paired API + Web releases',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/integrated-mode/#when-integrated-mode-is-a-good-fit'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/integrated-mode/#when-integrated-mode-is-a-good-fit'},
  {'area': 'configuration',
   'page': 'API + Web Integrated Mode',
   'title': 'When to use a separate deployment',
@@ -5029,7 +5029,7 @@ GUIDE = [{'area': 'user-guide',
           '- an existing infrastructure already provides static frontend hosting\n'
           '\n'
           'See Separate Deployment.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/integrated-mode/#when-to-use-a-separate-deployment'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/integrated-mode/#when-to-use-a-separate-deployment'},
  {'area': 'configuration',
   'page': 'API + Web Integrated Mode',
   'title': 'Verify integrated mode',
@@ -5061,7 +5061,7 @@ GUIDE = [{'area': 'user-guide',
           '5. Browser network requests\n'
           '\n'
           'Confirm API requests use the expected /api/... base path.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/integrated-mode/#verify-integrated-mode'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/integrated-mode/#verify-integrated-mode'},
  {'area': 'configuration',
   'page': 'API + Web Integrated Mode',
   'title': 'Common issues',
@@ -5076,7 +5076,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Opening /docs instead of /api/docs:\n'
           'In the standard integrated configuration, API documentation is under the API mount path.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/integrated-mode/#common-issues'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/integrated-mode/#common-issues'},
  {'area': 'configuration',
   'page': 'API + Web Integrated Mode',
   'title': 'Updating integrated mode',
@@ -5088,7 +5088,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'The updater resolves the paired release from manifest.json, verifies checksums, updates managed API '
           'files, and redeploys the Web bundle while preserving SCIPIONHOME.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/integrated-mode/#updating-integrated-mode'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/integrated-mode/#updating-integrated-mode'},
  {'area': 'configuration',
   'page': 'SCIPION_HOME and Runtime Layout',
   'title': 'Default Location',
@@ -5104,7 +5104,7 @@ GUIDE = [{'area': 'user-guide',
           'Production recommendation:\n'
           'In production, use a dedicated path outside the API bundle directory (for example '
           '/opt/scipionweb/runtime) so upgrades do not affect runtime data.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/scipion-home/#default-location'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/scipion-home/#default-location'},
  {'area': 'configuration',
   'page': 'SCIPION_HOME and Runtime Layout',
   'title': 'Typical Directory Structure',
@@ -5131,7 +5131,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Mode-dependent directories:\n'
           'The web/ directory is typically present only in integrated mode (when the API serves the Web UI).',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/scipion-home/#typical-directory-structure'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/scipion-home/#typical-directory-structure'},
  {'area': 'configuration',
   'page': 'SCIPION_HOME and Runtime Layout',
   'title': 'What Each Path Is Used For',
@@ -5212,7 +5212,7 @@ GUIDE = [{'area': 'user-guide',
           'Web bundle upgrades:\n'
           'When upgrading the integrated Web UI, the deployed contents under web/ may be replaced by a new '
           '--web-dist deployment.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/scipion-home/#what-each-path-is-used-for'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/scipion-home/#what-each-path-is-used-for'},
  {'area': 'configuration',
   'page': 'SCIPION_HOME and Runtime Layout',
   'title': 'Permissions and Ownership',
@@ -5228,7 +5228,7 @@ GUIDE = [{'area': 'user-guide',
           'Permission mismatches:\n'
           'Avoid mixing root-owned files with services running as a non-root user. This is a common cause of startup '
           'failures and runtime write errors.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/scipion-home/#permissions-and-ownership'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/scipion-home/#permissions-and-ownership'},
  {'area': 'configuration',
   'page': 'SCIPION_HOME and Runtime Layout',
   'title': 'Backup Strategy',
@@ -5242,7 +5242,7 @@ GUIDE = [{'area': 'user-guide',
           'Upgrade safety:\n'
           'Before upgrading ScipionAPI/ScipionWeb, back up both the database and key SCIPIONHOME contents so you can '
           'recover configuration and project data if needed.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/scipion-home/#backup-strategy'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/scipion-home/#backup-strategy'},
  {'area': 'configuration',
   'page': 'SCIPION_HOME and Runtime Layout',
   'title': 'Production Recommendations',
@@ -5260,7 +5260,7 @@ GUIDE = [{'area': 'user-guide',
           '- Monitor disk usage in projects/ and logs/\n'
           '- Back up runtime data regularly\n'
           '- Reuse the same SCIPIONHOME across API bundle upgrades (when appropriate)',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/scipion-home/#production-recommendations'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/scipion-home/#production-recommendations'},
  {'area': 'configuration',
   'page': 'SCIPION_HOME and Runtime Layout',
   'title': 'Common Mistakes',
@@ -5274,7 +5274,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Committing runtime files:\n'
           'Avoid committing scipionhome/ or .env files into Git repositories.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/scipion-home/#common-mistakes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/scipion-home/#common-mistakes'},
  {'area': 'configuration',
   'page': 'SCIPION_HOME and Runtime Layout',
   'title': 'Quick Verification',
@@ -5293,7 +5293,7 @@ GUIDE = [{'area': 'user-guide',
           '← Previous: Configuration Overview\n'
           '\n'
           'Next: Environment Variables (.env) →',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/scipion-home/#quick-verification'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/scipion-home/#quick-verification'},
  {'area': 'configuration',
   'page': 'Separate Deployment (API and Web on Different Hosts)',
   'title': 'Architecture Overview',
@@ -5307,7 +5307,7 @@ GUIDE = [{'area': 'user-guide',
           '- The browser loads the frontend from a web host (or CDN)\n'
           '- The frontend sends API requests to the ScipionAPI host\n'
           '- The API talks to PostgreSQL and Valkey',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/separate-deployment/#architecture-overview'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/separate-deployment/#architecture-overview'},
  {'area': 'configuration',
   'page': 'Separate Deployment (API and Web on Different Hosts)',
   'title': 'When to Use Separate Deployment',
@@ -5323,7 +5323,7 @@ GUIDE = [{'area': 'user-guide',
           'Best for scale and flexibility:\n'
           'If you need independent release cycles or web performance optimization, separate deployment is usually '
           'the better choice.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/separate-deployment/#when-to-use-separate-deployment'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/separate-deployment/#when-to-use-separate-deployment'},
  {'area': 'configuration',
   'page': 'Separate Deployment (API and Web on Different Hosts)',
   'title': 'Frontend Configuration',
@@ -5344,7 +5344,7 @@ GUIDE = [{'area': 'user-guide',
           'Rebuild required:\n'
           'For most Vite-based frontends, environment variables are injected at build time. Changing VITEAPIURL '
           'usually requires a rebuild.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/separate-deployment/#frontend-configuration'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/separate-deployment/#frontend-configuration'},
  {'area': 'configuration',
   'page': 'Separate Deployment (API and Web on Different Hosts)',
   'title': 'API Configuration',
@@ -5370,7 +5370,7 @@ GUIDE = [{'area': 'user-guide',
           'CORS is required:\n'
           'If CORS is not configured correctly, browser requests may fail even when the API is healthy and '
           'reachable.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/separate-deployment/#api-configuration'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/separate-deployment/#api-configuration'},
  {'area': 'configuration',
   'page': 'Separate Deployment (API and Web on Different Hosts)',
   'title': 'Production Example',
@@ -5392,7 +5392,7 @@ GUIDE = [{'area': 'user-guide',
           'Consistent public URLs:\n'
           "Keep the frontend's configured API URL aligned with the actual public API endpoint exposed through your "
           'reverse proxy / load balancer.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/separate-deployment/#production-example'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/separate-deployment/#production-example'},
  {'area': 'configuration',
   'page': 'Separate Deployment (API and Web on Different Hosts)',
   'title': 'Networking and Security Considerations',
@@ -5418,7 +5418,7 @@ GUIDE = [{'area': 'user-guide',
           'Path rewrite mistakes:\n'
           'Misconfigured reverse proxies can strip or duplicate /api, causing 404s even though the backend is '
           'running.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/separate-deployment/#networking-and-security-considerations'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/separate-deployment/#networking-and-security-considerations'},
  {'area': 'configuration',
   'page': 'Separate Deployment (API and Web on Different Hosts)',
   'title': 'Advantages',
@@ -5427,7 +5427,7 @@ GUIDE = [{'area': 'user-guide',
           '- Better frontend performance at scale\n'
           '- Clear separation of concerns\n'
           '- Independent deployment pipelines',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/separate-deployment/#advantages'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/separate-deployment/#advantages'},
  {'area': 'configuration',
   'page': 'Separate Deployment (API and Web on Different Hosts)',
   'title': 'Considerations and Tradeoffs',
@@ -5439,7 +5439,7 @@ GUIDE = [{'area': 'user-guide',
           'Operational complexity vs flexibility:\n'
           'Separate deployment adds infrastructure complexity, but it pays off in flexibility and scalability for '
           'larger environments.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/separate-deployment/#considerations-and-tradeoffs'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/separate-deployment/#considerations-and-tradeoffs'},
  {'area': 'configuration',
   'page': 'Separate Deployment (API and Web on Different Hosts)',
   'title': 'Recommended Configuration Checklist',
@@ -5461,7 +5461,7 @@ GUIDE = [{'area': 'user-guide',
           '- [ ] DNS resolves frontend and API domains correctly\n'
           '- [ ] Firewall/security groups allow required traffic only\n'
           '- [ ] Reverse proxy forwards API paths as expected',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/separate-deployment/#recommended-configuration-checklist'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/separate-deployment/#recommended-configuration-checklist'},
  {'area': 'configuration',
   'page': 'Separate Deployment (API and Web on Different Hosts)',
   'title': 'Verification Steps',
@@ -5481,7 +5481,7 @@ GUIDE = [{'area': 'user-guide',
           '3. Validate CORS behavior\n'
           '\n'
           'Look for browser console/network errors such as blocked cross-origin requests.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/separate-deployment/#verification-steps'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/separate-deployment/#verification-steps'},
  {'area': 'configuration',
   'page': 'Separate Deployment (API and Web on Different Hosts)',
   'title': 'Common Issues',
@@ -5498,7 +5498,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           '404 on /api/... behind reverse proxy:\n'
           'Check proxy path forwarding and backend mount path alignment.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/separate-deployment/#common-issues'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/separate-deployment/#common-issues'},
  {'area': 'configuration',
   'page': 'Separate Deployment (API and Web on Different Hosts)',
   'title': 'Integrated vs Separate Deployment (Quick Comparison)',
@@ -5517,7 +5517,7 @@ GUIDE = [{'area': 'user-guide',
           '- Better fit for cloud/production platforms\n'
           '\n'
           '← Previous: API + Web Integrated Mode',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/configuration/separate-deployment/#integrated-vs-separate-deployment-quick-comparison'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/configuration/separate-deployment/#integrated-vs-separate-deployment-quick-comparison'},
  {'area': 'operations',
   'page': 'Backup and Restore',
   'title': 'What Must Be Backed Up',
@@ -5545,7 +5545,7 @@ GUIDE = [{'area': 'user-guide',
           'Keep backups separate:\n'
           'Store database dumps and filesystem archives as separate artifacts. This makes restores and validation '
           'easier.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/backup-restore/#what-must-be-backed-up'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/backup-restore/#what-must-be-backed-up'},
  {'area': 'operations',
   'page': 'Backup and Restore',
   'title': 'Backup Strategy Overview',
@@ -5562,7 +5562,7 @@ GUIDE = [{'area': 'user-guide',
           '| SCIPIONHOME archive | Weekly (or daily in active systems) | Protects projects, logs, runtime config, '
           '.env |\n'
           '| Restore verification | Scheduled | Confirms backups are actually usable |',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/backup-restore/#backup-strategy-overview'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/backup-restore/#backup-strategy-overview'},
  {'area': 'operations',
   'page': 'Backup and Restore',
   'title': 'Backup the Database',
@@ -5576,7 +5576,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Compressed backups:\n'
           'Compressed dumps are usually better for storage efficiency and transfer.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/backup-restore/#backup-the-database'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/backup-restore/#backup-the-database'},
  {'area': 'operations',
   'page': 'Backup and Restore',
   'title': 'Backup `SCIPION_HOME`',
@@ -5587,7 +5587,7 @@ GUIDE = [{'area': 'user-guide',
           'If your SCIPIONHOME lives elsewhere, use the absolute path:\n'
           '\n'
           'tar -czf scipionhomebackup.tar.gz /opt/scipionweb/scipionhome/',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/backup-restore/#backup-scipion_home'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/backup-restore/#backup-scipion_home'},
  {'area': 'operations',
   'page': 'Backup and Restore',
   'title': 'Full Backup Script Example',
@@ -5599,7 +5599,7 @@ GUIDE = [{'area': 'user-guide',
           'Store backups outside the host:\n'
           'Keep copies in a secure external location (separate disk, backup server, object storage, etc.). Backups '
           'on the same machine are not enough for disaster recovery.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/backup-restore/#full-backup-script-example'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/backup-restore/#full-backup-script-example'},
  {'area': 'operations',
   'page': 'Backup and Restore',
   'title': 'Restore Workflow Overview',
@@ -5613,7 +5613,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Restore to staging first:\n'
           'When possible, test recovery in an isolated environment before touching production.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/backup-restore/#restore-workflow-overview'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/backup-restore/#restore-workflow-overview'},
  {'area': 'operations',
   'page': 'Backup and Restore',
   'title': 'Restore the Database',
@@ -5632,7 +5632,7 @@ GUIDE = [{'area': 'user-guide',
           'Existing database:\n'
           'If the target database already exists and contains data, ensure you are restoring into the correct target '
           'and expected state before executing restore commands.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/backup-restore/#restore-the-database'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/backup-restore/#restore-the-database'},
  {'area': 'operations',
   'page': 'Backup and Restore',
   'title': 'Restore `SCIPION_HOME`',
@@ -5647,7 +5647,7 @@ GUIDE = [{'area': 'user-guide',
           'If using a dedicated service account, also fix ownership as needed:\n'
           '\n'
           'chown -R youruser:yourgroup scipionhome',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/backup-restore/#restore-scipion_home'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/backup-restore/#restore-scipion_home'},
  {'area': 'operations',
   'page': 'Backup and Restore',
   'title': 'Post-Restore Validation',
@@ -5672,7 +5672,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           './scripts/scipionapi status\n'
           './scripts/scipionapi logs',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/backup-restore/#post-restore-validation'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/backup-restore/#post-restore-validation'},
  {'area': 'operations',
   'page': 'Backup and Restore',
   'title': 'Disaster Recovery Checklist',
@@ -5687,7 +5687,7 @@ GUIDE = [{'area': 'user-guide',
           '- [ ] Verify /health\n'
           '- [ ] Verify frontend access\n'
           '- [ ] Inspect app.log / celery.log',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/backup-restore/#disaster-recovery-checklist'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/backup-restore/#disaster-recovery-checklist'},
  {'area': 'operations',
   'page': 'Backup and Restore',
   'title': 'Production Notes',
@@ -5698,17 +5698,17 @@ GUIDE = [{'area': 'user-guide',
           'Version discipline:\n'
           'Keep backup timestamps and version labels (API version, frontend bundle version, schema revision if '
           'relevant) to simplify rollback and incident response.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/backup-restore/#production-notes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/backup-restore/#production-notes'},
  {'area': 'operations',
   'page': 'Backup and Restore',
   'title': 'Navigation',
   'text': 'Next: Logs and PID Files →',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/backup-restore/#navigation'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/backup-restore/#navigation'},
  {'area': 'operations',
   'page': 'Logs and PID Files',
   'title': 'Log Location',
   'text': 'Runtime logs are stored under:\n\ntext\nSCIPIONHOME/logs/',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/logs-and-pids/#log-location'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/logs-and-pids/#log-location'},
  {'area': 'operations',
   'page': 'Logs and PID Files',
   'title': 'Typical Log Files',
@@ -5727,7 +5727,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'First place to look:\n'
           'If the UI or API appears healthy but tasks fail silently, check celery.log early.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/logs-and-pids/#typical-log-files'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/logs-and-pids/#typical-log-files'},
  {'area': 'operations',
   'page': 'Logs and PID Files',
   'title': 'Viewing Logs',
@@ -5739,7 +5739,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'tail -f scipionhome/logs/app.log\n'
           'tail -f scipionhome/logs/celery.log',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/logs-and-pids/#viewing-logs'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/logs-and-pids/#viewing-logs'},
  {'area': 'operations',
   'page': 'Logs and PID Files',
   'title': 'PID Files',
@@ -5756,7 +5756,7 @@ GUIDE = [{'area': 'user-guide',
           '└── worker.pid\n'
           '\n'
           'PID files help stop, restart, and inspect runtime services safely.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/logs-and-pids/#pid-files'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/logs-and-pids/#pid-files'},
  {'area': 'operations',
   'page': 'Logs and PID Files',
   'title': 'Common pitfall: stale PID files',
@@ -5769,7 +5769,7 @@ GUIDE = [{'area': 'user-guide',
           '- stop cannot act on the recorded PID\n'
           '\n'
           'Always verify the process state before assuming the PID file is trustworthy.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/logs-and-pids/#common-pitfall-stale-pid-files'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/logs-and-pids/#common-pitfall-stale-pid-files'},
  {'area': 'operations',
   'page': 'Logs and PID Files',
   'title': 'How to use logs well',
@@ -5781,7 +5781,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'This usually helps you decide whether the failure belongs to request handling, background execution, or '
           'environment state.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/logs-and-pids/#how-to-use-logs-well'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/logs-and-pids/#how-to-use-logs-well'},
  {'area': 'operations',
   'page': 'Logs and PID Files',
   'title': 'Quick Ops Checklist',
@@ -5790,7 +5790,7 @@ GUIDE = [{'area': 'user-guide',
           '- [ ] celery.log updates during task execution\n'
           '- [ ] .run/ PID files match live processes\n'
           '- [ ] logs are reviewed regularly in production',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/logs-and-pids/#quick-ops-checklist'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/logs-and-pids/#quick-ops-checklist'},
  {'area': 'operations',
   'page': 'Logs and PID Files',
   'title': 'Current Split-Worker Logs and PIDs',
@@ -5832,7 +5832,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'This separation is useful when API requests work correctly but only plugin tasks or protocol executions '
           'are failing.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/logs-and-pids/#current-split-worker-logs-and-pids'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/logs-and-pids/#current-split-worker-logs-and-pids'},
  {'area': 'operations',
   'page': 'Logs and PID Files',
   'title': 'Compute nodes',
@@ -5844,7 +5844,7 @@ GUIDE = [{'area': 'user-guide',
           'SCIPIONHOME/logs/nodes/ /celery-protocols.log\n'
           '\n'
           "is the machine's short host name. Run scipionapi logs and scipionapi status on the node to see its own.",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/logs-and-pids/#compute-nodes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/logs-and-pids/#compute-nodes'},
  {'area': 'operations',
   'page': 'Security Notes',
   'title': 'Security Priorities (At a Glance)',
@@ -5854,7 +5854,7 @@ GUIDE = [{'area': 'user-guide',
           '- Keep PostgreSQL and Valkey non-public\n'
           '- Enforce proper file permissions\n'
           '- Monitor logs and automate backups',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/security/#security-priorities-at-a-glance'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/security/#security-priorities-at-a-glance'},
  {'area': 'operations',
   'page': 'Security Notes',
   'title': '1. Use HTTPS',
@@ -5873,7 +5873,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Why HTTPS is mandatory:\n'
           'HTTPS protects credentials, tokens, and session traffic from interception.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/security/#1-use-https'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/security/#1-use-https'},
  {'area': 'operations',
   'page': 'Security Notes',
   'title': '2. Protect `SECRET_KEY`',
@@ -5893,7 +5893,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Compromise response:\n'
           'If SECRETKEY is exposed, rotate it and assume existing tokens may be untrusted.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/security/#2-protect-secret_key'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/security/#2-protect-secret_key'},
  {'area': 'operations',
   'page': 'Security Notes',
   'title': '3. Restrict CORS',
@@ -5908,7 +5908,7 @@ GUIDE = [{'area': 'user-guide',
           'alloworigins=["https://yourdomain.com"]\n'
           '\n'
           'If you use separate frontend/API hosts, include only the required frontend origins.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/security/#3-restrict-cors'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/security/#3-restrict-cors'},
  {'area': 'operations',
   'page': 'Security Notes',
   'title': '4. Database Security (PostgreSQL)',
@@ -5922,7 +5922,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Defense in depth:\n'
           'Even if PostgreSQL requires credentials, network exposure should still be minimized.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/security/#4-database-security-postgresql'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/security/#4-database-security-postgresql'},
  {'area': 'operations',
   'page': 'Security Notes',
   'title': '5. Valkey Security',
@@ -5935,7 +5935,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'High-risk exposure:\n'
           'Public Valkey exposure is a common operational mistake and can lead to severe compromise.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/security/#5-valkey-security'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/security/#5-valkey-security'},
  {'area': 'operations',
   'page': 'Security Notes',
   'title': '6. Firewall Configuration',
@@ -5957,7 +5957,7 @@ GUIDE = [{'area': 'user-guide',
           '- opens the ports in ufw only for that network.\n'
           '\n'
           'Keep that network as small as possible and never use one reachable from outside.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/security/#6-firewall-configuration'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/security/#6-firewall-configuration'},
  {'area': 'operations',
   'page': 'Security Notes',
   'title': '7. JWT Security Practices',
@@ -5969,7 +5969,7 @@ GUIDE = [{'area': 'user-guide',
           '- Use short-lived access tokens\n'
           '- Consider refresh-token strategy\n'
           '- Invalidate access when users are disabled or permissions change (application-policy dependent)',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/security/#7-jwt-security-practices'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/security/#7-jwt-security-practices'},
  {'area': 'operations',
   'page': 'Security Notes',
   'title': '8. File Permissions',
@@ -5987,7 +5987,7 @@ GUIDE = [{'area': 'user-guide',
           'Optional ownership fix:\n'
           '\n'
           'chown -R youruser:yourgroup scipionhome',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/security/#8-file-permissions'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/security/#8-file-permissions'},
  {'area': 'operations',
   'page': 'Security Notes',
   'title': '9. Production Hardening Checklist',
@@ -6000,7 +6000,7 @@ GUIDE = [{'area': 'user-guide',
           '- [ ] Runtime permissions hardened (.env, SCIPIONHOME)\n'
           '- [ ] Logs monitored\n'
           '- [ ] Backups automated and tested',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/security/#9-production-hardening-checklist'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/security/#9-production-hardening-checklist'},
  {'area': 'operations',
   'page': 'Security Notes',
   'title': '10. Security Model Summary',
@@ -6014,12 +6014,12 @@ GUIDE = [{'area': 'user-guide',
           'Operational reality:\n'
           'Security is not a one-time setup. Revisit your configuration after upgrades, topology changes, or new '
           'public exposure.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/security/#10-security-model-summary'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/security/#10-security-model-summary'},
  {'area': 'operations',
   'page': 'Security Notes',
   'title': 'Navigation',
   'text': '← Previous: Logs and PID Files',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/operations/security/#navigation'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/operations/security/#navigation'},
  {'area': 'cli',
   'page': '`bootstrap` Command',
   'title': 'What `bootstrap` does *not* do',
@@ -6029,12 +6029,12 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Scope:\n'
           'bootstrap focuses only on preparing the Python execution environment.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/bootstrap/#what-bootstrap-does-not-do'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/bootstrap/#what-bootstrap-does-not-do'},
  {'area': 'cli',
   'page': '`bootstrap` Command',
   'title': 'Usage',
   'text': './scripts/scipionapi bootstrap',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/bootstrap/#usage'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/bootstrap/#usage'},
  {'area': 'cli',
   'page': '`bootstrap` Command',
   'title': 'What It Does',
@@ -6047,7 +6047,7 @@ GUIDE = [{'area': 'user-guide',
           '4. Upgrades pip\n'
           '5. Installs dependencies from requirements.txt\n'
           '6. Installs the package in editable mode (pip install -e .)',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/bootstrap/#what-it-does'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/bootstrap/#what-it-does'},
  {'area': 'cli',
   'page': '`bootstrap` Command',
   'title': 'Default Environment Name',
@@ -6057,7 +6057,7 @@ GUIDE = [{'area': 'user-guide',
           'scipion4Web\n'
           '\n'
           'This may be overridden in advanced setups (wrapper/env config, depending on version/workflow).',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/bootstrap/#default-environment-name'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/bootstrap/#default-environment-name'},
  {'area': 'cli',
   'page': '`bootstrap` Command',
   'title': 'When to Use `bootstrap`',
@@ -6077,7 +6077,7 @@ GUIDE = [{'area': 'user-guide',
           'One-shot alternative\n'
           '\n'
           './scripts/scipionapi provision --user "admin" --email "admin@example.com"',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/bootstrap/#when-to-use-bootstrap'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/bootstrap/#when-to-use-bootstrap'},
  {'area': 'cli',
   'page': '`bootstrap` Command',
   'title': 'Idempotent Behavior',
@@ -6087,12 +6087,12 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           '- Does not recreate the environment if it already exists\n'
           '- Reinstalls or refreshes dependencies if needed',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/bootstrap/#idempotent-behavior'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/bootstrap/#idempotent-behavior'},
  {'area': 'cli',
   'page': '`bootstrap` Command',
   'title': 'Example',
   'text': './scripts/scipionapi bootstrap\n\nAfter completion:\n\nconda activate scipion4Web\nscipionapi --help',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/bootstrap/#example'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/bootstrap/#example'},
  {'area': 'cli',
   'page': '`bootstrap` Command',
   'title': 'Troubleshooting',
@@ -6110,7 +6110,7 @@ GUIDE = [{'area': 'user-guide',
           'Dependency installation errors:\n'
           'Re-run bootstrap and inspect terminal output. If the problem persists, verify Conda/Python compatibility '
           'and network access for package downloads.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/bootstrap/#troubleshooting'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/bootstrap/#troubleshooting'},
  {'area': 'cli',
   'page': '`bootstrap` Command',
   'title': 'Next Step',
@@ -6121,12 +6121,12 @@ GUIDE = [{'area': 'user-guide',
           'Or use the one-shot alternative:\n'
           '\n'
           './scripts/scipionapi provision --user "admin" --email "admin@example.com"',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/bootstrap/#next-step'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/bootstrap/#next-step'},
  {'area': 'cli',
   'page': '`bootstrap` Command',
   'title': 'Navigation',
   'text': '← Previous: CLI Reference Overview\n\nNext: install →',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/bootstrap/#navigation'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/bootstrap/#navigation'},
  {'area': 'cli',
   'page': '`doctor` Command',
   'title': 'Usage',
@@ -6146,7 +6146,7 @@ GUIDE = [{'area': 'user-guide',
           'You can combine both options:\n'
           '\n'
           './scripts/scipionapi doctor --quick --strict',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/doctor/#usage'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/doctor/#usage'},
  {'area': 'cli',
   'page': '`doctor` Command',
   'title': 'What It Checks',
@@ -6168,7 +6168,7 @@ GUIDE = [{'area': 'user-guide',
           '- integrated Web bundle layout when SERVEWEB=1\n'
           '- Alembic current revision in full mode\n'
           '- multi-node deployment readiness (see below)',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/doctor/#what-it-checks'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/doctor/#what-it-checks'},
  {'area': 'cli',
   'page': '`doctor` Command',
   'title': 'Multi-Node Deployment Checks',
@@ -6205,7 +6205,7 @@ GUIDE = [{'area': 'user-guide',
           'Unset SCIPIONAPIDEPLOYMENTMODE is safe:\n'
           'Leaving the variable unset (or set to single-node) preserves the original behavior exactly: loopback '
           'broker/database URLs and a local filesystem for PROJECTSPATH remain informational WARNs, never FAILs.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/doctor/#multi-node-deployment-checks'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/doctor/#multi-node-deployment-checks'},
  {'area': 'cli',
   'page': '`doctor` Command',
   'title': 'When to Use It',
@@ -6225,7 +6225,7 @@ GUIDE = [{'area': 'user-guide',
           'Run it in automation or installer tests:\n'
           '\n'
           './scripts/scipionapi doctor --quick --strict',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/doctor/#when-to-use-it'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/doctor/#when-to-use-it'},
  {'area': 'cli',
   'page': '`doctor` Command',
   'title': 'Understanding Results',
@@ -6237,7 +6237,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'A common pre-install result is a warning about the missing .env file. That is expected before running '
           'install or provision.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/doctor/#understanding-results'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/doctor/#understanding-results'},
  {'area': 'cli',
   'page': '`doctor` Command',
   'title': 'Typical Issues Revealed by `doctor`',
@@ -6254,12 +6254,12 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'API TCP check failed:\n'
           'The services may not be running yet. Try ./scripts/scipionapi start and then run doctor again.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/doctor/#typical-issues-revealed-by-doctor'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/doctor/#typical-issues-revealed-by-doctor'},
  {'area': 'cli',
   'page': '`doctor` Command',
   'title': 'Navigation',
   'text': '← Previous: provision\n\nNext: runtime commands →',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/doctor/#navigation'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/doctor/#navigation'},
  {'area': 'cli',
   'page': '`install` Command',
   'title': 'Usage',
@@ -6283,7 +6283,7 @@ GUIDE = [{'area': 'user-guide',
           'Password safety:\n'
           '--pass and --password remain available for compatibility, but hidden input or --password-env is '
           'preferred.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/install/#usage'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/install/#usage'},
  {'area': 'cli',
   'page': '`install` Command',
   'title': 'Mental model',
@@ -6300,7 +6300,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'provision combines those layers for convenience, and the guided install.sh adds host/release/download '
           'handling above provision.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/install/#mental-model'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/install/#mental-model'},
  {'area': 'cli',
   'page': '`install` Command',
   'title': 'What it does',
@@ -6316,7 +6316,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'The administrator password is used for bootstrap/update of the account; it should not be treated as a '
           'persistent plaintext runtime setting.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/install/#what-it-does'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/install/#what-it-does'},
  {'area': 'cli',
   'page': '`install` Command',
   'title': 'Port behavior',
@@ -6340,7 +6340,7 @@ GUIDE = [{'area': 'user-guide',
           "grep '^APIPORT=' scipionhome/.env\n"
           '\n'
           'Do not assume port 8080 for a newly configured installation.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/install/#port-behavior'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/install/#port-behavior'},
  {'area': 'cli',
   'page': '`install` Command',
   'title': 'Database creation behavior',
@@ -6358,7 +6358,7 @@ GUIDE = [{'area': 'user-guide',
           '- verify connectivity before applying installation/migrations\n'
           '\n'
           'Use the manual installation/configuration guidance for these advanced topologies.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/install/#database-creation-behavior'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/install/#database-creation-behavior'},
  {'area': 'cli',
   'page': '`install` Command',
   'title': 'What to do next',
@@ -6372,7 +6372,7 @@ GUIDE = [{'area': 'user-guide',
           'bash\n'
           'APIPORT="$(grep \'^APIPORT=\' scipionhome/.env | tail -n 1 | cut -d= -f2-)"\n'
           'curl "http://localhost:${APIPORT}/health"',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/install/#what-to-do-next'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/install/#what-to-do-next'},
  {'area': 'cli',
   'page': '`install` Command',
   'title': 'Re-running `install`',
@@ -6385,7 +6385,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'For an installed packaged release that needs a newer version, use update rather than treating the change '
           'as a fresh install.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/install/#re-running-install'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/install/#re-running-install'},
  {'area': 'cli',
   'page': '`install` Command',
   'title': 'Common issues',
@@ -6400,7 +6400,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Environment looks inconsistent:\n'
           'Run ./scripts/scipionapi doctor to inspect Conda, .env, PostgreSQL, Valkey, imports, and runtime state.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/install/#common-issues'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/install/#common-issues'},
  {'area': 'cli',
   'page': 'Several Machines (`multinode`, `node`)',
   'title': '`multinode enable`',
@@ -6438,7 +6438,7 @@ GUIDE = [{'area': 'user-guide',
           'network yourself.\n'
           '\n'
           'The changed files are copied first to scipionhome/multinode/backup- - /.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/multinode/#multinode-enable'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/multinode/#multinode-enable'},
  {'area': 'cli',
   'page': 'Several Machines (`multinode`, `node`)',
   'title': '`multinode compute`',
@@ -6460,7 +6460,7 @@ GUIDE = [{'area': 'user-guide',
           'Not when protocols go to SLURM:\n'
           "The main node's protocol worker is the one that submits SLURM jobs (sbatch) and follows them. Turn it off "
           'only when every protocol runs on compute nodes joined with node join.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/multinode/#multinode-compute'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/multinode/#multinode-compute'},
  {'area': 'cli',
   'page': 'Several Machines (`multinode`, `node`)',
   'title': '`node join`',
@@ -6498,7 +6498,7 @@ GUIDE = [{'area': 'user-guide',
           '3. It starts the protocol worker and waits until it answers.\n'
           '\n'
           "The node's name is its short host name (gpu-01.cnb.csic.es → gpu-01).",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/multinode/#node-join'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/multinode/#node-join'},
  {'area': 'cli',
   'page': 'Several Machines (`multinode`, `node`)',
   'title': '`node leave`',
@@ -6507,7 +6507,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           "Stops the node's worker and removes its profile. Its logs stay in scipionhome/logs/nodes/ /. The queue "
           'routes it made with --host stay too, as other nodes may use them.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/multinode/#node-leave'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/multinode/#node-leave'},
  {'area': 'cli',
   'page': 'Several Machines (`multinode`, `node`)',
   'title': '`node list`',
@@ -6516,7 +6516,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Shows the main node, every compute node with its queue and concurrency, whether its worker answers now, '
           "and any other worker answering (the main node's).",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/multinode/#node-list'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/multinode/#node-list'},
  {'area': 'cli',
   'page': 'Several Machines (`multinode`, `node`)',
   'title': 'How the other commands behave on a node',
@@ -6527,7 +6527,7 @@ GUIDE = [{'area': 'user-guide',
           "- PID files go to .run/nodes/ /, so they never mix with the main node's.\n"
           '- Logs go to scipionhome/logs/nodes/ /.\n'
           "- doctor reads the node's profile and checks the node.",
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/multinode/#how-the-other-commands-behave-on-a-node'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/multinode/#how-the-other-commands-behave-on-a-node'},
  {'area': 'cli',
   'page': '`provision` Command',
   'title': 'API-only usage',
@@ -6547,7 +6547,7 @@ GUIDE = [{'area': 'user-guide',
           '--user "admin" \\\n'
           '--email "admin@example.org" \\\n'
           '--password-env SCIPIONAPIADMINPASSWORD',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/provision/#api-only-usage'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/provision/#api-only-usage'},
  {'area': 'cli',
   'page': '`provision` Command',
   'title': 'Integrated API + Web usage',
@@ -6571,7 +6571,7 @@ GUIDE = [{'area': 'user-guide',
           'Password safety:\n'
           '--pass and --password are supported for compatibility, but hidden prompts or --password-env are preferred '
           'because command-line values can be exposed in shell history/process listings.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/provision/#integrated-api-web-usage'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/provision/#integrated-api-web-usage'},
  {'area': 'cli',
   'page': '`provision` Command',
   'title': 'Important options',
@@ -6592,7 +6592,7 @@ GUIDE = [{'area': 'user-guide',
           '| --scipion-core-packages | Space-separated Scipion core package list |\n'
           '\n'
           'Use ./scripts/scipionapi provision --help for the current complete option list.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/provision/#important-options'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/provision/#important-options'},
  {'area': 'cli',
   'page': '`provision` Command',
   'title': 'What it does',
@@ -6609,7 +6609,7 @@ GUIDE = [{'area': 'user-guide',
           '9. admin-user creation/update\n'
           '10. Web bundle deployment\n'
           '11. API and Celery startup',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/provision/#what-it-does'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/provision/#what-it-does'},
  {'area': 'cli',
   'page': '`provision` Command',
   'title': 'Port selection',
@@ -6630,7 +6630,7 @@ GUIDE = [{'area': 'user-guide',
           '--email admin@example.org \\\n'
           '--web-dist /path/to/ScipionWeb-vX.Y.Z-dist.zip \\\n'
           '--api-port 39080',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/provision/#port-selection'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/provision/#port-selection'},
  {'area': 'cli',
   'page': '`provision` Command',
   'title': 'Resulting URLs',
@@ -6650,7 +6650,7 @@ GUIDE = [{'area': 'user-guide',
           'text\n'
           'http://localhost: /\n'
           'http://localhost: /api/docs',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/provision/#resulting-urls'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/provision/#resulting-urls'},
  {'area': 'cli',
   'page': '`provision` Command',
   'title': 'Verification',
@@ -6666,7 +6666,7 @@ GUIDE = [{'area': 'user-guide',
           'bash\n'
           './scripts/scipionapi doctor\n'
           './scripts/scipionapi logs',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/provision/#verification'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/provision/#verification'},
  {'area': 'cli',
   'page': '`provision` Command',
   'title': 'Re-running `provision`',
@@ -6680,7 +6680,7 @@ GUIDE = [{'area': 'user-guide',
           '- existing port configuration is preserved unless changed intentionally\n'
           '\n'
           'For a normal version upgrade of an existing packaged installation, use update instead.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/provision/#re-running-provision'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/provision/#re-running-provision'},
  {'area': 'cli',
   'page': '`provision` Command',
   'title': 'When to use `provision` directly',
@@ -6695,7 +6695,7 @@ GUIDE = [{'area': 'user-guide',
           '- writing infrastructure automation\n'
           '\n'
           'For ordinary new installations, start with install.sh.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/provision/#when-to-use-provision-directly'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/provision/#when-to-use-provision-directly'},
  {'area': 'cli',
   'page': 'Release Builder and Publisher',
   'title': 'Default release build',
@@ -6727,7 +6727,7 @@ GUIDE = [{'area': 'user-guide',
           '--version is an assertion:\n'
           'The release version normally comes from ScipionAPI and ScipionWeb themselves. Passing --version vX.Y.Z '
           'asks the command to verify that both packages already declare that version; it does not override them.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/release/#default-release-build'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/release/#default-release-build'},
  {'area': 'cli',
   'page': 'Release Builder and Publisher',
   'title': 'Build and publish in one command',
@@ -6754,7 +6754,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'With --no-build, the paired ZIP files must already exist. --no-build is only valid together with '
           '--upload.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/release/#build-and-publish-in-one-command'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/release/#build-and-publish-in-one-command'},
  {'area': 'cli',
   'page': 'Release Builder and Publisher',
   'title': 'Always run a dry run first',
@@ -6778,7 +6778,7 @@ GUIDE = [{'area': 'user-guide',
           '- prints the resolved publication plan\n'
           '\n'
           'It does not upload or replace remote files.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/release/#always-run-a-dry-run-first'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/release/#always-run-a-dry-run-first'},
  {'area': 'cli',
   'page': 'Release Builder and Publisher',
   'title': 'Official defaults',
@@ -6807,7 +6807,7 @@ GUIDE = [{'area': 'user-guide',
           'SCIPIONWEBRELEASELOGIN\n'
           'SCIPIONWEBRELEASEREMOTEDIR\n'
           'SCIPIONWEBRELEASEBASEURL',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/release/#official-defaults'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/release/#official-defaults'},
  {'area': 'cli',
   'page': 'Release Builder and Publisher',
   'title': '`manifest.json` is automatic',
@@ -6829,7 +6829,7 @@ GUIDE = [{'area': 'user-guide',
           'text\n'
           'ScipionAPI-vX.Y.Z.zip\n'
           'ScipionWeb-vX.Y.Z-dist.zip',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/release/#manifestjson-is-automatic'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/release/#manifestjson-is-automatic'},
  {'area': 'cli',
   'page': 'Release Builder and Publisher',
   'title': 'Safe publication order',
@@ -6845,7 +6845,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Publishing manifest.json last is important: users should never see a newly advertised release until its '
           'downloadable artifacts are already available.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/release/#safe-publication-order'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/release/#safe-publication-order'},
  {'area': 'cli',
   'page': 'Release Builder and Publisher',
   'title': 'Existing versions are protected',
@@ -6860,7 +6860,7 @@ GUIDE = [{'area': 'user-guide',
           'Release already appears to be published (...). Use --force only when intentionally replacing it.\n'
           '\n'
           'This is a safety feature, not a publication failure.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/release/#existing-versions-are-protected'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/release/#existing-versions-are-protected'},
  {'area': 'cli',
   'page': 'Release Builder and Publisher',
   'title': 'Previewing an already-published version',
@@ -6878,7 +6878,7 @@ GUIDE = [{'area': 'user-guide',
           'Do not remove --dry-run casually:\n'
           '--force without --dry-run allows intentional replacement of an already-published version. Use it only '
           'when replacement is genuinely required.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/release/#previewing-an-already-published-version'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/release/#previewing-an-already-published-version'},
  {'area': 'cli',
   'page': 'Release Builder and Publisher',
   'title': 'Publishing without changing `latest`',
@@ -6895,7 +6895,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'This is useful for controlled publication or pre-release scenarios where the release should exist but '
           'should not yet become the default update target.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/release/#publishing-without-changing-latest'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/release/#publishing-without-changing-latest'},
  {'area': 'cli',
   'page': 'Release Builder and Publisher',
   'title': 'Non-interactive confirmation',
@@ -6911,7 +6911,7 @@ GUIDE = [{'area': 'user-guide',
           '--yes\n'
           '\n'
           'Use --yes only in release automation where the preceding validations are already trusted.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/release/#non-interactive-confirmation'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/release/#non-interactive-confirmation'},
  {'area': 'cli',
   'page': 'Release Builder and Publisher',
   'title': 'Custom artifact paths',
@@ -6923,7 +6923,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'The standard naming convention is strongly preferred because the installer, updater, server directory, '
           'and documentation all become easier to reason about.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/release/#custom-artifact-paths'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/release/#custom-artifact-paths'},
  {'area': 'cli',
   'page': 'Release Builder and Publisher',
   'title': 'Post-publication verification',
@@ -6942,7 +6942,7 @@ GUIDE = [{'area': 'user-guide',
           'install.sh\n'
           '\n'
           'are reachable from the public release endpoint.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/release/#post-publication-verification'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/release/#post-publication-verification'},
  {'area': 'cli',
   'page': 'Release Builder and Publisher',
   'title': 'Recommended maintainer workflow',
@@ -6967,7 +6967,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'That is the normal release path. Manual ZIP assembly and manual editing of the remote manifest should not '
           'be part of routine publication.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/release/#recommended-maintainer-workflow'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/release/#recommended-maintainer-workflow'},
  {'area': 'cli',
   'page': 'Runtime Commands (`start`, `stop`, `restart`, `status`, `logs`)',
   'title': 'Command Summary',
@@ -6978,7 +6978,7 @@ GUIDE = [{'area': 'user-guide',
           '| restart | Restart both services |\n'
           '| status | Show whether services are running |\n'
           '| logs | Tail runtime logs |',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/runtime/#command-summary'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/runtime/#command-summary'},
  {'area': 'cli',
   'page': 'Runtime Commands (`start`, `stop`, `restart`, `status`, `logs`)',
   'title': 'Recommended mental model',
@@ -6992,7 +6992,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'status tells you whether processes exist. logs and /health tell you whether the system is actually '
           'behaving well.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/runtime/#recommended-mental-model'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/runtime/#recommended-mental-model'},
  {'area': 'cli',
   'page': 'Runtime Commands (`start`, `stop`, `restart`, `status`, `logs`)',
   'title': '`start`',
@@ -7004,7 +7004,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           '- launches API and Celery as detached processes\n'
           '- creates PID files under .run/',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/runtime/#start'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/runtime/#start'},
  {'area': 'cli',
   'page': 'Runtime Commands (`start`, `stop`, `restart`, `status`, `logs`)',
   'title': '`stop`',
@@ -7016,7 +7016,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           '- reads PID files\n'
           '- terminates the running processes when possible',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/runtime/#stop'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/runtime/#stop'},
  {'area': 'cli',
   'page': 'Runtime Commands (`start`, `stop`, `restart`, `status`, `logs`)',
   'title': '`restart`',
@@ -7030,7 +7030,7 @@ GUIDE = [{'area': 'user-guide',
           '- dependency or runtime updates\n'
           '- integrated Web asset redeployments\n'
           '- transient failures',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/runtime/#restart'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/runtime/#restart'},
  {'area': 'cli',
   'page': 'Runtime Commands (`start`, `stop`, `restart`, `status`, `logs`)',
   'title': '`status`',
@@ -7040,7 +7040,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Process state vs health:\n'
           'status confirms process state, but not necessarily application health. Also check logs and /health.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/runtime/#status'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/runtime/#status'},
  {'area': 'cli',
   'page': 'Runtime Commands (`start`, `stop`, `restart`, `status`, `logs`)',
   'title': '`logs`',
@@ -7049,7 +7049,7 @@ GUIDE = [{'area': 'user-guide',
           './scripts/scipionapi logs\n'
           '\n'
           'This typically shows the API log and the worker log together.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/runtime/#logs'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/runtime/#logs'},
  {'area': 'cli',
   'page': 'Runtime Commands (`start`, `stop`, `restart`, `status`, `logs`)',
   'title': '`--role` (per-node service selection)',
@@ -7075,7 +7075,7 @@ GUIDE = [{'area': 'user-guide',
           'processes are managed together.\n'
           '\n'
           'An unrecognized role is rejected immediately with a clear error rather than silently falling back to all.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/runtime/#role-per-node-service-selection'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/runtime/#role-per-node-service-selection'},
  {'area': 'cli',
   'page': 'Runtime Commands (`start`, `stop`, `restart`, `status`, `logs`)',
   'title': '`--queue` (custom Celery queue name)',
@@ -7104,7 +7104,7 @@ GUIDE = [{'area': 'user-guide',
           "On a machine that joined with node join (or install.sh --join), the node's profile sets the role, the "
           'queue and the concurrency. There, plain start, stop, restart, status and logs act on its protocol worker '
           'only, and its PID files and logs are kept apart. ➡️ Several Machines (multinode, node)',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/runtime/#queue-custom-celery-queue-name'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/runtime/#queue-custom-celery-queue-name'},
  {'area': 'cli',
   'page': 'Runtime Commands (`start`, `stop`, `restart`, `status`, `logs`)',
   'title': 'Common issues',
@@ -7119,7 +7119,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'No logs shown:\n'
           'Confirm the configured logs path exists and the runtime user has write permissions.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/runtime/#common-issues'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/runtime/#common-issues'},
  {'area': 'cli',
   'page': 'Runtime Commands (`start`, `stop`, `restart`, `status`, `logs`)',
   'title': 'Current Runtime Worker Topology',
@@ -7147,7 +7147,7 @@ GUIDE = [{'area': 'user-guide',
           'On a single node, all three processes normally run together (--role all, the default). On a multi-node '
           'deployment, each node manages only the subset relevant to it — for example a compute node running only '
           '--role protocols, optionally with its own --queue — while the master runs --role api and --role plugins.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/runtime/#current-runtime-worker-topology'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/runtime/#current-runtime-worker-topology'},
  {'area': 'cli',
   'page': 'Uninstall',
   'title': 'Preview the cleanup plan',
@@ -7161,7 +7161,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'bash\n'
           '/path/to/scipionweb/scripts/scipionapi uninstall --full --dry-run',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/uninstall/#preview-the-cleanup-plan'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/uninstall/#preview-the-cleanup-plan'},
  {'area': 'cli',
   'page': 'Uninstall',
   'title': 'Regular uninstall',
@@ -7186,7 +7186,7 @@ GUIDE = [{'area': 'user-guide',
           './scripts/scipionapi uninstall\n'
           '\n'
           'The command asks for confirmation unless --yes/-y or --dry-run is used.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/uninstall/#regular-uninstall'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/uninstall/#regular-uninstall'},
  {'area': 'cli',
   'page': 'Uninstall',
   'title': 'Full uninstall for guided installations',
@@ -7216,7 +7216,7 @@ GUIDE = [{'area': 'user-guide',
           '- SCIPIONHOME\n'
           '- the ScipionWeb Conda environment\n'
           '- the installation root itself',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/uninstall/#full-uninstall-for-guided-installations'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/uninstall/#full-uninstall-for-guided-installations'},
  {'area': 'cli',
   'page': 'Uninstall',
   'title': 'Full uninstall safety checks',
@@ -7236,7 +7236,7 @@ GUIDE = [{'area': 'user-guide',
           'The root is validated again before the final directory removal.\n'
           '\n'
           'These checks are intentional safeguards against deleting an unrelated directory.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/uninstall/#full-uninstall-safety-checks'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/uninstall/#full-uninstall-safety-checks'},
  {'area': 'cli',
   'page': 'Uninstall',
   'title': 'Why `--full` cannot keep selected resources',
@@ -7248,7 +7248,7 @@ GUIDE = [{'area': 'user-guide',
           '--keep-web-dist\n'
           '\n'
           'If you need to preserve selected resources, use the regular uninstall mode instead.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/uninstall/#why---full-cannot-keep-selected-resources'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/uninstall/#why---full-cannot-keep-selected-resources'},
  {'area': 'cli',
   'page': 'Uninstall',
   'title': 'Older packaged installations',
@@ -7272,7 +7272,7 @@ GUIDE = [{'area': 'user-guide',
           'Git checkouts are not legacy packaged installs:\n'
           '--full --legacy-install explicitly refuses Git checkouts. For a development repository, use regular '
           'uninstall and remove the repository manually only if that is actually intended.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/uninstall/#older-packaged-installations'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/uninstall/#older-packaged-installations'},
  {'area': 'cli',
   'page': 'Uninstall',
   'title': 'Non-interactive cleanup',
@@ -7287,7 +7287,7 @@ GUIDE = [{'area': 'user-guide',
           '/path/to/scipionweb/scripts/scipionapi uninstall --full --yes\n'
           '\n'
           'Use --yes only after the target and cleanup plan have already been reviewed.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/uninstall/#non-interactive-cleanup'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/uninstall/#non-interactive-cleanup'},
  {'area': 'cli',
   'page': 'Uninstall',
   'title': 'Recommended removal workflow',
@@ -7301,7 +7301,7 @@ GUIDE = [{'area': 'user-guide',
           '/path/to/scipionweb/scripts/scipionapi uninstall --full\n'
           '\n'
           'For shared or important deployments, back up anything that must be retained before running full removal.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/uninstall/#recommended-removal-workflow'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/uninstall/#recommended-removal-workflow'},
  {'area': 'cli',
   'page': 'update',
   'title': 'Purpose',
@@ -7321,7 +7321,7 @@ GUIDE = [{'area': 'user-guide',
           '- run database migrations\n'
           '- deploy Web assets in integrated mode\n'
           '- restart services',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#purpose'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#purpose'},
  {'area': 'cli',
   'page': 'update',
   'title': 'Default update',
@@ -7340,7 +7340,7 @@ GUIDE = [{'area': 'user-guide',
           'text\n'
           'ScipionAPI-vX.Y.Z.zip\n'
           'ScipionWeb-vX.Y.Z-dist.zip',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#default-update'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#default-update'},
  {'area': 'cli',
   'page': 'update',
   'title': 'Dry run',
@@ -7350,7 +7350,7 @@ GUIDE = [{'area': 'user-guide',
           './scripts/scipionapi update --dry-run\n'
           '\n'
           'Use this before updating a production or shared instance.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#dry-run'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#dry-run'},
  {'area': 'cli',
   'page': 'update',
   'title': 'Specific version',
@@ -7361,7 +7361,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'This is useful when you want to pin the deployment to a known release instead of automatically using '
           'latest.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#specific-version'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#specific-version'},
  {'area': 'cli',
   'page': 'update',
   'title': 'Force reinstall',
@@ -7372,7 +7372,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'This can be useful when validating release packages, repairing a partial update, or redeploying the Web '
           'bundle from the same release.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#force-reinstall'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#force-reinstall'},
  {'area': 'cli',
   'page': 'update',
   'title': 'API-only or Web-only updates',
@@ -7384,7 +7384,7 @@ GUIDE = [{'area': 'user-guide',
           './scripts/scipionapi update --web-only\n'
           '\n'
           'Use these options carefully. A mismatched API/Web pair may load but still behave incorrectly.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#api-only-or-web-only-updates'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#api-only-or-web-only-updates'},
  {'area': 'cli',
   'page': 'update',
   'title': 'Do not restart automatically',
@@ -7395,7 +7395,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'This is useful if you want to inspect files, logs, or migrations before bringing the instance back '
           'online.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#do-not-restart-automatically'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#do-not-restart-automatically'},
  {'area': 'cli',
   'page': 'update',
   'title': 'Release source',
@@ -7410,7 +7410,7 @@ GUIDE = [{'area': 'user-guide',
           'SCIPIONAPIUPDATEBASEURL=https://scipion.cnb.csic.es/downloads/scipion/scipionWeb/\n'
           '\n'
           'This is useful for mirrors, staging release directories, or private deployments.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#release-source'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#release-source'},
  {'area': 'cli',
   'page': 'update',
   'title': 'Manifest contract',
@@ -7437,7 +7437,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'The manifest should be cumulative. When publishing v4.0.1, keep previous releases such as v4.0.0 in the '
           'releases object.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#manifest-contract'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#manifest-contract'},
  {'area': 'cli',
   'page': 'update',
   'title': 'Generated release manifest',
@@ -7457,7 +7457,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'If manifest.json already exists, the script preserves previous releases and adds or replaces the selected '
           'version.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#generated-release-manifest'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#generated-release-manifest'},
  {'area': 'cli',
   'page': 'update',
   'title': 'Publication order',
@@ -7471,7 +7471,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Uploading manifest.json last prevents users from seeing a latest version whose ZIP files are not yet '
           'available.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#publication-order'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#publication-order'},
  {'area': 'cli',
   'page': 'update',
   'title': 'Example production flow',
@@ -7488,7 +7488,7 @@ GUIDE = [{'area': 'user-guide',
           '- project list\n'
           '- project loading\n'
           '- one basic workflow or protocol action',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#example-production-flow'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#example-production-flow'},
  {'area': 'cli',
   'page': 'update',
   'title': 'Related endpoints',
@@ -7499,12 +7499,12 @@ GUIDE = [{'area': 'user-guide',
           'GET /api/system/update-check\n'
           '\n'
           'These endpoints are informational. They do not run the update automatically.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#related-endpoints'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#related-endpoints'},
  {'area': 'cli',
   'page': 'update',
   'title': 'Related pages',
   'text': '- Upgrade Guide\n- Runtime Commands\n- Backup and Restore\n- Release Checklist',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/cli/update/#related-pages'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/cli/update/#related-pages'},
  {'area': 'support',
   'page': 'Ask a Question',
   'title': 'Best support channel',
@@ -7517,7 +7517,7 @@ GUIDE = [{'area': 'user-guide',
           '- keep the conversation open\n'
           '- get feedback before opening a bug report\n'
           '- help future users who hit the same issue',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/ask-a-question/#best-support-channel'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/ask-a-question/#best-support-channel'},
  {'area': 'support',
   'page': 'Ask a Question',
   'title': 'Good questions usually include',
@@ -7529,7 +7529,7 @@ GUIDE = [{'area': 'user-guide',
           '- what actually happened\n'
           '- any visible error message\n'
           '- any relevant log excerpt or screenshot',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/ask-a-question/#good-questions-usually-include'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/ask-a-question/#good-questions-usually-include'},
  {'area': 'support',
   'page': 'Ask a Question',
   'title': 'Before asking',
@@ -7539,7 +7539,7 @@ GUIDE = [{'area': 'user-guide',
           '- Backend Troubleshooting\n'
           '- Known Issues and Workarounds\n'
           '- ScipionWeb issue list',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/ask-a-question/#before-asking'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/ask-a-question/#before-asking'},
  {'area': 'support',
   'page': 'Ask a Question',
   'title': 'Question template you can copy',
@@ -7557,13 +7557,13 @@ GUIDE = [{'area': 'user-guide',
           'Error message or logs:\n'
           '\n'
           'What I already checked:',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/ask-a-question/#question-template-you-can-copy'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/ask-a-question/#question-template-you-can-copy'},
  {'area': 'support',
   'page': 'Ask a Question',
   'title': 'When not to use this path',
   'text': 'If the behavior is clearly reproducible and you already have solid reproduction steps, use Report a Bug '
           'instead.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/ask-a-question/#when-not-to-use-this-path'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/ask-a-question/#when-not-to-use-this-path'},
  {'area': 'support',
   'page': 'Known Issues and Workarounds',
   'title': 'Celery tasks remain in `PENDING`',
@@ -7597,7 +7597,7 @@ GUIDE = [{'area': 'user-guide',
           'consistent:\n'
           '\n'
           './scripts/scipionapi restart',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/known-issues/#celery-tasks-remain-in-pending'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/known-issues/#celery-tasks-remain-in-pending'},
  {'area': 'support',
   'page': 'Known Issues and Workarounds',
   'title': 'Valkey broker reports no nodes replied within time constraint',
@@ -7624,7 +7624,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'sudo systemctl restart valkey-server\n'
           './scripts/scipionapi restart',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/known-issues/#valkey-broker-reports-no-nodes-replied-within-time-constraint'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/known-issues/#valkey-broker-reports-no-nodes-replied-within-time-constraint'},
  {'area': 'support',
   'page': 'Known Issues and Workarounds',
   'title': '`SCIPION_HOME` is not available in the worker',
@@ -7652,7 +7652,7 @@ GUIDE = [{'area': 'user-guide',
           'source:\n'
           '\n'
           './scripts/scipionapi restart',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/known-issues/#scipion_home-is-not-available-in-the-worker'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/known-issues/#scipion_home-is-not-available-in-the-worker'},
  {'area': 'support',
   'page': 'Known Issues and Workarounds',
   'title': '`ImportError`: `pyworkflow.project.manager` not found',
@@ -7679,7 +7679,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'conda activate scipion4Web\n'
           './scripts/scipionapi restart',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/known-issues/#importerror-pyworkflowprojectmanager-not-found'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/known-issues/#importerror-pyworkflowprojectmanager-not-found'},
  {'area': 'support',
   'page': 'Known Issues and Workarounds',
   'title': 'Browser CORS errors between frontend and backend',
@@ -7705,7 +7705,7 @@ GUIDE = [{'area': 'user-guide',
           'Workaround\n'
           '\n'
           'Add the exact frontend origin to the backend CORS configuration and restart the API.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/known-issues/#browser-cors-errors-between-frontend-and-backend'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/known-issues/#browser-cors-errors-between-frontend-and-backend'},
  {'area': 'support',
   'page': 'Known Issues and Workarounds',
   'title': 'Alembic cannot locate a revision',
@@ -7735,7 +7735,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'For real deployments, do not edit migration history blindly. Back up the database first, inspect the '
           'missing revision, and decide whether a controlled stamp or migration repair is appropriate.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/known-issues/#alembic-cannot-locate-a-revision'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/known-issues/#alembic-cannot-locate-a-revision'},
  {'area': 'support',
   'page': 'Known Issues and Workarounds',
   'title': 'Port `8080` already in use',
@@ -7753,7 +7753,7 @@ GUIDE = [{'area': 'user-guide',
           'Stop the process using the port, or configure ScipionAPI to use a different API port.\n'
           '\n'
           'Use forceful termination only as a last resort after confirming the process is safe to stop.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/known-issues/#port-8080-already-in-use'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/known-issues/#port-8080-already-in-use'},
  {'area': 'support',
   'page': 'Known Issues and Workarounds',
   'title': 'When to add new entries',
@@ -7761,7 +7761,7 @@ GUIDE = [{'area': 'user-guide',
           'or GitHub discussions.\n'
           '\n'
           'A useful entry should include symptoms, likely causes, checks, and a workaround.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/known-issues/#when-to-add-new-entries'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/known-issues/#when-to-add-new-entries'},
  {'area': 'support',
   'page': 'Report a Bug',
   'title': 'Best support channel',
@@ -7775,7 +7775,7 @@ GUIDE = [{'area': 'user-guide',
           '- labels and prioritization\n'
           '- clear triage workflow\n'
           '- easier linking to fixes, commits, and releases',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/report-a-bug/#best-support-channel'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/report-a-bug/#best-support-channel'},
  {'area': 'support',
   'page': 'Report a Bug',
   'title': 'A strong bug report includes',
@@ -7785,7 +7785,7 @@ GUIDE = [{'area': 'user-guide',
           '- actual behavior\n'
           '- relevant logs, traceback, or screenshots\n'
           '- whether the problem is new or was working before',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/report-a-bug/#a-strong-bug-report-includes'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/report-a-bug/#a-strong-bug-report-includes'},
  {'area': 'support',
   'page': 'Report a Bug',
   'title': 'Before opening a bug report',
@@ -7801,7 +7801,7 @@ GUIDE = [{'area': 'user-guide',
           '- Ask a Question\n'
           '- Known Issues and Workarounds\n'
           '- ScipionWeb issue list',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/report-a-bug/#before-opening-a-bug-report'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/report-a-bug/#before-opening-a-bug-report'},
  {'area': 'support',
   'page': 'Report a Bug',
   'title': 'Bug report template you can copy',
@@ -7825,12 +7825,12 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'Regression?:\n'
           'Did this work before?',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/report-a-bug/#bug-report-template-you-can-copy'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/report-a-bug/#bug-report-template-you-can-copy'},
  {'area': 'support',
   'page': 'Report a Bug',
   'title': 'When not to use this path',
   'text': 'If you are still unsure whether the behavior is a bug at all, start with Ask a Question in Discussions.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/report-a-bug/#when-not-to-use-this-path'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/report-a-bug/#when-not-to-use-this-path'},
  {'area': 'support',
   'page': 'Suggest an Improvement',
   'title': 'Best support channel',
@@ -7845,7 +7845,7 @@ GUIDE = [{'area': 'user-guide',
           '- whether the proposal should later become a feature request issue\n'
           '\n'
           'When an improvement becomes concrete and actionable, it can then move into GitHub Issues.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/suggest-an-improvement/#best-support-channel'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/suggest-an-improvement/#best-support-channel'},
  {'area': 'support',
   'page': 'Suggest an Improvement',
   'title': 'Good improvement proposals usually explain',
@@ -7854,7 +7854,7 @@ GUIDE = [{'area': 'user-guide',
           '- what the current workaround is, if any\n'
           '- what better outcome you would like to achieve\n'
           '- whether the idea is about UX, performance, reliability, or functionality',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/suggest-an-improvement/#good-improvement-proposals-usually-explain'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/suggest-an-improvement/#good-improvement-proposals-usually-explain'},
  {'area': 'support',
   'page': 'Suggest an Improvement',
   'title': 'Improvement proposal template you can copy',
@@ -7871,9 +7871,9 @@ GUIDE = [{'area': 'user-guide',
           'Workaround today:\n'
           '\n'
           'Additional context:',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/suggest-an-improvement/#improvement-proposal-template-you-can-copy'},
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/suggest-an-improvement/#improvement-proposal-template-you-can-copy'},
  {'area': 'support',
   'page': 'Suggest an Improvement',
   'title': 'When to turn an idea into an issue',
   'text': 'Open a GitHub Issue when the proposal becomes specific enough to track as planned work.',
-  'url': 'https://fonsecareyna82.github.io/scipion-docs/support/suggest-an-improvement/#when-to-turn-an-idea-into-an-issue'}]
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/support/suggest-an-improvement/#when-to-turn-an-idea-into-an-issue'}]
