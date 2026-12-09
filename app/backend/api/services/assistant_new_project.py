@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.backend.api.services import assistant_templates as templates
 from app.backend.api.services.assistant_actions import ProposalError
 
 # What the user may call each kind of data, by import protocol
@@ -257,4 +258,84 @@ def addCard(projectId: int, projectLabel: str, data: Dict[str, Any], reason: str
     """The card of an import added to a project that exists (as the new project's one, with where it goes)."""
     shown = card(dict(data, name=projectLabel), reason)
     shown.update(action="addimport", projectId=int(projectId), launchable=bool(data.get("launchable")))
+    return shown
+
+
+# A new project with a workflow template ----------------------------------------------------------------------
+# What the card shows of the template's import as the template has it, when the user did not say it
+TEMPLATE_KEYS = (("filesPath", "Folder"), ("filesPattern", "Files")) + tuple(
+    (key, label) for key, label, _, _ in VALUES) + (("gainFile", "Gain"), ("dataStreaming", "In streaming"))
+
+
+def _shown(value: Any) -> str:
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return str(value)
+
+
+def workflowPlan(name: Any, template: Dict[str, Any], content: Any, data: Any, folder: Any, pattern: Any,
+                 given: Dict[str, Any], streaming: Optional[bool], gain: Any, canBrowseServer: bool,
+                 protocols: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """A new project with a template (content: as materialized), its import taking the folder, the files and the
+    values the user said; everything else as the template has it. Launched up to the template's first stops."""
+    name = projectName(name)
+    allSteps = templates.steps(content)
+    imports = [step for step in allSteps if step["className"].startswith("ProtImport") and not step["inputs"]]
+    chosen = resolveImport(data, protocols) if str(data or "").strip() else None
+    if chosen is not None:
+        imports = [step for step in imports if step["className"] == chosen["className"]]
+        if not imports:
+            raise ProposalError("The template imports no %s" % (chosen.get("label") or chosen["className"]))
+    said = (bool(str(folder or "").strip() or str(pattern or "").strip() or str(gain or "").strip())
+            or streaming is not None or any((given or {}).get(key) not in (None, "") for key, _, _, _ in VALUES))
+    step = imports[0] if len(imports) == 1 else None
+    if said and step is None:
+        if not imports:
+            raise ProposalError("The template has no import to take the folder or the values")
+        raise ProposalError("Say which data the folder and the values are for: the template imports %s" % ", ".join(
+            importStep["label"] or importStep["className"] for importStep in imports))
+    byId = {str(protocol.get("object.id")): protocol for protocol in templates.protocolsOf(content)}
+    planned: Dict[str, Any] = {"importClass": None, "values": {}, "files": None, "folder": None,
+                               "gainFile": None, "streaming": False, "missing": []}
+    overrides: Dict[str, Any] = {}
+    if step is not None:
+        help = chosen or next((item for item in protocols if item.get("className") == step["className"]), None)
+        if help is None:
+            raise ProposalError("The template's import %s is not installed" % step["className"])
+        own = byId.get(step["id"]) or {}
+        if said:
+            ownPattern = str(own.get("filesPattern") or "").strip()
+            try:
+                # The files as the template names them, else the usual ones of that data
+                planned = importPlan(help, folder, pattern or ownPattern, given, streaming, gain, canBrowseServer)
+            except ProposalError:
+                if pattern or not ownPattern or not str(folder or "").strip():
+                    raise
+                planned = importPlan(help, folder, "", given, streaming, gain, canBrowseServer)
+        else:
+            planned = dict(planned, importClass=help["className"], importTitle=help.get("label") or "")
+        planned["missing"] = []
+        overrides = {key: value for key, value in importProtocol(dict(planned, form=planned.get("form") or [])).items()
+                     if not key.startswith("object.") and key != "dataStreaming"}
+        if streaming is not None and "dataStreaming" in (planned.get("form") or []):
+            overrides["dataStreaming"] = bool(streaming)
+        planned["streaming"] = bool(overrides.get("dataStreaming", own.get("dataStreaming")))
+        kept = [{"name": key, "label": label, "value": _shown(own[key])} for key, label in TEMPLATE_KEYS
+                if key not in overrides and own.get(key) not in (None, "")
+                and not (key == "dataStreaming" and streaming is not None)]
+    else:
+        kept = []
+    stops = set(templates.defaultStops(templates.protocolsOf(content)))
+    steps = [{"id": item["id"], "className": item["className"], "label": item["label"], "keyStep": item["keyStep"],
+              "stop": item["id"] in stops} for item in allSteps][:templates.MAX_STEPS]
+    return dict(planned, name=name, templateId=str(template.get("id")), templateName=str(template.get("name") or ""),
+                importId=step["id"] if step else None, overrides=overrides, kept=kept, steps=steps,
+                streamingSaid=streaming)
+
+
+def workflowCard(data: Dict[str, Any], reason: str = "") -> Dict[str, Any]:
+    shown = card(data, reason)
+    shown["workflow"] = {"templateId": data["templateId"], "templateName": data["templateName"],
+                         "importId": data.get("importId"), "kept": data.get("kept") or [],
+                         "steps": data.get("steps") or [], "streaming": data.get("streamingSaid")}
     return shown

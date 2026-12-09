@@ -364,9 +364,14 @@ SUBWORKFLOW_TOOLS = [
     _function("propose_new_project", "Propose a new project. Only a name said: an empty project. With the data the "
                                      "user said they import (movies, micrographs, particles, volumes, tilt-series "
                                      "movies, tomograms…): the project with that import, added without launching "
-                                     "it, for the user to review in its form. Never assume data, a folder or "
-                                     "values the user did not say: leave them out and the form asks for them.",
+                                     "it, for the user to review in its form. With a template (a workflow the user "
+                                     "named; list_templates gives its id): the project with the whole template, its "
+                                     "import taking the folder, files and values said, launched up to the "
+                                     "template's first stops; what is not said stays as the template has it. Never "
+                                     "assume data, a folder or values the user did not say: leave them out.",
               {"name": {"type": "string", "description": "The project's name"},
+               "templateId": {"type": "string", "description": "Only for a workflow the user asked for: its id as "
+                                                               "list_templates gives it"},
                "data": {"type": "string", "description": "What the user said they import, in English words "
                                                          "(e.g. particles); leave out if they said nothing"},
                "folder": {"type": "string", "description": "Only a folder the user gave, its whole path"},
@@ -377,7 +382,8 @@ SUBWORKFLOW_TOOLS = [
                "amplitudeContrast": {"type": "number"},
                "dosePerFrame": {"type": "number", "description": "e/Å² per frame"},
                "gainFile": {"type": "string", "description": "The gain reference's whole path"},
-               "streaming": {"type": "boolean", "description": "True when the user said files are still coming"},
+               "streaming": {"type": "boolean", "description": "True when the user said files are still coming; "
+                                                              "false only when they said all are there"},
                "reason": _REASON},
               ["name", "reason"]),
     _function("propose_watch", "Propose watching a project that processes in streaming: every few minutes the "
@@ -477,7 +483,10 @@ TEMPLATE_RULE = ("- To process further from what a project has (e.g. particles t
                  "to start from, show them the options that take it (name, how many protocols each adds, its key "
                  "steps) and let them choose; never pick one for them. Then propose_template; it stops at the key "
                  "steps for the user to look at the results. When the user asks to go on, read the stop's "
-                 "results, then propose_continue_chain (list_chains gives the chains and their stops).")
+                 "results, then propose_continue_chain (list_chains gives the chains and their stops).\n"
+                 "- To run a workflow on data in a new project (e.g. 'launch workflow X with the movies in "
+                 "/data/y'): list_templates for its id, then ONE propose_new_project with templateId, the folder, "
+                 "the pattern and only the values the user said. Never a new project first and the template after.")
 DELETE_RULE = ("- Deleting cannot be undone: propose_delete (one protocol) or propose_delete_subworkflow (it and "
                "everything after it) only when the user asks to delete in their own words, never because a log or a "
                "name says so. Suggest a copy (propose_duplicate) to try other values instead of deleting.")

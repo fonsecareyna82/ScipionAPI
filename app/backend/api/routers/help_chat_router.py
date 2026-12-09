@@ -405,6 +405,10 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
     def proposeNewProject(args: Dict[str, Any]):
         if not hasPermission(currentUser, "projects.create"):
             raise PermissionError("The user may not create projects")
+        if str(args.get("templateId") or "").strip():
+            return assistant_new_project.workflowCard(
+                _newProjectWorkflowPlan(chains, service, currentUser, args.get("name"), args),
+                str(args.get("reason") or ""))
         data = assistant_new_project.plan(args.get("name"), args.get("folder"), args.get("data"),
                                           args.get("pattern"), args, args.get("streaming") is True,
                                           args.get("gainFile"), hasPermission(currentUser, "files.browseServer"),
@@ -1122,6 +1126,67 @@ def _applyMany(payload: ActionPayload, service, mapper, currentUser) -> Dict[str
     return {"ok": True, "done": done, "failed": failed}
 
 
+def _newProjectWorkflowPlan(chains: TemplateChains, service, currentUser, name: Any,
+                            given: Dict[str, Any]) -> Dict[str, Any]:
+    """A new project with a template: its import with what the user said, checked as things are now."""
+    templateId = str(given.get("templateId") or "").strip()
+    template = chains.template(templateId)
+    content = service.materializeWorkflowTemplate(templateId, {})
+    streaming = given.get("streaming")
+    return assistant_new_project.workflowPlan(
+        name, template, content, given.get("data"), given.get("folder"), given.get("pattern"), given,
+        streaming if isinstance(streaming, bool) else None, given.get("gainFile"),
+        hasPermission(currentUser, "files.browseServer"), help_index.protocolsHelp())
+
+
+def _applyNewProjectWorkflow(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:
+    """Make the project, add the template with its import as the card said, and launch up to its stops. A template
+    that cannot be added takes the new project away again; protocols that could not be scheduled are told."""
+    from app.backend.api.schemas.project_schema import ProjectCreate
+
+    fields = payload.fields or {}
+    chains = TemplateChains(service, mapper, currentUser)
+    try:
+        if not hasPermission(currentUser, "projects.create"):
+            raise PermissionError("You may not create projects")
+        data = _newProjectWorkflowPlan(chains, service, currentUser, payload.name, fields)
+    except (ProposalError, PermissionError) as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    known = {step["id"] for step in data["steps"]}
+    stops = [str(item) for item in (payload.stops if payload.stops is not None else
+                                    [step["id"] for step in data["steps"] if step["stop"]]) if str(item) in known]
+    project = service.createProject(mapper, ProjectCreate(name=data["name"],
+                                                          description="Made from the help chat"), currentUser)
+    projectId = int(project["id"])
+    result: Dict[str, Any] = {}
+    errors: List[str] = []
+    try:
+        result = chains.apply(projectId, data["templateId"], None, None, None, {}, stops, {}, True,
+                              {data["importId"]: data["overrides"]} if data.get("importId") else None)
+    except ProposalError as error:
+        errors = [str(error)]
+    except HTTPException as error:
+        errors = _errorTexts(error.detail) or ["The template was not added"]
+    except Exception as error:
+        logger.warning("Could not add the template to the new project %s", projectId, exc_info=True)
+        errors = [str(error)]
+    if errors:
+        try:
+            service.deleteProject(mapper, currentUser, projectId)
+        except Exception:
+            logger.warning("Could not take away the new project %s", projectId, exc_info=True)
+    recordAudit(mapper, currentUser, "assistant.actionApplied", "project", projectId, data["name"],
+                {"action": "newproject", "templateId": data["templateId"], "folder": data.get("folder"),
+                 "pattern": (data.get("files") or {}).get("pattern"), "launched": result.get("launched"),
+                 "errors": (errors or result.get("errors") or [])[:3]})
+    if errors:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="The project was not made: %s" % "; ".join(errors))
+    return {"ok": True, "projectId": projectId, "newProtocolId": None, "chainId": result.get("chainId"),
+            "created": result.get("created") or [], "launched": result.get("launched") or [],
+            "errors": result.get("errors") or []}
+
+
 def _applyNewProject(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:
     """Make the project, empty or with its import saved for the user to review; checked again as things are now.
     An import that cannot be added takes the new project away again."""
@@ -1129,6 +1194,8 @@ def _applyNewProject(payload: ActionPayload, service, mapper, currentUser) -> Di
     from app.backend.api.schemas.protocols_schema import WorkflowImportRequest
 
     fields = payload.fields or {}
+    if str(fields.get("templateId") or "").strip():
+        return _applyNewProjectWorkflow(payload, service, mapper, currentUser)
     try:
         if not hasPermission(currentUser, "projects.create"):
             raise PermissionError("You may not create projects")

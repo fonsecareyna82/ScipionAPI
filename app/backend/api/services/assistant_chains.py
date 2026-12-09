@@ -166,7 +166,10 @@ class TemplateChains:
 
     def apply(self, projectId: int, templateId: str, fromProtocolId: Optional[str], fromOutput: Optional[str],
               anchor: Optional[str], links: Dict[str, str], stops: List[str],
-              fields: Dict[str, Any], launch: bool = True) -> Dict[str, Any]:
+              fields: Dict[str, Any], launch: bool = True,
+              protocolValues: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
+        """protocolValues: values put on some of the template's protocols (by template id), e.g. its import's
+        folder and pixel size; the rest stays as the template has it."""
         plan = self.plan(projectId, templateId, fromProtocolId, fromOutput, anchor, links)
         missing = [link["templateRef"] for link in plan["links"] if not link["projectRef"]]
         if missing:
@@ -175,6 +178,8 @@ class TemplateChains:
             self._checkLink(projectId, link["projectRef"])
         content = self.service.materializeWorkflowTemplate(str(templateId), fields or {})
         everything = templates.protocolsOf(content)
+        for protocol in everything:
+            protocol.update((protocolValues or {}).get(str(protocol.get("object.id")), {}))
         kept = templates.cut(content, plan["anchor"])[0] if plan["anchor"] else everything
         keptIds = [str(protocol["object.id"]) for protocol in kept]
         linkMap = {link["templateRef"]: link["projectRef"] for link in plan["links"]}

@@ -123,3 +123,59 @@ def test_AnImportForAProjectThatExistsNeedsItsData(tmp_path, monkeypatch):
     # Without the pixel size: added for its form
     assert new.addPlan("volume", str(tmp_path), "ref.mrc", {}, False, "", False, protocols)["launchable"] \
         is False
+
+
+# A template as materialized: the movies' import with the template's own values, then what follows it
+WORKFLOW = [
+    {"object.id": "1", "object.className": "ProtImportMovies", "object.label": "import movies",
+     "filesPath": "/home/x/Movies", "filesPattern": "*.tiff", "samplingRate": 0.907, "voltage": 300,
+     "dosePerFrame": 1.0, "dataStreaming": True},
+    {"object.id": "2", "object.className": "ProtMotionCorr", "inputMovies": "1.outputMovies"},
+    {"object.id": "3", "object.className": "ProtCryo2D", "object.label": "2D", "inputParticles": "2.outputMicrographs"},
+]
+TEMPLATE_ITEM = {"id": "WH:SPA", "name": "SPA streaming"}
+
+
+def workflow(folder="", data="", pattern="", given=None, streaming=None, content=None):
+    return new.workflowPlan("Krios", TEMPLATE_ITEM, content or WORKFLOW, data, folder, pattern, given or {},
+                            streaming, "", False, PROTOCOLS)
+
+
+def test_AWorkflowTakesTheFolderAndValuesSaidAndKeepsTheRest(folder):
+    data = workflow(folder=str(folder), given={"samplingRate": 0.83}, streaming=False)
+    # The template's *.tiff finds nothing at the top of the folder: the usual layouts are tried
+    assert data["files"]["pattern"] == "Images-Disc*/GridSquare_*/Data/*_Fractions.tiff"
+    assert data["importId"] == "1" and data["overrides"] == {
+        "filesPath": str(folder), "filesPattern": "Images-Disc*/GridSquare_*/Data/*_Fractions.tiff",
+        "importFrom": 0, "samplingRateMode": 0, "samplingRate": 0.83, "dataStreaming": False}
+    assert data["kept"] == [{"name": "voltage", "label": "Voltage (kV)", "value": "300"},
+                            {"name": "dosePerFrame", "label": "Dose per frame (e/Å²)", "value": "1.0"}]
+    assert [(step["id"], step["stop"]) for step in data["steps"]] == [("1", False), ("2", False), ("3", True)]
+    card = new.workflowCard(data, "why")
+    assert card["action"] == "newproject" and card["workflow"]["templateName"] == "SPA streaming"
+    assert card["values"] == [{"name": "samplingRate", "label": "Pixel size (Å)", "value": 0.83}]
+    assert card["missing"] == [] and card["streaming"] is False
+
+
+def test_AWorkflowWithNothingSaidKeepsAllTheTemplateHas():
+    data = workflow()
+    assert data["overrides"] == {} and data["importClass"] == "ProtImportMovies"
+    assert [item["name"] for item in data["kept"]] == ["filesPath", "filesPattern", "samplingRate", "voltage",
+                                                      "dosePerFrame", "dataStreaming"]
+    assert data["kept"][-1]["value"] == "yes"
+
+
+def test_AWorkflowUsesTheTemplatesPatternWhenItFindsFiles(folder):
+    (folder / "a.tiff").write_text("x")
+    data = workflow(folder=str(folder))
+    assert data["overrides"]["filesPattern"] == "*.tiff" and "dataStreaming" not in data["overrides"]
+
+
+def test_AWorkflowWithSeveralImportsAsksWhichData(folder):
+    content = WORKFLOW + [{"object.id": "4", "object.className": "ProtImportParticles", "object.label": "parts"}]
+    with pytest.raises(ProposalError) as error:
+        workflow(folder=str(folder), content=content)
+    assert "import movies, parts" in str(error.value)
+    assert workflow(folder=str(folder), data="movies", content=content)["importId"] == "1"
+    with pytest.raises(ProposalError):
+        workflow(folder=str(folder), data="tilt-series")

@@ -817,6 +817,39 @@ def test_AFailedImportTakesTheNewProjectAway(applying, monkeypatch, tmp_path):
     assert deleted == [56]
 
 
+def test_NewProjectWithAWorkflowLaunchesItWithTheImportSaid(applying, monkeypatch, tmp_path):
+    monkeypatch.delenv("SCIPIONWEB_DATA_ROOTS", raising=False)
+    monkeypatch.setattr(applying.help_index, "protocolsHelp", lambda: MOVIES)
+    (tmp_path / "a.tiff").write_text("x")
+    content = [{"object.id": "1", "object.className": "ProtImportMovies", "filesPath": "/x", "samplingRate": 0.9},
+               {"object.id": "2", "object.className": "ProtCryo2D", "inputParticles": "1.outputMovies"}]
+    applied = []
+
+    class Chains:
+        def __init__(self, service, mapper, user):
+            pass
+
+        def template(self, templateId):
+            return {"id": templateId, "name": "SPA"}
+
+        def apply(self, *args):
+            applied.append(args)
+            return {"chainId": 4, "created": ["1", "2"], "launched": ["1"], "errors": []}
+
+    monkeypatch.setattr(applying, "TemplateChains", Chains)
+    monkeypatch.setattr(_Service, "materializeWorkflowTemplate", lambda self, templateId, values: content,
+                        raising=False)
+    monkeypatch.setattr(_Service, "createProject", lambda self, mapper, data, user: {"id": 58}, raising=False)
+    client = _client(applying, ["assistant.use", "projects.create"])
+    body = {"action": "newproject", "projectId": 0, "protocolId": "", "name": "Krios", "stops": ["2"],
+            "fields": {"templateId": "WH:SPA", "folder": str(tmp_path), "samplingRate": 0.8}}
+    answer = client.post("/help-chat/actions/apply", json=body).json()
+    assert answer["projectId"] == 58 and answer["launched"] == ["1"] and answer["errors"] == []
+    projectId, templateId, _, _, _, _, stops, _, launch, values = applied[0]
+    assert (projectId, templateId, stops, launch) == (58, "WH:SPA", ["2"], True)
+    assert values == {"1": {"filesPath": str(tmp_path), "filesPattern": "*.tiff", "samplingRate": 0.8}}
+
+
 def test_WatchBeginsAndEnds(applying, monkeypatch):
     watches = []
     monkeypatch.setattr(_Usage, "activeWatch", lambda self, userId, projectId: next(
