@@ -3,6 +3,120 @@
 Written by scripts/build_help_guide.py: do not change it by hand."""
 
 GUIDE = [{'area': 'user-guide',
+  'page': 'AI Assistant',
+  'title': 'Turning it on (administrators)',
+  'text': 'Go to Settings → Assistant.\n'
+          '\n'
+          '1. Answer with AI: turn it on.\n'
+          '2. Provider: who runs the model.\n'
+          "- OpenAI (ChatGPT), Google (Gemini), Mistral or Anthropic (Claude): a company's model, reached over the "
+          'internet with an API key.\n'
+          '- Local or compatible model: a model your centre runs on its own server. Write its Address (for example '
+          'http://gpu-server:11434/v1). Nothing leaves the centre.\n'
+          "3. Key: the provider's API key. It is stored encrypted on the server and never shown again, not even to "
+          'administrators.\n'
+          '4. Model: load the models the key can use and pick one, or write its name.\n'
+          '5. Try it: asks the model one short question with these settings before you save them.\n'
+          '\n'
+          'Who can use it\n'
+          '\n'
+          'Only people whose role has the permission Ask the AI assistant (Settings → Roles). Administrators always '
+          'have it.\n'
+          '\n'
+          'What it may do\n'
+          '\n'
+          '- Only read and answer: it reads and explains, nothing more.\n'
+          '- Also propose actions, which the person confirms: it can offer cards to act on the project (see below).\n'
+          '\n'
+          'Extra options, all off by default:\n'
+          '\n'
+          '- Propose deleting protocols. Deleting cannot be undone, so the card lists everything that would be lost, '
+          "and the person must type the protocol's number to confirm. It never deletes projects, running protocols, "
+          'or protocols whose depending protocols have results.\n'
+          '- Explain failed protocols. When a protocol fails, the explanation (likely cause and what to change) is '
+          'added to the failure notice. This costs one question to the model per failure.\n'
+          '- Summarize finished sessions. When an acquisition session ends, its notice gets a summary of how much '
+          'was acquired, how CTF, drift, dose and picking look, and what to watch. The model gets only figures, '
+          "never people's names.\n"
+          '\n'
+          'Limits and cost\n'
+          '\n'
+          'Questions per person and day caps how much each person can ask (50 by default; 0 or empty means no limit, '
+          'for a model your centre runs). The panel also shows the questions asked today and in the last 30 days.\n'
+          '\n'
+          '- With a paid provider, each question costs money. Small, fast models cost very little.\n'
+          '- With a free tier (for example, a Gemini key without billing), there is no cost, but everyone shares the '
+          "key's own limit per minute and per day. When it runs out, the assistant answers with a quota error until "
+          'the quota resets. The limit is per provider project, not per key: several keys in the same project share '
+          'it.\n'
+          '\n'
+          'Free tiers and your data:\n'
+          'On free tiers, some providers may use what is sent to them to improve their products. For real user data, '
+          'prefer a paid plan or a local model.',
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/assistant/#turning-it-on-administrators'},
+ {'area': 'user-guide',
+  'page': 'AI Assistant',
+  'title': 'Using it',
+  'text': 'Open the chat from the help button. Inside a project, the assistant works on that project. To work on '
+          'another one, name it in your question ("in project 3, …"). Outside a project, say which project you '
+          'mean.\n'
+          '\n'
+          'It always acts with your permissions, never more. It sees only what you can see.\n'
+          '\n'
+          'What you can ask\n'
+          '\n'
+          'Some examples:\n'
+          '\n'
+          '- "Why did protocol 124 fail?"\n'
+          '- "Compare protocol 111 with 137."\n'
+          '- "What resolution did the last refinement reach?"\n'
+          '- "Which protocol should I run after the 2D classification?"\n'
+          '- "How busy are the machines? Which GPUs are free?"\n'
+          '\n'
+          'Actions it can propose\n'
+          '\n'
+          'When proposing is on, the answer may include cards such as:\n'
+          '\n'
+          '- relaunch or continue a protocol, with other threads, MPI processes, GPUs or in a queue;\n'
+          '- copy a protocol with other parameters, or stop one;\n'
+          '- open the form of the next step, already linked to the right input;\n'
+          '- make a subset (for example, "the first 200 particles sorted by score");\n'
+          '- join several outputs into one;\n'
+          '- import data into an existing project;\n'
+          '- tag, rename or schedule protocols;\n'
+          '- get a message when a protocol ends;\n'
+          '- clean the temporary files of finished protocols;\n'
+          '- mark an output as a final result, and get a report and the workflow file that led to it;\n'
+          '- run a custom operation: a short script for something no protocol does, for example making a circular '
+          'mask.\n'
+          '\n'
+          'When the assistant needs you to choose (which output, which option), it shows the choices as buttons.\n'
+          '\n'
+          'Nothing runs until you press Apply on the card.\n'
+          '\n'
+          'What it never does\n'
+          '\n'
+          "It never deletes projects, changes a protocol's inputs, touches users, roles or settings, or runs "
+          'commands on the server. It has no tools for those, so nothing it reads can make it do them.\n'
+          '\n'
+          'Custom operations are the only scripts it writes. The script is checked before it runs and runs as a '
+          'normal protocol in your project, with its log like any other. Where the server allows it, the script runs '
+          'in an isolated sandbox that can only touch its own folder. Machines without it run the script without the '
+          "sandbox, and the protocol's log says so.",
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/assistant/#using-it'},
+ {'area': 'user-guide',
+  'page': 'AI Assistant',
+  'title': 'Troubleshooting',
+  'text': '| What you see | What it means |\n'
+          '|---|---|\n'
+          '| No chat button | The assistant is off, not set up, or your role lacks the permission. Ask an '
+          'administrator. |\n'
+          "| A quota or limit error | The provider's quota (free tier) or your daily question limit is used up. Try "
+          'again later or the next day. |\n'
+          '| "The model gave no answer" | The model replied with nothing. Ask again, or try a larger model. |\n'
+          '| It looks at the wrong project | Name the project in your question. |',
+  'url': 'https://fonsecareyna82.github.io/scipion-docs/latest/user-guide/assistant/#troubleshooting'},
+ {'area': 'user-guide',
   'page': 'Environment Variables in Settings',
   'title': 'What this page covers',
   'text': 'This page describes environment variables managed from the ScipionWeb interface.\n'
@@ -1927,7 +2041,7 @@ GUIDE = [{'area': 'user-guide',
   'page': 'Choose Your Setup',
   'title': 'What you need in every setup',
   'text': '- Linux, with sudo for the person installing\n'
-          '- Conda (Miniconda is enough)\n'
+          "- Nothing for conda: the installer installs ScipionWeb's own Miniforge\n"
           '- PostgreSQL and Valkey on the machine that runs the web (the main node)\n'
           '\n'
           './install.sh --check-only checks all of it and tells you exactly what to install. ➡️ Prerequisites',
@@ -1978,7 +2092,7 @@ GUIDE = [{'area': 'user-guide',
           'Example Conda environment\n'
           '\n'
           'text\n'
-          '/home/youruser/miniconda3/envs/scipion4Web\n'
+          '/home/youruser/miniforge3/envs/scipion4Web\n'
           '\n'
           'Use absolute paths only:\n'
           'Always use absolute paths in systemd service files (WorkingDirectory, ExecStart, SCIPIONHOME, etc.).',
@@ -2004,7 +2118,7 @@ GUIDE = [{'area': 'user-guide',
           'User=youruser\n'
           'WorkingDirectory=/opt/scipionweb/ScipionAPI-1.0.0\n'
           'Environment=SCIPIONHOME=/opt/scipionweb/scipionhome\n'
-          'ExecStart=/home/youruser/miniconda3/envs/scipion4Web/bin/uvicorn app.backend.main:app --host 0.0.0.0 '
+          'ExecStart=/home/youruser/miniforge3/envs/scipion4Web/bin/uvicorn app.backend.main:app --host 0.0.0.0 '
           '--port 8080\n'
           'Restart=always\n'
           'RestartSec=5\n'
@@ -2037,7 +2151,7 @@ GUIDE = [{'area': 'user-guide',
           'User=youruser\n'
           'WorkingDirectory=/opt/scipionweb/ScipionAPI-1.0.0\n'
           'Environment=SCIPIONHOME=/opt/scipionweb/scipionhome\n'
-          'ExecStart=/home/youruser/miniconda3/envs/scipion4Web/bin/celery -A app.workers.taskqueue worker '
+          'ExecStart=/home/youruser/miniforge3/envs/scipion4Web/bin/celery -A app.workers.taskqueue worker '
           '--loglevel=info\n'
           'Restart=always\n'
           'RestartSec=5\n'
@@ -3188,8 +3302,8 @@ GUIDE = [{'area': 'user-guide',
  {'area': 'installation',
   'page': 'Example: A Three-Machine Cluster, Step by Step',
   'title': 'Step 1 — Install ScipionWeb on the master',
-  'text': 'On scipion-master, as scipion. Install Conda in the home (~/miniconda3), so that it is on the shared disk '
-          'too.\n'
+  'text': "On scipion-master, as scipion. The installer puts ScipionWeb's own Miniforge beside the installation ( "
+          '-miniforge3), so that it is on the shared disk too.\n'
           '\n'
           'bash\n'
           'wget https://scipion.cnb.csic.es/downloads/scipion/scipionWeb/install.sh\n'
@@ -3382,7 +3496,7 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           "- the installation folder (by default ~/scipionweb, with its scipionhome: settings, Scipion's software "
           'and plugins, projects, logs);\n'
-          '- the Conda environment of ScipionWeb (by default under ~/miniconda3);\n'
+          '- the Conda environment of ScipionWeb (for example under ~/miniforge3);\n'
           '- the data your users import (microscope folders, data disks…).\n'
           '\n'
           'The usual way is an NFS home (or an NFS disk mounted at the same path) on every machine. ScipionWeb '
@@ -3742,7 +3856,7 @@ GUIDE = [{'area': 'user-guide',
   'text': 'A normal ScipionWeb deployment requires:\n'
           '\n'
           '- Linux\n'
-          '- Conda (Miniconda or Anaconda)\n'
+          '- Conda: Miniforge recommended (the guided installer can install it for you)\n'
           '- PostgreSQL\n'
           '- Valkey\n'
           '- sudo privileges for the common local PostgreSQL bootstrap path\n'
@@ -3781,15 +3895,36 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'If that prints a version number, continue to PostgreSQL.\n'
           '\n'
-          'Install Miniconda\n'
+          "Conda: ScipionWeb's own Miniforge\n"
+          '\n'
+          'Miniforge is conda with the community conda-forge channel only.\n'
+          "It needs no acceptance of Anaconda's terms of service, whose default channels are not free for larger\n"
+          'organisations.\n'
+          '\n'
+          "The guided installer always installs ScipionWeb's own Miniforge, beside the installation and named after\n"
+          'it (for example /data/scipionweb/scipionweb-miniforge3 for --install-dir /data/scipionweb/scipionweb),\n'
+          'even if the machine already has another conda. The plugins create conda environments with fixed names\n'
+          '(relion-5.0, cryolo-1.9.9, xmippDLTKv1.0...): in a conda shared with a classic Scipion, installing or\n'
+          "uninstalling them from ScipionWeb would replace or remove that Scipion's environments. With its own "
+          'Miniforge,\n'
+          'nothing is shared. If it is already there (reinstalling), it is reused.\n'
           '\n'
           'bash\n'
-          'mkdir -p ~/Downloads\n'
-          'cd ~/Downloads\n'
-          'wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x8664.sh\n'
-          'bash Miniconda3-latest-Linux-x8664.sh\n'
+          './install.sh --install-dir /data/scipionweb/scipionweb\n'
           '\n'
-          'Follow the installer prompts, then restart your terminal or run:\n'
+          "- --conda-dir PATH puts ScipionWeb's Miniforge somewhere else.\n"
+          '- --conda-exe PATH (or SCIPIONAPICONDAEXE) uses another conda on purpose, sharing it.\n'
+          '- --no-install-miniforge never installs it; a conda must then be given with --conda-exe.\n'
+          '\n'
+          'So you do not need to install conda yourself. To install a Miniforge by hand anyway (then give it to the\n'
+          'installer with --conda-exe):\n'
+          '\n'
+          'bash\n'
+          'curl -fsSL -o Miniforge3.sh '
+          'https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x8664.sh\n'
+          'bash Miniforge3.sh -b -p "$HOME/miniforge3"\n'
+          '\n'
+          'Then restart your terminal or run:\n'
           '\n'
           'bash\n'
           'conda init bash\n'
@@ -3802,13 +3937,15 @@ GUIDE = [{'area': 'user-guide',
           '\n'
           'If conda is not on PATH\n'
           '\n'
-          'For a standard Miniconda location:\n'
+          'For a standard Miniforge location:\n'
           '\n'
           'bash\n'
-          'export PATH="$HOME/miniconda3/bin:$PATH"\n'
+          'export PATH="$HOME/miniforge3/bin:$PATH"\n'
           'conda --version\n'
           '\n'
-          'For Anaconda, adjust the path accordingly.\n'
+          'For Miniconda or Anaconda, adjust the path accordingly. Once ScipionWeb is installed, scipionapi finds '
+          'its\n'
+          "own conda even if conda is not on your PATH: the installer keeps it in the installation's settings.\n"
           '\n'
           'The guided installer also accepts an explicit Conda executable:\n'
           '\n'
@@ -3998,7 +4135,7 @@ GUIDE = [{'area': 'user-guide',
           'Try the actual Conda path or set SCIPIONAPICONDAEXE:\n'
           '\n'
           'bash\n'
-          'export SCIPIONAPICONDAEXE="$HOME/miniconda3/bin/conda"\n'
+          'export SCIPIONAPICONDAEXE="$HOME/miniforge3/bin/conda"\n'
           './install.sh --check-only\n'
           '\n'
           'PostgreSQL is not running\n'
@@ -4753,7 +4890,7 @@ GUIDE = [{'area': 'user-guide',
   'text': 'Provisioning can persist Conda information such as:\n'
           '\n'
           'dotenv\n'
-          'CONDAEXE=/home/user/miniconda3/bin/conda\n'
+          'CONDAEXE=/home/user/miniforge3/bin/conda\n'
           'CONDAACTIVATIONCMD=...\n'
           '\n'
           'These values depend on the real Conda installation and should generally be managed by the '
