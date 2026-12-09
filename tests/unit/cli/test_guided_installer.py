@@ -224,3 +224,20 @@ def test_never_installing_needs_a_given_conda(tmp_path):
     result, requests = runInstallerFunctions(tmp_path, {}, 'INSTALL_MINIFORGE=0; ensure_conda || echo REFUSED',
                                              _home(tmp_path, withConda=True))
     assert "REFUSED" in result.stdout and requests == []
+
+
+def test_CheckingWithoutCondaDoesNotAskForOne(tmp_path):
+    """ScipionWeb brings its own Miniforge: a machine without conda (or with another one) is not short of it."""
+    fakeConda = tmp_path / "bin" / "conda"
+    fakeConda.parent.mkdir()
+    fakeConda.write_text("#!/bin/sh\necho conda 0.0\n")
+    fakeConda.chmod(0o755)
+    for path in ("/usr/bin:/bin", "%s:/usr/bin:/bin" % fakeConda.parent):
+        result = subprocess.run(
+            ["bash", str(INSTALL_SCRIPT), "--install-dir", str(tmp_path / "inst"), "--check-only"],
+            capture_output=True, text=True, env={"HOME": str(tmp_path), "PATH": path},
+        )
+        output = result.stdout + result.stderr
+        assert "Miniforge will be installed into %s" % (tmp_path / "inst-miniforge3") in output
+        assert "✗ conda" not in output and "  - conda" not in output
+        assert "conda 0.0" not in output

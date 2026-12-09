@@ -353,6 +353,7 @@ ensure_conda() {
     return 0
   fi
   if [[ ${CHECK_ONLY} -eq 1 ]]; then
+    MINIFORGE_PENDING=1
     print_ok "Miniforge will be installed into $(default_conda_dir)"
     return 0
   fi
@@ -387,7 +388,10 @@ check_prerequisites() {
   if command -v unzip >/dev/null 2>&1; then print_ok "unzip"; else command_missing "unzip"; print_error "unzip"; fi
   if command -v sudo >/dev/null 2>&1; then print_ok "sudo"; else command_missing "sudo"; print_error "sudo"; fi
 
-  if resolve_conda; then
+  if [[ "${MINIFORGE_PENDING:-0}" == "1" ]]; then
+    # Only checking: ScipionWeb's own Miniforge comes with the installation, never another conda of the machine
+    :
+  elif resolve_conda; then
     print_ok "conda ($("${CONDA_EXE}" --version 2>/dev/null))"
     if resolve_conda_python; then
       print_ok "Conda base Python"
