@@ -1312,7 +1312,8 @@ class AssistantAgent:
         if not text and (self.tools.cards or self.tools.proposals):
             # What the tools made is still worth showing
             text = "See below."
-        logger.info("Assistant answer: %d tools used; tokens in %d (%d from the provider's cache), out %d",
+        # At warning level, as the slow-request lines, so app.log keeps it (it drops info)
+        logger.warning("Assistant answer: %d tools used; tokens in %d (%d from the provider's cache), out %d",
                     len(steps), usage["inputTokens"], usage["cachedTokens"], usage["outputTokens"])
         if not text:
             raise AssistantProviderError("The model gave no answer")
