@@ -182,7 +182,9 @@ def _inputsOf(mapper, projectId: int, outputs: Sequence[Dict[str, Any]] = ()) ->
             child, parent = str(row["protocolId"]), str(row["parentProtocolId"])
             refs = inputs.setdefault(child, [])
             if not any(ref[0] == parent for ref in refs):
-                refs.extend((parent, name) for name in outputNames.get(parent, []))
+                # A parent with no output the monitor shows still links the graph: what comes after it is
+                # still made from what came before it
+                refs.extend((parent, name) for name in outputNames.get(parent, [""]))
     return inputs
 
 
@@ -197,10 +199,14 @@ def _newest(outputs: Iterable[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
 
 
 def _downstream(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]], sources: List[Dict[str, Any]],
-                target: str, through: Sequence[str]) -> List[tuple]:
-    """Every ``target`` output made from these sources, directly or through any outputs of the ``through``
-    stages in between (a CTF consensus or a shift filter between micrographs and picking, a particle screening
-    between extraction and classification), with how many steps away it is."""
+                target: str, through: Optional[Sequence[str]] = None) -> List[tuple]:
+    """Every ``target`` output made from these sources, with how many protocols away it is.
+
+    Without ``through``, through any protocols in between, whatever they write: a filter, a consensus, a
+    subset, or a protocol whose outputs the monitor does not show. With it, only through outputs of those
+    stages (the tomography monitor's chain)."""
+    if through is None:
+        return _madeFromSources(outputs, inputs, sources, target)
     reached = {(output["protocolId"], output["outputName"]) for output in sources}
     level = list(reached)
     found: List[tuple] = []
@@ -215,6 +221,52 @@ def _downstream(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]], s
                  and (candidate["protocolId"], candidate["outputName"]) not in reached]
         reached.update(level)
     return found
+
+
+def _madeFromSources(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
+                     sources: List[Dict[str, Any]], target: str) -> List[tuple]:
+    """Every ``target`` output of the protocols that read one of the sources, or anything a protocol made
+    from them wrote, with how many protocols away it is."""
+    sourceKeys = {(output["protocolId"], output["outputName"]) for output in sources if output is not None}
+    byProtocol: Dict[str, List[Dict[str, Any]]] = {}
+    for output in outputs:
+        byProtocol.setdefault(output["protocolId"], []).append(output)
+    level = {child for child, refs in inputs.items() if any(tuple(ref) in sourceKeys for ref in refs)}
+    reached: set = set()
+    found: List[tuple] = []
+    steps = 0
+    while level:
+        steps += 1
+        reached |= level
+        found += [(output, steps) for protocolId in sorted(level) for output in byProtocol.get(protocolId, [])
+                  if output["stage"] == target]
+        level = {child for child, refs in inputs.items()
+                 if child not in reached and any(ref[0] in level for ref in refs)}
+    return found
+
+
+def _madeOf(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]], output: Dict[str, Any],
+            stage: str) -> tuple:
+    """The ``stage`` output ``output`` was made from: the nearest one up the graph, through any protocols in
+    between, whatever they write (a consensus, a filter, a protocol whose outputs the monitor does not show),
+    the newest when several are as near; and the protocol that read it. (None, None) when there is none."""
+    byKey = {(candidate["protocolId"], candidate["outputName"]): candidate for candidate in outputs}
+    seen = {output["protocolId"]}
+    current = [output["protocolId"]]
+    while current:
+        found = [(byKey[tuple(ref)], reader) for reader in current for ref in inputs.get(reader, [])
+                 if tuple(ref) in byKey and byKey[tuple(ref)]["stage"] == stage]
+        if found:
+            newest = _newest(item for item, _ in found)
+            return newest, next(reader for item, reader in found if item is newest)
+        parents = []
+        for reader in current:
+            for parentProtocolId, _name in inputs.get(reader, []):
+                if parentProtocolId not in seen:
+                    seen.add(parentProtocolId)
+                    parents.append(parentProtocolId)
+        current = parents
+    return None, None
 
 
 def _nearest(found: List[tuple]) -> Optional[Dict[str, Any]]:
@@ -235,16 +287,16 @@ def _readInput(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]], ou
 def _pickings(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
               sources: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Every picking of the project, with what follows it: its extraction (the nearest particles made from its
-    coordinates, through any coordinates filter or picking consensus) and the 2D classes made from those
-    particles, through any particle filter or preprocessing. ``steps`` is how far it is from the followed CTF
-    and micrographs; None when it is made from another branch."""
+    coordinates) and the 2D classes made from those particles, through whatever protocols lie in between.
+    ``steps`` is how far it is from the followed CTF and micrographs; None when it is made from another
+    branch."""
     fromStream: Dict[int, int] = {}
-    for coordinates, steps in _downstream(outputs, inputs, sources, "coordinates", ("micrographs", "ctf", "coordinates")):
+    for coordinates, steps in _downstream(outputs, inputs, sources, "coordinates"):
         fromStream[coordinates["setId"]] = min(steps, fromStream.get(coordinates["setId"], steps))
     pickings = []
     for coordinates in (output for output in outputs if output["stage"] == "coordinates"):
-        particles = _nearest(_downstream(outputs, inputs, [coordinates], "particles", ("coordinates",)))
-        classified = _downstream(outputs, inputs, [particles], "classes2d", ("particles",)) \
+        particles = _nearest(_downstream(outputs, inputs, [coordinates], "particles"))
+        classified = _downstream(outputs, inputs, [particles], "classes2d") \
             if particles is not None else []
         pickings.append({"coordinates": coordinates, "steps": fromStream.get(coordinates["setId"]),
                          "particles": particles, "classes2d": _nearest(classified),
@@ -281,19 +333,9 @@ def _chain(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
         return [output for output in found if output is not None and output["stage"] == stage]
 
     def source(output: Dict[str, Any], stage: str) -> tuple:
-        """The ``stage`` output this one was made from, through any outputs of its own kind in between
-        (a CTF consensus reads CTFs, a preprocessing reads micrographs), and the protocol that read it."""
-        seen = set()
-        current = [output]
-        while current:
-            found = [(item, reader["protocolId"]) for reader in current for item in read(reader["protocolId"], stage)]
-            if found:
-                newest = _newest(item for item, _ in found)
-                return newest, next(protocolId for item, protocolId in found if item is newest)
-            seen.update(item["setId"] for item in current)
-            current = [item for candidate in current for item in read(candidate["protocolId"], output["stage"])
-                       if item["setId"] not in seen]
-        return None, None
+        """The ``stage`` output this one was made from, through whatever protocols lie in between (a CTF
+        consensus reads CTFs, a preprocessing reads micrographs), and the protocol that read it."""
+        return _madeOf(outputs, inputs, output, stage)
 
     chain: Dict[str, Dict[str, Any]] = {}
     ctfs = [output for output in outputs if output["stage"] == "ctf"]
@@ -344,7 +386,7 @@ def _chain(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
             chain["coordinates"] = coordinates
             # The backlogs are counted on what each protocol reads: the micrographs a consensus kept, the
             # particles a screening kept
-            pickedFrom = _readInput(outputs, inputs, coordinates, "micrographs")
+            pickedFrom, _ = _madeOf(outputs, inputs, coordinates, "micrographs")
             if pickedFrom is not None:
                 chain["pickedFrom"] = pickedFrom
             if picking["particles"] is not None:
@@ -362,7 +404,7 @@ def _chain(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
         if classes is not None:
             chain["classes2d"] = classes
         if "classes2d" in chain:
-            classifiedFrom = _readInput(outputs, inputs, chain["classes2d"], "particles")
+            classifiedFrom, _ = _madeOf(outputs, inputs, chain["classes2d"], "particles")
             if classifiedFrom is not None:
                 chain["classifiedFrom"] = classifiedFrom
     else:

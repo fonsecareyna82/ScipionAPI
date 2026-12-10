@@ -832,6 +832,41 @@ def test_of_several_2d_classifications_only_those_of_the_followed_picking_are_of
     assert mixed["classes"]["setId"] == 91
 
 
+def test_the_chain_goes_through_protocols_whose_outputs_the_monitor_does_not_show():
+    """Picking (4) -> a protocol with no output the monitor shows (20, it writes something else) -> extraction
+    (21) -> a protocol with no output at all, linked only by the graph (22) -> alignPCA-2D (9)."""
+    db = preprocessing()
+    db.outputs = [item for item in db.outputs if item["protocolId"] != "5"]
+    db.refs = [item for item in db.refs if item["protocolId"] != "5"]
+    db.outputs += [output(60, "20", "outputSomething", "SetOfFSCs", 1),
+                   output(71, "21", "outputParticles", "SetOfParticles", 4000),
+                   output(90, "9", "outputClasses", "SetOfClasses2D", 1)]
+    db.refs += [ref("20", "4", "outputCoordinates"), ref("21", "20", "outputSomething"),
+                ref("9", "22", "outputParticles")]
+    db.dependencies = [("22", "21")]
+    db.classes = [{"classId": 1, "enabled": True, "particles": 4000}]
+
+    payload = monitor.streamingMonitor(Mapper(db), 7, now=NOW)
+
+    stages = {s["stage"]: s["setId"] for s in payload["stages"]}
+    assert (stages["coordinates"], stages["particles"], stages["classes2d"]) == (40, 71, 90)
+    assert [o["setId"] for o in payload["classesOutputs"]] == [90]
+    # What the classification was made of is found up the graph, past the protocol with no output: none waits
+    assert next(s for s in payload["stages"] if s["stage"] == "classes2d")["behind"] == 0
+
+
+def test_the_ctf_is_followed_back_to_its_micrographs_through_a_protocol_the_monitor_does_not_show():
+    """motioncor (2) -> a protocol writing something the monitor does not show (23) -> CTF (3)."""
+    db = preprocessing()
+    db.outputs.append(output(61, "23", "outputSomething", "SetOfFSCs", 1))
+    db.refs = [ref("3", "23", "outputSomething") if item["protocolId"] == "3" else item for item in db.refs]
+    db.refs.append(ref("23", "2", "outputMicrographsDoseWeighted"))
+
+    stages = {s["stage"]: s["setId"] for s in monitor.streamingMonitor(Mapper(db), 7, now=NOW)["stages"]}
+
+    assert (stages["movies"], stages["micrographs"], stages["ctf"], stages["coordinates"]) == (10, 20, 30, 40)
+
+
 def test_a_3d_picking_is_not_a_picking_of_the_micrographs():
     assert monitor._stageOf("SetOfCoordinates3D", "Coordinate3D") is None
     assert monitor._stageOf("SetOfCoordinates", "Coordinate") == "coordinates"
