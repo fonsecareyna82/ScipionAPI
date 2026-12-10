@@ -1713,6 +1713,17 @@ class PostgresqlRuntimeSetMixin:
             ),
             itemId,
         )
+        self._shareCountsWithOutputSet()
+
+    def _shareCountsWithOutputSet(self) -> None:
+        """A Set the protocol built itself and the output the protocol holds are one stored Set: the output must
+        count what was appended here. The protocol asks it whether it has items (to build it again or not) and
+        appends to it later, taking the next id from that count."""
+        outputSet = getattr(self, "_postgresqlOutputSet", None)
+        if outputSet is None or outputSet is self:
+            return
+        outputSet._size.set(max(int(outputSet._size.get() or 0), int(self._size.get() or 0)))
+        outputSet._idCount = max(int(outputSet._idCount or 0), int(self._idCount or 0))
 
     def clone(self, *args, **kwargs):
         """
@@ -2052,6 +2063,7 @@ class PostgresqlRuntimeSetMixin:
         self._idCount = (
             mapper.maxId()
         )
+        self._shareCountsWithOutputSet()
 
         return result
 

@@ -5192,6 +5192,8 @@ class PostgresqlRuntimeMapper(Mapper):
             )
 
             runtimeAlias.enablePostgresqlWrite()
+            # What the protocol appends here must also count in the output it holds
+            runtimeAlias._postgresqlOutputSet = canonicalSet
 
             return runtimeAlias
 
@@ -5567,19 +5569,15 @@ class PostgresqlRuntimeMapper(Mapper):
                 None,
             )
 
+            # The output may already count more than the Set the protocol built: never count less
             if callable(sizeSetter):
                 sizeSetter(
-                    persistenceSet.getSize()
+                    max(int(persistenceSet.getSize() or 0), int(runtimeSet.getSize() or 0))
                 )
 
-            runtimeSet._idCount = getattr(
-                persistenceSet,
-                "_idCount",
-                getattr(
-                    runtimeSet,
-                    "_idCount",
-                    0,
-                ),
+            runtimeSet._idCount = max(
+                int(getattr(persistenceSet, "_idCount", 0) or 0),
+                int(getattr(runtimeSet, "_idCount", 0) or 0),
             )
 
             try:
