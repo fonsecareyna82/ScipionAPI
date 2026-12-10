@@ -327,8 +327,16 @@ def _chain(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
                                      and output["protocolId"] == aligner)
         if alignedMicrographs is not None and alignedMicrographs["setId"] != micrographs["setId"]:
             chain["alignedMicrographs"] = alignedMicrographs
-        pickings = _pickings(outputs, inputs, [output for output in (micrographs, chain.get("ctf"))
-                                               if output is not None])
+        # The branch starts at the followed micrographs, their siblings from the same protocol (a CTF read the
+        # micrographs without dose weighting, the picking the dose-weighted ones) and the CTF
+        siblings = [output for output in outputs if output["stage"] == "micrographs"
+                    and output["protocolId"] == micrographs["protocolId"]]
+        sources = list({output["setId"]: output for output in [micrographs, *siblings, chain.get("ctf")]
+                        if output is not None}.values())
+        allPickings = _pickings(outputs, inputs, sources)
+        # Only the pickings made from that branch: one asked for from another branch (chosen before the CTF
+        # changed) is chosen again within this one. With none there, any of the acquisition, not an empty monitor.
+        pickings = [picking for picking in allPickings if picking["steps"] is not None] or allPickings
         chain["pickings"] = pickings
         picking = _followedPicking(pickings, coordinatesSetId, classesSetId)
         if picking is not None:
@@ -341,17 +349,18 @@ def _chain(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
                 chain["pickedFrom"] = pickedFrom
             if picking["particles"] is not None:
                 chain["particles"] = picking["particles"]
-            if picking["classes2d"] is not None:
-                chain["classes2d"] = picking["classes2d"]
-        asked = next((output for output in outputs if output["stage"] == "classes2d"
-                      and output["setId"] == classesSetId), None)
-        if asked is not None:
-            chain["classes2d"] = asked
-        if "classes2d" not in chain:
-            # 2D classes no picking leads to (particles imported, or from where the graph does not tell)
-            classes = _newest(output for output in outputs if output["stage"] == "classes2d")
-            if classes is not None:
-                chain["classes2d"] = classes
+        # The 2D classes made from the followed picking's particles; when it has none, those no picking leads to
+        # (particles imported, or from where the graph does not tell), never those of another picking
+        allClasses = [output for output in outputs if output["stage"] == "classes2d"]
+        ledTo = set().union(*(item["allClasses"] for item in allPickings)) if allPickings else set()
+        choices = [output for output in allClasses if picking is not None and output["setId"] in picking["allClasses"]] \
+            or [output for output in allClasses if output["setId"] not in ledTo]
+        chain["classesChoices"] = choices
+        asked = next((output for output in choices if output["setId"] == classesSetId), None)
+        nearest = picking["classes2d"] if picking is not None else None
+        classes = asked or nearest or _newest(choices)
+        if classes is not None:
+            chain["classes2d"] = classes
         if "classes2d" in chain:
             classifiedFrom = _readInput(outputs, inputs, chain["classes2d"], "particles")
             if classifiedFrom is not None:
@@ -988,8 +997,7 @@ def streamingMonitor(mapper, projectId: int, ctfSetId: Optional[int] = None, aft
                                                      key=lambda item: item["coordinates"]["setId"])],
         "classesOutputs": [{"setId": output["setId"], "protocolId": output["protocolId"], "label": output["label"],
                             "outputName": output["outputName"], "status": output.get("status", "")}
-                           for output in sorted((o for o in outputs if o["stage"] == "classes2d"),
-                                                key=lambda o: o["setId"])],
+                           for output in sorted(chain.get("classesChoices", []), key=lambda o: o["setId"])],
         "thresholds": limits,
         "series": _series(mapper, chain, afterSetId, afterRowId, limits),
         # Upstream over the whole project: past a union of two imports, the movies of both

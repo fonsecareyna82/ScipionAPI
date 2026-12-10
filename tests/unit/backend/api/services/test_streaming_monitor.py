@@ -696,10 +696,9 @@ def test_a_protocol_without_input_refs_reads_the_outputs_of_the_protocols_it_dep
     assert stages[-2:] == ["coordinates", "particles"]
 
 
-def test_the_picking_that_leads_to_2d_classes_is_followed_even_from_another_branch():
-    """Picker 15 reads the motioncor movies' micrographs through another branch the CTF does not see, and its
-    extraction (16) feeds alignPCA-2D (9) after a preprocessing (17)."""
-    db = preprocessing()
+def otherBranchPicking(db):
+    """Picker 15 reads the imported movies, a branch the CTF does not see; its extraction (16) feeds
+    alignPCA-2D (9) after a preprocessing (17)."""
     db.outputs += [output(70, "15", "outputCoordinates", "SetOfCoordinates", 300),
                    output(71, "16", "outputParticles", "SetOfParticles", 290),
                    output(72, "17", "outputParticles", "SetOfParticles", 280),
@@ -707,11 +706,46 @@ def test_the_picking_that_leads_to_2d_classes_is_followed_even_from_another_bran
     db.refs += [ref("15", "1", "outputMovies"), ref("16", "15", "outputCoordinates"),
                 ref("17", "16", "outputParticles"), ref("9", "17", "outputParticles")]
     db.classes = [{"classId": 1, "enabled": True, "particles": 200}]
+    return db
+
+
+def test_only_the_pickings_of_the_followed_branch_are_offered_and_followed():
+    db = otherBranchPicking(preprocessing())
+
+    default = monitor.streamingMonitor(Mapper(db), 7, now=NOW)
+    # Asked for before the CTF changed: chosen again within this branch
+    asked = monitor.streamingMonitor(Mapper(db), 7, coordinatesSetId=70, now=NOW)
+
+    for payload in (default, asked):
+        stages = {s["stage"]: s["setId"] for s in payload["stages"]}
+        assert stages["coordinates"] == 40
+        assert [o["setId"] for o in payload["coordinatesOutputs"]] == [40]
+        # The classes of the other picking are not this branch's
+        assert payload["classesOutputs"] == [] and "classes2d" not in stages
+
+
+def test_with_no_picking_on_the_followed_branch_one_of_the_acquisition_is_followed():
+    db = preprocessing()
+    db.outputs = [item for item in db.outputs if item["protocolId"] not in ("4", "5")]
+    db.refs = [item for item in db.refs if item["protocolId"] not in ("4", "5")]
+    otherBranchPicking(db)
 
     stages = {s["stage"]: s for s in monitor.streamingMonitor(Mapper(db), 7, now=NOW)["stages"]}
 
     assert (stages["coordinates"]["setId"], stages["particles"]["setId"], stages["classes2d"]["setId"]) == (70, 71, 90)
     assert stages["classes2d"]["classifiedFrom"]["items"] == 280 and stages["classes2d"]["behind"] == 80
+
+
+def test_a_picking_of_the_dose_weighted_micrographs_is_on_the_branch_of_a_ctf_of_the_others():
+    """The CTF (3) reads the micrographs without dose weighting; the picking (4) the dose-weighted ones."""
+    db = otherBranchPicking(preprocessing())
+    db.outputs.append(output(22, "2", "outputMicrographs", "SetOfMicrographs", 90))
+    db.refs = [ref("3", "2", "outputMicrographs") if item["protocolId"] == "3" else item for item in db.refs]
+
+    payload = monitor.streamingMonitor(Mapper(db), 7, now=NOW)
+
+    assert [o["setId"] for o in payload["coordinatesOutputs"]] == [40]
+    assert {s["stage"]: s["setId"] for s in payload["stages"]}["coordinates"] == 40
 
 
 def test_a_picking_consensus_between_picking_and_extraction_is_followed():
@@ -773,7 +807,7 @@ def test_the_aligned_micrographs_are_not_shown_twice_when_the_ctf_reads_them():
     assert "alignedMicrographs" not in stages
 
 
-def test_of_several_2d_classifications_the_one_asked_for_is_followed_with_its_picking():
+def test_of_several_2d_classifications_only_those_of_the_followed_picking_are_offered():
     """alignPCA-2D 9 reads the extraction of picking 4; another one (19) reads the extraction (16) of picking 15."""
     db = classified(preprocessing(), [(1, 100)])
     db.outputs += [output(70, "15", "outputCoordinates", "SetOfCoordinates", 300),
@@ -782,13 +816,20 @@ def test_of_several_2d_classifications_the_one_asked_for_is_followed_with_its_pi
     db.refs += [ref("15", "2", "outputMicrographsDoseWeighted"), ref("16", "15", "outputCoordinates"),
                 ref("19", "16", "outputParticles")]
 
-    default = monitor.streamingMonitor(Mapper(db), 7, now=NOW)
-    asked = monitor.streamingMonitor(Mapper(db), 7, classesSetId=91, now=NOW)
+    picking4 = monitor.streamingMonitor(Mapper(db), 7, coordinatesSetId=40, now=NOW)
+    picking15 = monitor.streamingMonitor(Mapper(db), 7, coordinatesSetId=70, now=NOW)
+    # Classes asked for with no picking: their own picking is followed
+    asked = monitor.streamingMonitor(Mapper(db), 7, classesSetId=90, now=NOW)
+    # Classes of another picking than the one asked for: those of the picking asked for
+    mixed = monitor.streamingMonitor(Mapper(db), 7, coordinatesSetId=70, classesSetId=90, now=NOW)
 
-    assert [o["setId"] for o in default["classesOutputs"]] == [90, 91]
+    assert [o["setId"] for o in picking4["classesOutputs"]] == [90]
+    assert [o["setId"] for o in picking15["classesOutputs"]] == [91]
+    assert [o["setId"] for o in picking4["coordinatesOutputs"]] == [40, 70]
     stages = {s["stage"]: s["setId"] for s in asked["stages"]}
-    assert (stages["coordinates"], stages["particles"], stages["classes2d"]) == (70, 71, 91)
-    assert asked["classes"]["setId"] == 91
+    assert (stages["coordinates"], stages["particles"], stages["classes2d"]) == (40, 50, 90)
+    assert asked["classes"]["setId"] == 90
+    assert mixed["classes"]["setId"] == 91
 
 
 def test_a_3d_picking_is_not_a_picking_of_the_micrographs():
