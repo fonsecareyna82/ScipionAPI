@@ -494,4 +494,5 @@ def test_each_acquisition_of_tilt_series_can_be_followed():
     assert other["acquisitionSetId"] == 15
     assert [(stage["stage"], stage["setId"]) for stage in other["stages"]] == [("tiltseries", 15)]
     assert [row["tsId"] for row in other["tiltSeries"]] == ["TS_09"]
-    assert [item["setId"] for item in other["tiltSeriesOutputs"]] == [15]
+    assert [(item["setId"], item["protocolId"], item["status"]) for item in other["tiltSeriesOutputs"]] == [
+        (15, "9", "running")]

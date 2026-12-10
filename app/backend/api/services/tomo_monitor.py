@@ -495,7 +495,7 @@ def tomoMonitor(mapper, projectId: int, tsSetId: Optional[int] = None,
         "stages": stages,
         "flow": _flow(mapper, projectId, outputs, inputs, chain, stages, rates, thresholds, now),
         "tiltSeriesOutputs": [{"setId": output["setId"], "protocolId": output["protocolId"], "label": output["label"],
-                               "outputName": output["outputName"]}
+                               "outputName": output["outputName"], "status": output.get("status", "")}
                               for output in sorted((o for o in outputs if o["stage"] == "tiltseries"),
                                                    key=lambda o: o["setId"])],
         "tomograms": None if tomograms is None else {"setId": tomograms["setId"],
