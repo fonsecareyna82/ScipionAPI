@@ -353,6 +353,71 @@ def test_a_3d_picking_on_the_denoised_tomograms_of_another_branch_is_followed():
     assert stage["behind"] == 1
 
 
+def twoAlignments(db):
+    """Beside xcorr (3) -> fiducial alignment (4) -> reconstruction (5): another alignment (6) of the acquired
+    tilt series -> its reconstruction (9)."""
+    db.outputs += [output(60, "6", "TiltSeries", "SetOfTiltSeries", 2),
+                   output(90, "9", "Tomograms", "SetOfTomograms", 2)]
+    db.refs += [ref("6", "1", "tiltSeries"), ref("9", "6", "TiltSeries")]
+    db.sets[60] = [tiltSeries("TS_01", 1, ANGLES)]
+    db.sets[90] = [{"itemId": 9, "tsId": "TS_01", "filename": "Runs/000009/extra/TS_01.mrc", "children": []}]
+    db.alignedSets.add(60)
+    return db
+
+
+def test_each_stage_offers_what_was_made_from_the_choice_before_it():
+    payload = tomo.tomoMonitor(Mapper(tomography()), 7, now=NOW)
+
+    assert [o["setId"] for o in payload["ctfOutputs"]] == [20]
+    # Every aligned tilt series made from the acquired ones, the nearest first
+    assert [o["setId"] for o in payload["alignedOutputs"]] == [30, 40]
+    assert [o["setId"] for o in payload["tomogramsOutputs"]] == [50]
+    assert payload["pickingOutputs"] == []
+    assert payload["alignedOutputs"][0] == {"setId": 30, "protocolId": "3", "label": "run 3",
+                                            "outputName": "TiltSeries", "status": "running"}
+
+
+def test_the_tomograms_offered_are_those_of_the_alignment_chosen():
+    db = twoAlignments(tomography())
+
+    fiducial = tomo.tomoMonitor(Mapper(db), 7, now=NOW, alignedSetId=40)
+    other = tomo.tomoMonitor(Mapper(db), 7, now=NOW, alignedSetId=60)
+    # Tomograms of the other alignment, asked for before the alignment changed: chosen again
+    stale = tomo.tomoMonitor(Mapper(db), 7, now=NOW, alignedSetId=60, tomogramsSetId=50)
+
+    assert [o["setId"] for o in fiducial["tomogramsOutputs"]] == [50]
+    assert [o["setId"] for o in other["tomogramsOutputs"]] == [90]
+    stages = {s["stage"]: s["setId"] for s in stale["stages"]}
+    assert (stages["aligned"], stages["tomograms"]) == (60, 90)
+
+
+def test_the_chain_goes_through_protocols_whose_outputs_the_monitor_does_not_show():
+    """Fiducial alignment (4) -> a protocol writing something the monitor does not show (11) -> reconstruction."""
+    db = tomography()
+    db.outputs.append(output(110, "11", "outputSomething", "SetOfFSCs", 1))
+    db.refs = [ref("5", "11", "outputSomething") if item["protocolId"] == "5" else item for item in db.refs]
+    db.refs.append(ref("11", "4", "TiltSeries"))
+
+    payload = tomo.tomoMonitor(Mapper(db), 7, now=NOW)
+
+    assert {s["stage"]: s["setId"] for s in payload["stages"]}["tomograms"] == 50
+    assert [o["setId"] for o in payload["tomogramsOutputs"]] == [50]
+
+
+def test_an_import_bringing_tomograms_is_data_already_processed():
+    db = tomography()
+    db.outputs += [output(120, "12", "tiltSeries", "SetOfTiltSeries", 2),
+                   output(121, "12", "Tomograms", "SetOfTomograms", 2)]
+
+    inputs = {}
+    for item in db.refs:
+        inputs.setdefault(item["protocolId"], []).append((item["parentProtocolId"], item["parentOutputName"]))
+
+    acquisitions = tomo._acquisitions(tomo._outputs(Mapper(db), 7), inputs)
+
+    assert {item["setId"]: item["processedImport"] for item in acquisitions} == {10: False, 120: True}
+
+
 def withMovies(db, items=3, readBy="1"):
     """The movies of the tilts (0), imported, that the protocol ``readBy`` motion corrects into tilt series."""
     db.outputs.insert(0, output(5, "0", "outputTiltSeriesM", "SetOfTiltSeriesM", items))

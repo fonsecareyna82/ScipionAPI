@@ -95,9 +95,17 @@ def _isAligned(mapper, output: Dict[str, Any]) -> bool:
     return _store(mapper).hasAlignedItem(output["setId"])
 
 
+def _asked(choices: List[Dict[str, Any]], setId: Optional[int]) -> Optional[Dict[str, Any]]:
+    return next((output for output in choices if output["setId"] == setId), None)
+
+
 def _chain(mapper, outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
-           tsSetId: Optional[int]) -> Dict[str, Dict[str, Any]]:
-    """The output of each stage of the followed tomography stream."""
+           tsSetId: Optional[int], ctfSetId: Optional[int] = None, alignedSetId: Optional[int] = None,
+           tomogramsSetId: Optional[int] = None, pickingSetId: Optional[int] = None) -> Dict[str, Dict[str, Any]]:
+    """The output of each stage of the followed tomography stream, and under ``choices`` what each stage could
+    follow instead: only what was made from the choice before it (tilt series, then their CTF and their
+    alignment, the tomograms of that alignment, the picking on those tomograms), through whatever protocols
+    lie in between. A choice asked for that is not among them (made before one above changed) is made again."""
     series = [output for output in outputs if output["stage"] == "tiltseries"]
     # A protocol may read tilt series through what was made from them: IMOD's fiducial alignment reads the
     # fiducial model, not the tilt series it was made from
@@ -113,38 +121,59 @@ def _chain(mapper, outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]]
             chain["tiltseriesmovies"] = movies
         return chain
     chain["tiltseries"] = raw
+    choices: Dict[str, List[Dict[str, Any]]] = {}
+    chain["choices"] = choices  # type: ignore[assignment]
     # The movies the acquired tilt series were motion corrected from
-    movies = spa._readInput(outputs, inputs, raw, "tiltseriesmovies")
+    movies, _ = spa._madeOf(outputs, inputs, raw, "tiltseriesmovies")
     if movies is not None:
         chain["tiltseriesmovies"] = movies
-    through = ("tiltseries", "ctftomo", "landmarks")
-    ctf = spa._nearest(spa._downstream(outputs, inputs, [raw], "ctftomo", through))
-    if ctf is None and movies is not None:
+
+    ctfFound = spa._downstream(outputs, inputs, [raw], "ctftomo")
+    if not ctfFound and movies is not None:
         # Estimated from the movies of the tilts, beside the tilt series (e.g. Warp, in its motion correction)
-        ctf = spa._nearest(spa._downstream(outputs, inputs, [movies], "ctftomo", ("tiltseriesmovies",) + through))
+        ctfFound = spa._downstream(outputs, inputs, [movies], "ctftomo")
+    choices["ctftomo"] = spa._byNearness(ctfFound)
+    ctf = _asked(choices["ctftomo"], ctfSetId) or spa._nearest(ctfFound)
     if ctf is not None:
         chain["ctftomo"] = ctf
-    tomograms = spa._nearest(spa._downstream(outputs, inputs, [raw], "tomograms", through))
-    aligned = None
+
+    # The alignment: tilt series made from the acquired ones that carry one. By default the one the nearest
+    # tomograms were reconstructed from.
+    choices["aligned"] = [output for output in spa._byNearness(spa._downstream(outputs, inputs, [raw], "tiltseries"))
+                          if output["setId"] != raw["setId"] and _isAligned(mapper, output)]
+    aligned = _asked(choices["aligned"], alignedSetId)
+    if aligned is None:
+        nearestTomograms = spa._nearest(spa._downstream(outputs, inputs, [raw], "tomograms"))
+        readBy, _ = spa._madeOf(outputs, inputs, nearestTomograms, "tiltseries") \
+            if nearestTomograms is not None else (None, None)
+        aligned = _asked(choices["aligned"], readBy["setId"] if readBy is not None else None) \
+            or (choices["aligned"][0] if choices["aligned"] else None)
+    if aligned is not None:
+        chain["aligned"] = aligned
+
+    # The tomograms of that alignment; of the acquired tilt series when there is none (aligned in place)
+    tomogramsFound = spa._downstream(outputs, inputs, [aligned], "tomograms") if aligned is not None else []
+    if not tomogramsFound:
+        tomogramsFound = spa._downstream(outputs, inputs, [raw], "tomograms")
+    choices["tomograms"] = spa._byNearness(tomogramsFound)
+    tomograms = _asked(choices["tomograms"], tomogramsSetId) or spa._nearest(tomogramsFound)
     if tomograms is not None:
         chain["tomograms"] = tomograms
-        aligned = spa._readInput(outputs, inputs, tomograms, "tiltseries")
-    if aligned is None or aligned["setId"] == raw["setId"]:
-        found = spa._downstream(outputs, inputs, [raw], "tiltseries", ("tiltseries", "landmarks"))
-        aligned = next((output for output, _ in sorted(found, key=lambda item: item[1])
-                        if _isAligned(mapper, output)), None)
-    if aligned is not None and aligned["setId"] != raw["setId"]:
-        chain["aligned"] = aligned
-    landmarks = [output for output, _ in spa._downstream(outputs, inputs, [raw], "landmarks", through)]
+
+    landmarks = [output for output, _ in spa._downstream(outputs, inputs, [raw], "landmarks")]
     if landmarks:
         chain["landmarks"] = spa._newest(landmarks)
-    # The picking nearest to the tilt series, on any tomograms made from them: often not the followed ones
-    # but a denoised or corrected reconstruction of another branch
-    picking = spa._nearest(spa._downstream(outputs, inputs, [raw], "coordinates3d",
-                                           ("tiltseries", "ctftomo", "landmarks", "tomograms", "coordinates3d")))
+
+    # The picking on those tomograms (or on what was made from them: denoised, corrected); with none there,
+    # the nearest to the tilt series, on any tomograms made from them
+    pickingFound = spa._downstream(outputs, inputs, [tomograms], "coordinates3d") if tomograms is not None else []
+    if not pickingFound:
+        pickingFound = spa._downstream(outputs, inputs, [raw], "coordinates3d")
+    choices["coordinates3d"] = spa._byNearness(pickingFound)
+    picking = _asked(choices["coordinates3d"], pickingSetId) or spa._nearest(pickingFound)
     if picking is not None:
         chain["coordinates3d"] = picking
-        pickedFrom = spa._readInput(outputs, inputs, picking, "tomograms")
+        pickedFrom, _ = spa._madeOf(outputs, inputs, picking, "tomograms")
         if pickedFrom is not None:
             chain["pickedTomograms"] = pickedFrom
     return chain
@@ -402,8 +431,14 @@ def _stages(chain: Dict[str, Dict[str, Any]], rates: Dict[int, Dict[str, Any]],
 def _acquisitions(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]]) -> List[Dict[str, Any]]:
     """The imports of the project (see stream_branches): the movies of the tilts, or the tilt series, whose
     protocol reads none of the tomography outputs (a composition reads micrographs, which are not)."""
-    return [output for output in outputs if output["stage"] in ("tiltseriesmovies", "tiltseries")
-            and stream_branches.readsNone(outputs, inputs, output)]
+    processed = {output["protocolId"] for output in outputs if output["stage"] in ("tomograms", "coordinates3d")}
+    found = [output for output in outputs if output["stage"] in ("tiltseriesmovies", "tiltseries")
+             and stream_branches.readsNone(outputs, inputs, output)]
+    for output in found:
+        # An import that brings tomograms or a picking with its tilt series is data already processed, not an
+        # acquisition to follow by default
+        output["processedImport"] = output["protocolId"] in processed
+    return found
 
 
 def _followedBranch(mapper, allOutputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
@@ -472,15 +507,22 @@ def _flow(mapper, projectId: int, outputs: List[Dict[str, Any]], inputs: Dict[st
                                   lastActivityAt=spa._iso(lastActivity))
 
 
+def _choice(output: Dict[str, Any]) -> Dict[str, Any]:
+    return {"setId": output["setId"], "protocolId": output["protocolId"], "label": output["label"],
+            "outputName": output["outputName"], "status": output.get("status", "")}
+
+
 def tomoMonitor(mapper, projectId: int, tsSetId: Optional[int] = None,
-                now: Optional[datetime] = None, acquisitionSetId: Optional[int] = None) -> Dict[str, Any]:
+                now: Optional[datetime] = None, acquisitionSetId: Optional[int] = None,
+                ctfSetId: Optional[int] = None, alignedSetId: Optional[int] = None,
+                tomogramsSetId: Optional[int] = None, pickingSetId: Optional[int] = None) -> Dict[str, Any]:
     """The followed tomography stream of a project: its stages and one row per tilt series, of the branch of
     one acquisition (``acquisitionSetId``, else the one stream_branches chooses)."""
     now = now or datetime.now(timezone.utc)
     allOutputs = _outputs(mapper, projectId)
     inputs = spa._inputsOf(mapper, projectId, allOutputs)
     acquisitions, lastItems, root, outputs = _followedBranch(mapper, allOutputs, inputs, acquisitionSetId, now)
-    chain = _chain(mapper, outputs, inputs, tsSetId)
+    chain = _chain(mapper, outputs, inputs, tsSetId, ctfSetId, alignedSetId, tomogramsSetId, pickingSetId)
     thresholds = spa.thresholdsWith(spa.storedThresholds(mapper, projectId))
     acquisition = _acquisitionOutput(outputs, inputs, chain)
     rates = spa._rates(mapper, sorted({chain[stage]["setId"] for stage in STAGES if stage in chain}
@@ -498,6 +540,10 @@ def tomoMonitor(mapper, projectId: int, tsSetId: Optional[int] = None,
                                "outputName": output["outputName"], "status": output.get("status", "")}
                               for output in sorted((o for o in outputs if o["stage"] == "tiltseries"),
                                                    key=lambda o: o["setId"])],
+        # What each later stage could follow, made from the choice before it, the nearest first
+        **{key: [_choice(output) for output in chain.get("choices", {}).get(stage, [])]  # type: ignore[union-attr]
+           for key, stage in (("ctfOutputs", "ctftomo"), ("alignedOutputs", "aligned"),
+                              ("tomogramsOutputs", "tomograms"), ("pickingOutputs", "coordinates3d"))},
         "tomograms": None if tomograms is None else {"setId": tomograms["setId"],
                                                      "protocolId": tomograms["protocolId"],
                                                      "outputName": tomograms["outputName"]},

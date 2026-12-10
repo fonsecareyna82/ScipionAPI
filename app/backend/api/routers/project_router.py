@@ -5896,6 +5896,11 @@ def getProjectStreamingMonitor(
 def getProjectTomoMonitor(
     projectId: int,
     tsSetId: Optional[int] = Query(None, description="The acquired tilt series to follow; the newest by default."),
+    ctfSetId: Optional[int] = Query(None, description="The CTF of those tilt series to follow; the nearest by default."),
+    alignedSetId: Optional[int] = Query(
+        None, description="The aligned tilt series to follow; those the nearest tomograms were made from by default."),
+    tomogramsSetId: Optional[int] = Query(None, description="The tomograms of that alignment to follow; the nearest by default."),
+    pickingSetId: Optional[int] = Query(None, description="The 3D picking on those tomograms to follow; the nearest by default."),
     acquisitionSetId: Optional[int] = Query(
         None, description="The acquisition (an import) whose branch to follow; by default the open one that received something last."),
     currentUser=Depends(getCurrentUser),
@@ -5906,7 +5911,9 @@ def getProjectTomoMonitor(
 
     if not service.getProjectDbRow(mapper, projectId, currentUser):
         raise HTTPException(status_code=404, detail="Project not found")
-    payload = tomo_monitor.tomoMonitor(mapper, projectId, tsSetId=tsSetId, acquisitionSetId=acquisitionSetId)
+    payload = tomo_monitor.tomoMonitor(mapper, projectId, tsSetId=tsSetId, acquisitionSetId=acquisitionSetId,
+                                       ctfSetId=ctfSetId, alignedSetId=alignedSetId, tomogramsSetId=tomogramsSetId,
+                                       pickingSetId=pickingSetId)
     return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
 
