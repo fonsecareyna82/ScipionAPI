@@ -85,12 +85,14 @@ def _last(output: Dict[str, Any], lastItemAt: Dict[int, Optional[str]]) -> str:
 def followedAcquisition(acquisitions: List[Dict[str, Any]], lastItemAt: Dict[int, Optional[str]],
                         askedSetId: Optional[int]) -> Optional[Dict[str, Any]]:
     """The one asked for, else the open one that received something last, else the one that did (the one
-    with more items when that is not known)."""
+    with more items when that is not known). An import of data already processed (particles with their
+    micrographs) only when there is no other."""
     asked = next((output for output in acquisitions if output["setId"] == askedSetId), None)
     if asked is not None or not acquisitions:
         return asked
-    return max(acquisitions, key=lambda output: (bool(output.get("streaming")), _last(output, lastItemAt),
-                                                 output.get("items") or 0, output["setId"]))
+    return max(acquisitions, key=lambda output: (not output.get("processedImport"), bool(output.get("streaming")),
+                                                 _last(output, lastItemAt), output.get("items") or 0,
+                                                 output["setId"]))
 
 
 def alertAcquisitions(acquisitions: List[Dict[str, Any]],

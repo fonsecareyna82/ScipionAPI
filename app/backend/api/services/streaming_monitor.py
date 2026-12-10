@@ -986,11 +986,21 @@ def _acquisitionOutput(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tup
     return current
 
 
+# What an import writes besides micrographs when it brings data already processed
+PROCESSED_STAGES = ("coordinates", "particles", "classes2d")
+
+
 def _acquisitions(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]]) -> List[Dict[str, Any]]:
     """The imports of the project (see stream_branches): movies or micrographs whose protocol reads none of
     the outputs followed (a CTF consensus writes micrographs too, but reads the CTFs)."""
-    return [output for output in outputs if output["stage"] in ("movies", "micrographs")
-            and stream_branches.readsNone(outputs, inputs, output)]
+    processed = {output["protocolId"] for output in outputs if output["stage"] in PROCESSED_STAGES}
+    found = [output for output in outputs if output["stage"] in ("movies", "micrographs")
+             and stream_branches.readsNone(outputs, inputs, output)]
+    for output in found:
+        # An import of particles that brings their micrographs is data already processed, not an acquisition
+        # to follow by default
+        output["processedImport"] = output["protocolId"] in processed
+    return found
 
 
 def _lastItems(mapper, acquisitions: List[Dict[str, Any]], now: datetime) -> Dict[int, Optional[str]]:

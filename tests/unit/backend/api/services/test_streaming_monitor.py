@@ -1114,6 +1114,23 @@ def lastMovie(setId, minutesAgo):
             "newest": NOW - timedelta(minutes=minutesAgo)}
 
 
+def test_an_import_of_particles_with_their_micrographs_is_not_followed_by_default():
+    """Import 1 brought movies; import 17 brings particles with their micrographs and got something last.
+    Both are closed."""
+    db = preprocessing(rates=[lastMovie(10, 30), lastMovie(170, 1)])
+    db.outputs[0]["properties"]["streamState"] = 2
+    db.outputs += [output(170, "17", "outputMicrographs", "SetOfMicrographs", 24, streamState=2),
+                   output(171, "17", "outputParticles", "SetOfParticles", 4500, streamState=2)]
+
+    default = monitor.streamingMonitor(Mapper(db), 7, now=NOW)
+    asked = monitor.streamingMonitor(Mapper(db), 7, acquisitionSetId=170, now=NOW)
+
+    assert [item["setId"] for item in default["acquisitions"]] == [10, 170]
+    assert default["acquisitionSetId"] == 10
+    # Still there to choose
+    assert asked["acquisitionSetId"] == 170
+
+
 def test_the_acquisition_that_received_something_last_is_followed_and_any_other_can_be():
     db = twoAcquisitions([lastMovie(10, 30), lastMovie(110, 1)])
 
