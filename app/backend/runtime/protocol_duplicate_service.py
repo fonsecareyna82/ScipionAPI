@@ -285,6 +285,8 @@ class RuntimeProtocolDuplicateService:
                     protocol=newProtocol,
                     getScipionProtocolByRuntimeIdCallback=getScipionProtocolByRuntimeIdCallback,
                     resolveRuntimeInputObjectCallback=resolveRuntimeInputObjectCallback,
+                    # The copies made now have not run: their outputs come when they do
+                    notRunProtocolIds=set(duplicateState.sourceToDuplicatedProtocolId.values()),
                 )
 
                 if pointerRestore.get("errors"):
@@ -472,6 +474,7 @@ class RuntimeProtocolDuplicateService:
             self,
             protocol,
             resolveOutputCallback: Optional[Callable] = None,
+            notRunProtocolIds: Optional[set] = None,
     ) -> Dict[str, Any]:
         """
         Verify that every non-empty Pointer target is a Scipion object.
@@ -479,7 +482,11 @@ class RuntimeProtocolDuplicateService:
 
         resolveOutputCallback(parentProtocol, outputName): the parent's output read from the database, for a
         parent protocol loaded without its outputs (a pointer to one item of its set is checked on it).
+
+        notRunProtocolIds: protocols that have not run (the other copies of a subworkflow being duplicated).
+        A pointer to an item of their output waits for it, as in Scipion: their outputs come when they run.
         """
+        notRun = {str(protocolId) for protocolId in (notRunProtocolIds or ())}
         errors = []
         visited = set()
 
@@ -568,7 +575,9 @@ class RuntimeProtocolDuplicateService:
                     # The source object may be perfectly valid while a numeric
                     # Pointer extension refers to a missing/different member.
                     # Do not change legacy direct-output/protocol pointers.
-                    if callable(hasObjId):
+                    # A copy that has not run has no outputs yet: nothing to check on it.
+                    pointsToNotRun = bool(notRun) and str(self._getScipionObjectId(pointerValue)) in notRun
+                    if callable(hasObjId) and not pointsToNotRun:
                         extended = ""
                         try:
                             getExtended = getattr(
@@ -1062,6 +1071,7 @@ class RuntimeProtocolDuplicateService:
             getScipionProtocolByRuntimeIdCallback: Callable,
             parentProtocolsById: Optional[Dict[str, Any]] = None,
             resolveRuntimeInputObjectCallback: Optional[Callable] = None,
+            notRunProtocolIds: Optional[set] = None,
     ) -> Dict[str, Any]:
         """
         Restore PointerParam/MultiPointerParam attributes from
@@ -1339,6 +1349,7 @@ class RuntimeProtocolDuplicateService:
             .validateProtocolPointerTargetsForPersistence(
                 protocol,
                 resolveParentOutput,
+                notRunProtocolIds=notRunProtocolIds,
             )
         )
 

@@ -171,3 +171,24 @@ class TestParentLoadedWithoutItsOutputs:
         report, _ = self._validateReading(protocol, {})
         _assert_rejected(report, "inputVolume")
         assert any("outputVolumes" in str(error) for error in report["errors"])
+
+
+class TestCopiesOfASubworkflow:
+    """Copying a subworkflow: an input of one copy that points to an item of another copy's output (the class
+    a 3D classification starts from, the volumes of a refinement) waits for that copy to run, as in Scipion."""
+
+    def _validate(self, protocol, notRun):
+        return RuntimeProtocolDuplicateService().validateProtocolPointerTargetsForPersistence(
+            protocol, lambda parent, outputName: None, notRunProtocolIds=notRun)
+
+    def test_AnItemOfACopyThatHasNotRunWaitsForIt(self):
+        protocol = _protocol(single=Pointer(_parent(), extended="outputClasses.1"),
+                             multi=[Pointer(_parent(), extended="outputVolumes.1"),
+                                    Pointer(_parent(), extended="outputVolumes.2")])
+        assert self._validate(protocol, {"2202"}) == {"valid": True, "errors": []}
+
+    def test_AnItemOfAProtocolThatIsNotACopyIsStillChecked(self):
+        protocol = _protocol(single=Pointer(_parent(), extended="outputClasses.1"))
+        report = self._validate(protocol, {"9999"})
+        _assert_rejected(report, "inputVolume")
+        assert any("outputClasses" in str(error) for error in report["errors"])
