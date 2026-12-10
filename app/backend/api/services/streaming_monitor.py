@@ -335,10 +335,21 @@ def _followedPicking(pickings: List[Dict[str, Any]], coordinatesSetId: Optional[
     return max(pickings, key=rank)
 
 
+_DISCARDED_WORDS = ("discard", "reject", "fail", "bad", "outlier", "junk", "invalid")
+
+
+def _isDiscarded(output: Dict[str, Any]) -> bool:
+    """An output that holds what a protocol left out (a filter's discarded micrographs)."""
+    name = str(output.get("outputName") or "").lower()
+    return any(word in name for word in _DISCARDED_WORDS)
+
+
 def _chain(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
            ctfSetId: Optional[int], coordinatesSetId: Optional[int] = None,
-           classesSetId: Optional[int] = None, particlesSetId: Optional[int] = None) -> Dict[str, Dict[str, Any]]:
-    """The output of each stage of the followed stream. ``pickings`` lists the pickings it could follow."""
+           classesSetId: Optional[int] = None, particlesSetId: Optional[int] = None,
+           micrographsSetId: Optional[int] = None) -> Dict[str, Dict[str, Any]]:
+    """The output of each stage of the followed stream. ``pickings`` lists the pickings it could follow;
+    ``ctfChoices`` the CTFs it could follow (those made from the micrographs asked for, when asked)."""
     byKey = {(output["protocolId"], output["outputName"]): output for output in outputs}
 
     def read(protocolId: str, stage: str) -> List[Dict[str, Any]]:
@@ -352,13 +363,31 @@ def _chain(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
 
     chain: Dict[str, Dict[str, Any]] = {}
     ctfs = [output for output in outputs if output["stage"] == "ctf"]
+    # The micrographs asked for (the aligner's, or what a filter kept): only the CTFs made from them, or from
+    # their siblings of the same kind (the CTF reads the micrographs without dose weighting, the user may
+    # have chosen the dose-weighted ones)
+    askedMicrographs = next((output for output in outputs if output["stage"] == "micrographs"
+                             and output["setId"] == micrographsSetId), None)
+    if askedMicrographs is not None:
+        siblings = [output for output in outputs if output["stage"] == "micrographs"
+                    and output["protocolId"] == askedMicrographs["protocolId"]
+                    and _isDiscarded(output) == _isDiscarded(askedMicrographs)]
+        madeFrom = {output["setId"] for output, _ in _downstream(outputs, inputs, siblings, "ctf")}
+        ctfs = [output for output in ctfs if output["setId"] in madeFrom]
+    chain["ctfChoices"] = ctfs
     # By default the estimation, which sees every micrograph; a consensus or a sampler only keeps some
     estimations = [output for output in ctfs if read(output["protocolId"], "micrographs")]
     ctf = next((output for output in ctfs if output["setId"] == ctfSetId), None) or _newest(estimations) \
         or _newest(ctfs)
+    # The user chose where to look (the micrographs, or the CTF): below it, only what was made from it
+    chosen = askedMicrographs is not None or (ctf is not None and ctf["setId"] == ctfSetId)
     if ctf is not None:
         chain["ctf"] = ctf
         micrographs, _ = source(ctf, "micrographs")
+        if askedMicrographs is not None:
+            micrographs = askedMicrographs
+    elif askedMicrographs is not None:
+        micrographs = askedMicrographs
     else:
         # No CTF yet: the micrographs of the aligner, the protocol that makes them from movies not aligned yet
         # (a max shift filter reads aligned movies; a categorization or a tilt analysis, with its discarded
@@ -391,7 +420,10 @@ def _chain(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
         allPickings = _pickings(outputs, inputs, sources)
         # Only the pickings made from that branch: one asked for from another branch (chosen before the CTF
         # changed) is chosen again within this one. With none there, any of the acquisition, not an empty monitor.
-        pickings = [picking for picking in allPickings if picking["steps"] is not None] or allPickings
+        # When the user chose the micrographs or the CTF, only what was made from them, even if nothing is
+        # there yet
+        branchPickings = [picking for picking in allPickings if picking["steps"] is not None]
+        pickings = branchPickings if chosen else (branchPickings or allPickings)
         chain["pickings"] = pickings
         picking = _followedPicking(pickings, coordinatesSetId, classesSetId)
         if picking is not None:
@@ -423,7 +455,8 @@ def _chain(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
         allClasses = [output for output in outputs if output["stage"] == "classes2d"]
         ledTo = set().union(*(item["allClasses"] for item in allPickings)) if allPickings else set()
         classified = _downstream(outputs, inputs, [chain["particles"]], "classes2d") if "particles" in chain else []
-        choices = _byNearness(classified) or [output for output in allClasses if output["setId"] not in ledTo]
+        choices = _byNearness(classified) or ([] if chosen else
+                                              [output for output in allClasses if output["setId"] not in ledTo])
         chain["classesChoices"] = choices
         asked = next((output for output in choices if output["setId"] == classesSetId), None)
         classes = asked or _nearest(classified) or _newest(choices)
@@ -1032,7 +1065,8 @@ def streamingMonitor(mapper, projectId: int, ctfSetId: Optional[int] = None, aft
                      afterPickRowId: Optional[int] = None, coordinatesSetId: Optional[int] = None,
                      classesSetId: Optional[int] = None, afterDoseKey: Optional[str] = None,
                      afterDoseRowId: Optional[int] = None, qualityWindowSize: int = 0,
-                     acquisitionSetId: Optional[int] = None, particlesSetId: Optional[int] = None) -> Dict[str, Any]:
+                     acquisitionSetId: Optional[int] = None, particlesSetId: Optional[int] = None,
+                     micrographsSetId: Optional[int] = None) -> Dict[str, Any]:
     """The followed stream of a project: its stages, their rates, and the quality points after the given one.
 
     It follows the branch of one acquisition (``acquisitionSetId``, else the one stream_branches chooses):
@@ -1045,7 +1079,7 @@ def streamingMonitor(mapper, projectId: int, ctfSetId: Optional[int] = None, aft
     lastItems = _lastItems(mapper, acquisitions, now)
     root = stream_branches.followedAcquisition(acquisitions, lastItems, acquisitionSetId)
     outputs = stream_branches.branchOutputs(allOutputs, inputs, root, acquisitions)
-    chain = _chain(outputs, inputs, ctfSetId, coordinatesSetId, classesSetId, particlesSetId)
+    chain = _chain(outputs, inputs, ctfSetId, coordinatesSetId, classesSetId, particlesSetId, micrographsSetId)
     acquisition = root or _acquisitionOutput(outputs, inputs, chain)
     rates = _rates(mapper, sorted({chain[stage]["setId"] for stage in STAGES if stage in chain and stage != "classes2d"}
                                   | ({acquisition["setId"]} if acquisition is not None else set())), now)
@@ -1063,9 +1097,16 @@ def streamingMonitor(mapper, projectId: int, ctfSetId: Optional[int] = None, aft
         "acquisitionSetId": None if root is None else root["setId"],
         "stages": stages,
         "flow": _flow(mapper, projectId, acquisition, stages, rates, limits, now),
+        # The micrographs of the branch: the aligner's and what each filter kept or left out
+        "micrographsOutputs": [{"setId": output["setId"], "protocolId": output["protocolId"],
+                                "label": output["label"], "outputName": output["outputName"],
+                                "status": output.get("status", "")}
+                               for output in sorted((o for o in outputs if o["stage"] == "micrographs"),
+                                                    key=lambda o: o["setId"])],
+        # The CTFs made from the followed micrographs when the user chose them; else all of the branch
         "ctfOutputs": [{"setId": output["setId"], "protocolId": output["protocolId"], "label": output["label"],
                         "outputName": output["outputName"], "status": output.get("status", "")}
-                       for output in sorted((o for o in outputs if o["stage"] == "ctf"), key=lambda o: o["setId"])],
+                       for output in sorted(chain.get("ctfChoices", []), key=lambda o: o["setId"])],
         "coordinatesOutputs": [{"setId": picking["coordinates"]["setId"],
                                 "protocolId": picking["coordinates"]["protocolId"],
                                 "label": picking["coordinates"]["label"],

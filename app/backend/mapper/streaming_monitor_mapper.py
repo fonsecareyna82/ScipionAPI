@@ -52,6 +52,14 @@ SET_RATES_SQL = """
      GROUP BY sets."setId"
 """
 
+PROTOCOLS_OF_CLASSES_SQL = """
+    SELECT p."protocolId", p."protocolClassName", LOWER(COALESCE(p.status, '')) AS status,
+           COALESCE(NULLIF(p.params->>'runName', ''), p."protocolClassName") AS label, p.params
+      FROM protocols p
+     WHERE p."projectId" = %s AND p."protocolClassName" = ANY(%s)
+     ORDER BY p."protocolId"
+"""
+
 PROTOCOL_PARAM_SQL = """
     SELECT params->>%s AS value
       FROM protocols
@@ -234,6 +242,10 @@ class StreamingMonitorPostgresqlMapper:
         """Per Set, among its newest ``sample`` items, how many were created in the last window and in the
         one before, how many were looked at and the oldest of them."""
         return self.db.fetchAll(SET_RATES_SQL, (lastFrom, previousFrom, previousTo, list(setIds), int(sample))) or []
+
+    def listProtocolsOfClasses(self, projectId: int, classNames: Sequence[str]) -> List[Dict[str, Any]]:
+        """The protocols of a project of some classes, with their status, label and saved parameters."""
+        return self.db.fetchAll(PROTOCOLS_OF_CLASSES_SQL, (int(projectId), list(classNames))) or []
 
     def getProtocolParam(self, projectId: int, protocolId: str, name: str) -> Optional[str]:
         """One parameter of a protocol as it was saved (a string), or None."""

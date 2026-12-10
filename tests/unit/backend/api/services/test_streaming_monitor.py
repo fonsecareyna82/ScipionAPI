@@ -359,6 +359,64 @@ def test_a_ctf_made_from_another_is_followed_back_to_its_micrographs_and_movies(
     assert db.shiftsSetIds == [21]
 
 
+def filteredMicrographs():
+    """motioncor (2) -> CTF (3); and motioncor (2) -> a filter (9) keeping 25 and leaving out 26 -> CTF (6)."""
+    db = preprocessing(items=[ctfItem(1)])
+    db.outputs += [output(25, "9", "outputMicrographs", "SetOfMicrographs", 70),
+                   output(26, "9", "outputMicrographsDiscarded", "SetOfMicrographs", 20),
+                   output(31, "6", "outputCTF", "SetOfCTF", 60)]
+    db.refs += [ref("9", "2", "outputMicrographsDoseWeighted"), ref("6", "9", "outputMicrographs")]
+    return db
+
+
+def test_the_micrographs_of_the_branch_can_be_chosen_and_the_ctfs_are_those_made_from_them():
+    payload = monitor.streamingMonitor(Mapper(filteredMicrographs()), 7, now=NOW)
+    assert [o["setId"] for o in payload["micrographsOutputs"]] == [20, 25, 26]
+    assert [o["setId"] for o in payload["ctfOutputs"]] == [30, 31]
+
+    payload = monitor.streamingMonitor(Mapper(filteredMicrographs()), 7, micrographsSetId=25, now=NOW)
+    assert [o["setId"] for o in payload["ctfOutputs"]] == [31]
+    assert [(s["stage"], s["setId"]) for s in payload["stages"]][:4] == [
+        ("movies", 10), ("alignedMicrographs", 20), ("micrographs", 25), ("ctf", 31)]
+    # A CTF of another branch asked for before is chosen again among these
+    payload = monitor.streamingMonitor(Mapper(filteredMicrographs()), 7, micrographsSetId=25, ctfSetId=30, now=NOW)
+    assert next(s for s in payload["stages"] if s["stage"] == "ctf")["setId"] == 31
+
+
+def test_the_aligner_micrographs_lead_to_every_ctf_made_from_them():
+    payload = monitor.streamingMonitor(Mapper(filteredMicrographs()), 7, micrographsSetId=20, ctfSetId=30, now=NOW)
+    assert [o["setId"] for o in payload["ctfOutputs"]] == [30, 31]
+    assert [(s["stage"], s["setId"]) for s in payload["stages"]][:3] == [("movies", 10), ("micrographs", 20), ("ctf", 30)]
+
+
+def test_chosen_micrographs_show_no_picking_or_classes_of_another_branch_while_theirs_have_none():
+    """A copy of the workflow reads the same import: its micrographs (27) have nothing picked yet."""
+    db = filteredMicrographs()
+    db.outputs += [output(27, "12", "outputMicrographs", "SetOfMicrographs", 10),
+                   output(90, "8", "outputClasses", "SetOfClasses2D", 20)]
+    db.refs += [ref("12", "1", "outputMovies"), ref("8", "5", "outputParticles")]
+
+    payload = monitor.streamingMonitor(Mapper(db), 7, micrographsSetId=27, now=NOW)
+
+    assert payload["coordinatesOutputs"] == [] and payload["particlesOutputs"] == []
+    assert payload["classesOutputs"] == []
+    assert [s["stage"] for s in payload["stages"]] == ["movies", "micrographs"]
+    # Nor for a CTF chosen there
+    db.outputs += [output(32, "13", "outputCTF", "SetOfCTF", 10)]
+    db.refs += [ref("13", "12", "outputMicrographs")]
+    payload = monitor.streamingMonitor(Mapper(db), 7, ctfSetId=32, now=NOW)
+    assert payload["coordinatesOutputs"] == [] and payload["classesOutputs"] == []
+    # Without a choice the monitor still shows what the acquisition has
+    assert monitor.streamingMonitor(Mapper(db), 7, now=NOW)["coordinatesOutputs"]
+
+
+def test_the_micrographs_a_filter_left_out_are_followed_without_a_ctf():
+    payload = monitor.streamingMonitor(Mapper(filteredMicrographs()), 7, micrographsSetId=26, now=NOW)
+    assert payload["ctfOutputs"] == []
+    stages = [(s["stage"], s["setId"]) for s in payload["stages"]]
+    assert ("micrographs", 26) in stages and not any(stage == "ctf" for stage, _ in stages)
+
+
 def test_micrographs_made_from_micrographs_still_find_their_movies():
     """motioncor (2) -> preprocess (9) -> CTF (3); another aligner (4b) also reads the movies."""
     db = preprocessing(items=[ctfItem(1)])

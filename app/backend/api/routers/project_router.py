@@ -5856,6 +5856,8 @@ def getProjectResults(
 )
 def getProjectStreamingMonitor(
     projectId: int,
+    micrographsSetId: Optional[int] = Query(
+        None, description="The micrographs to follow (the aligner's, or what a filter kept); the CTF's by default."),
     ctfSetId: Optional[int] = Query(None, description="The CTF output to follow; the newest one by default."),
     coordinatesSetId: Optional[int] = Query(
         None, description="The picking to follow; by default the one that goes furthest (to 2D classes)."),
@@ -5884,7 +5886,8 @@ def getProjectStreamingMonitor(
                                                  afterPickRowId=afterPickRowId, coordinatesSetId=coordinatesSetId,
                                                  classesSetId=classesSetId, afterDoseKey=afterDoseKey,
                                                  afterDoseRowId=afterDoseRowId, qualityWindowSize=qualityWindowSize,
-                                                 acquisitionSetId=acquisitionSetId, particlesSetId=particlesSetId)
+                                                 acquisitionSetId=acquisitionSetId, particlesSetId=particlesSetId,
+                                                 micrographsSetId=micrographsSetId)
     return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
 
@@ -6002,6 +6005,56 @@ def saveProjectMonitorThresholds(
     except streaming_monitor.ThresholdsNotKept as error:
         raise HTTPException(status_code=503, detail=str(error))
     return {"thresholds": saved}
+
+
+def _userName(user: Optional[dict]) -> str:
+    user = user or {}
+    name = " ".join(part for part in (user.get("firstName"), user.get("lastName")) if part)
+    return name or str(user.get("email") or user.get("id") or "unknown")
+
+
+@router.get(
+    "/{projectId}/monitor/filters",
+    response_model=Any,
+    summary="The filters of the workflow that can apply the monitor's thresholds, and what they judge by now",
+)
+def getProjectMonitorFilters(
+    projectId: int,
+    currentUser=Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    from app.backend.api.services import monitor_filters
+
+    project = service.getProjectDbRow(mapper, projectId, currentUser)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return {"filters": monitor_filters.workflowFilters(mapper, projectId, project["name"])}
+
+
+@router.post(
+    "/{projectId}/monitor/filters/apply",
+    response_model=Any,
+    summary="Make the running filters of the workflow judge what comes from now on with the monitor's thresholds",
+)
+def applyProjectMonitorThresholds(
+    projectId: int,
+    currentUser=Depends(getCurrentUser),
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    service: ProjectService = Depends(getProjectService),
+):
+    from app.backend.api.services import monitor_filters
+
+    project = service.getProjectDbRow(mapper, projectId, currentUser)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    checkProjectAccess(project, "work")
+    try:
+        filters = monitor_filters.applyToWorkflow(mapper, projectId, project["name"], _userName(currentUser))
+    except OSError as error:
+        logger.warning("The monitor thresholds of project %s could not reach its filters", projectId, exc_info=True)
+        raise HTTPException(status_code=503, detail="The new limits could not be written: %s" % error)
+    return {"filters": filters}
 
 
 @router.get(
