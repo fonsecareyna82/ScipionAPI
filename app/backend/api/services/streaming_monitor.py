@@ -977,16 +977,17 @@ def streamingMonitor(mapper, projectId: int, ctfSetId: Optional[int] = None, aft
         "stages": stages,
         "flow": _flow(mapper, projectId, acquisition, stages, rates, limits, now),
         "ctfOutputs": [{"setId": output["setId"], "protocolId": output["protocolId"], "label": output["label"],
-                        "outputName": output["outputName"]}
+                        "outputName": output["outputName"], "status": output.get("status", "")}
                        for output in sorted((o for o in outputs if o["stage"] == "ctf"), key=lambda o: o["setId"])],
         "coordinatesOutputs": [{"setId": picking["coordinates"]["setId"],
                                 "protocolId": picking["coordinates"]["protocolId"],
                                 "label": picking["coordinates"]["label"],
-                                "outputName": picking["coordinates"]["outputName"]}
+                                "outputName": picking["coordinates"]["outputName"],
+                                "status": picking["coordinates"].get("status", "")}
                                for picking in sorted(chain.get("pickings", []),
                                                      key=lambda item: item["coordinates"]["setId"])],
         "classesOutputs": [{"setId": output["setId"], "protocolId": output["protocolId"], "label": output["label"],
-                            "outputName": output["outputName"]}
+                            "outputName": output["outputName"], "status": output.get("status", "")}
                            for output in sorted((o for o in outputs if o["stage"] == "classes2d"),
                                                 key=lambda o: o["setId"])],
         "thresholds": limits,

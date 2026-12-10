@@ -165,6 +165,18 @@ def test_the_newest_ctf_is_followed_unless_another_is_asked_for():
     assert [o["setId"] for o in newest["ctfOutputs"]] == [30, 31]
 
 
+
+def test_each_output_to_follow_says_how_its_protocol_is_doing():
+    db = preprocessing()
+    db.outputs.append(output(31, "6", "outputCTF", "SetOfCTF", 3, updatedAt=NOW + timedelta(minutes=1)))
+    db.outputs[-1]["status"] = "failed"
+    db.refs.append(ref("6", "2", "outputMicrographsDoseWeighted"))
+
+    payload = monitor.streamingMonitor(Mapper(db), 7, now=NOW)
+
+    assert [(o["protocolId"], o["status"]) for o in payload["ctfOutputs"]] == [("3", "running"), ("6", "failed")]
+    assert all(item["status"] == "running" for item in payload["acquisitions"])
+
 def test_a_stream_without_ctf_is_followed_from_its_micrographs():
     db = preprocessing()
     db.outputs = [o for o in db.outputs if o["setClassName"] != "SetOfCTF"]

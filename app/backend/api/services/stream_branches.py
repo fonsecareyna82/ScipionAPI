@@ -105,7 +105,7 @@ def describeAcquisitions(acquisitions: List[Dict[str, Any]],
                          lastItemAt: Dict[int, Optional[str]]) -> List[Dict[str, Any]]:
     """The acquisitions as the monitor lists them to choose one."""
     return [{"setId": output["setId"], "stage": output["stage"], "protocolId": output["protocolId"],
-             "label": output["label"],
+             "label": output["label"], "status": output.get("status", ""),
              "outputName": output["outputName"], "items": output["items"], "streaming": output["streaming"],
              "lastItemAt": lastItemAt.get(output["setId"])}
             for output in sorted(acquisitions, key=lambda output: output["setId"])]
