@@ -295,13 +295,26 @@ def _pickings(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
         fromStream[coordinates["setId"]] = min(steps, fromStream.get(coordinates["setId"], steps))
     pickings = []
     for coordinates in (output for output in outputs if output["stage"] == "coordinates"):
-        particles = _nearest(_downstream(outputs, inputs, [coordinates], "particles"))
+        madeParticles = _downstream(outputs, inputs, [coordinates], "particles")
+        particles = _nearest(madeParticles)
         classified = _downstream(outputs, inputs, [particles], "classes2d") \
             if particles is not None else []
         pickings.append({"coordinates": coordinates, "steps": fromStream.get(coordinates["setId"]),
                          "particles": particles, "classes2d": _nearest(classified),
-                         "allClasses": {output["setId"] for output, _ in classified}})
+                         # Every particles made from it (its extraction, a screening, a subset) by how near
+                         "allParticles": _byNearness(madeParticles),
+                         "allClasses": {output["setId"]
+                                        for output, _ in _downstream(outputs, inputs, [coordinates], "classes2d")}})
     return pickings
+
+
+def _byNearness(found: List[tuple]) -> List[Dict[str, Any]]:
+    """Each output found once, the nearest first, then the one made last."""
+    nearest: Dict[int, tuple] = {}
+    for output, steps in found:
+        if output["setId"] not in nearest or steps < nearest[output["setId"]][1]:
+            nearest[output["setId"]] = (output, steps)
+    return [output for output, _ in sorted(nearest.values(), key=lambda item: (item[1], -item[0]["setId"]))]
 
 
 def _followedPicking(pickings: List[Dict[str, Any]], coordinatesSetId: Optional[int],
@@ -324,7 +337,7 @@ def _followedPicking(pickings: List[Dict[str, Any]], coordinatesSetId: Optional[
 
 def _chain(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
            ctfSetId: Optional[int], coordinatesSetId: Optional[int] = None,
-           classesSetId: Optional[int] = None) -> Dict[str, Dict[str, Any]]:
+           classesSetId: Optional[int] = None, particlesSetId: Optional[int] = None) -> Dict[str, Dict[str, Any]]:
     """The output of each stage of the followed stream. ``pickings`` lists the pickings it could follow."""
     byKey = {(output["protocolId"], output["outputName"]): output for output in outputs}
 
@@ -389,18 +402,31 @@ def _chain(outputs: List[Dict[str, Any]], inputs: Dict[str, List[tuple]],
             pickedFrom, _ = _madeOf(outputs, inputs, coordinates, "micrographs")
             if pickedFrom is not None:
                 chain["pickedFrom"] = pickedFrom
-            if picking["particles"] is not None:
-                chain["particles"] = picking["particles"]
-        # The 2D classes made from the followed picking's particles; when it has none, those no picking leads to
-        # (particles imported, or from where the graph does not tell), never those of another picking
+            # The particles made from it: the one asked for; else the nearest that leads to the 2D classes asked
+            # for; else its extraction
+            choices = picking["allParticles"]
+            chain["particlesChoices"] = choices
+            asked = next((output for output in choices if output["setId"] == particlesSetId), None)
+            leading = None
+            askedClasses = next((output for output in outputs if output["stage"] == "classes2d"
+                                 and output["setId"] == classesSetId), None)
+            if asked is None and askedClasses is not None:
+                # The particles those classes were made of, when they are this picking's
+                madeOf, _ = _madeOf(outputs, inputs, askedClasses, "particles")
+                leading = next((output for output in choices
+                                if madeOf is not None and output["setId"] == madeOf["setId"]), None)
+            particles = asked or leading or picking["particles"]
+            if particles is not None:
+                chain["particles"] = particles
+        # The 2D classes made from the followed particles; when they have none, those no picking leads to
+        # (particles imported, or from where the graph does not tell), never those of another branch
         allClasses = [output for output in outputs if output["stage"] == "classes2d"]
         ledTo = set().union(*(item["allClasses"] for item in allPickings)) if allPickings else set()
-        choices = [output for output in allClasses if picking is not None and output["setId"] in picking["allClasses"]] \
-            or [output for output in allClasses if output["setId"] not in ledTo]
+        classified = _downstream(outputs, inputs, [chain["particles"]], "classes2d") if "particles" in chain else []
+        choices = _byNearness(classified) or [output for output in allClasses if output["setId"] not in ledTo]
         chain["classesChoices"] = choices
         asked = next((output for output in choices if output["setId"] == classesSetId), None)
-        nearest = picking["classes2d"] if picking is not None else None
-        classes = asked or nearest or _newest(choices)
+        classes = asked or _nearest(classified) or _newest(choices)
         if classes is not None:
             chain["classes2d"] = classes
         if "classes2d" in chain:
@@ -996,7 +1022,7 @@ def streamingMonitor(mapper, projectId: int, ctfSetId: Optional[int] = None, aft
                      afterPickRowId: Optional[int] = None, coordinatesSetId: Optional[int] = None,
                      classesSetId: Optional[int] = None, afterDoseKey: Optional[str] = None,
                      afterDoseRowId: Optional[int] = None, qualityWindowSize: int = 0,
-                     acquisitionSetId: Optional[int] = None) -> Dict[str, Any]:
+                     acquisitionSetId: Optional[int] = None, particlesSetId: Optional[int] = None) -> Dict[str, Any]:
     """The followed stream of a project: its stages, their rates, and the quality points after the given one.
 
     It follows the branch of one acquisition (``acquisitionSetId``, else the one stream_branches chooses):
@@ -1009,7 +1035,7 @@ def streamingMonitor(mapper, projectId: int, ctfSetId: Optional[int] = None, aft
     lastItems = _lastItems(mapper, acquisitions, now)
     root = stream_branches.followedAcquisition(acquisitions, lastItems, acquisitionSetId)
     outputs = stream_branches.branchOutputs(allOutputs, inputs, root, acquisitions)
-    chain = _chain(outputs, inputs, ctfSetId, coordinatesSetId, classesSetId)
+    chain = _chain(outputs, inputs, ctfSetId, coordinatesSetId, classesSetId, particlesSetId)
     acquisition = root or _acquisitionOutput(outputs, inputs, chain)
     rates = _rates(mapper, sorted({chain[stage]["setId"] for stage in STAGES if stage in chain and stage != "classes2d"}
                                   | ({acquisition["setId"]} if acquisition is not None else set())), now)
@@ -1037,6 +1063,10 @@ def streamingMonitor(mapper, projectId: int, ctfSetId: Optional[int] = None, aft
                                 "status": picking["coordinates"].get("status", "")}
                                for picking in sorted(chain.get("pickings", []),
                                                      key=lambda item: item["coordinates"]["setId"])],
+        # The particles made from the followed picking, the nearest first (its extraction, then any screening)
+        "particlesOutputs": [{"setId": output["setId"], "protocolId": output["protocolId"], "label": output["label"],
+                              "outputName": output["outputName"], "status": output.get("status", "")}
+                             for output in chain.get("particlesChoices", [])],
         "classesOutputs": [{"setId": output["setId"], "protocolId": output["protocolId"], "label": output["label"],
                             "outputName": output["outputName"], "status": output.get("status", "")}
                            for output in sorted(chain.get("classesChoices", []), key=lambda o: o["setId"])],

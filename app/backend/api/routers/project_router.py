@@ -5859,7 +5859,9 @@ def getProjectStreamingMonitor(
     ctfSetId: Optional[int] = Query(None, description="The CTF output to follow; the newest one by default."),
     coordinatesSetId: Optional[int] = Query(
         None, description="The picking to follow; by default the one that goes furthest (to 2D classes)."),
-    classesSetId: Optional[int] = Query(None, description="The 2D classes to follow; the nearest to the picking by default."),
+    particlesSetId: Optional[int] = Query(
+        None, description="The particles to follow, among those made from the picking; its extraction by default."),
+    classesSetId: Optional[int] = Query(None, description="The 2D classes to follow; the nearest to the particles by default."),
     afterSetId: Optional[int] = Query(None, description="The CTF output of the points the caller has."),
     afterRowId: Optional[int] = Query(None, description="The cursor of the last answer: what the caller has."),
     afterPickSetId: Optional[int] = Query(None, description="The coordinates output of the counts the caller has."),
@@ -5882,7 +5884,7 @@ def getProjectStreamingMonitor(
                                                  afterPickRowId=afterPickRowId, coordinatesSetId=coordinatesSetId,
                                                  classesSetId=classesSetId, afterDoseKey=afterDoseKey,
                                                  afterDoseRowId=afterDoseRowId, qualityWindowSize=qualityWindowSize,
-                                                 acquisitionSetId=acquisitionSetId)
+                                                 acquisitionSetId=acquisitionSetId, particlesSetId=particlesSetId)
     return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
 

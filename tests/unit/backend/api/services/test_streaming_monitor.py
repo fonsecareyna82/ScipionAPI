@@ -867,6 +867,38 @@ def test_the_ctf_is_followed_back_to_its_micrographs_through_a_protocol_the_moni
     assert (stages["movies"], stages["micrographs"], stages["ctf"], stages["coordinates"]) == (10, 20, 30, 40)
 
 
+def screened(db):
+    """Extraction (5) -> alignPCA-2D (9); extraction (5) -> a screening (25) -> another classification (29)."""
+    db = classified(db, [(1, 100)])
+    db.outputs += [output(51, "25", "outputParticles", "SetOfParticles", 4000),
+                   output(92, "29", "outputClasses", "SetOfClasses2D", 1)]
+    db.refs += [ref("25", "5", "outputParticles"), ref("29", "25", "outputParticles")]
+    return db
+
+
+def test_the_particles_made_from_the_picking_are_offered_nearest_first_and_bring_their_own_classes():
+    db = screened(preprocessing())
+
+    default = monitor.streamingMonitor(Mapper(db), 7, now=NOW)
+    asked = monitor.streamingMonitor(Mapper(db), 7, particlesSetId=51, now=NOW)
+
+    assert [o["setId"] for o in default["particlesOutputs"]] == [50, 51]
+    stages = {s["stage"]: s["setId"] for s in default["stages"]}
+    assert (stages["particles"], stages["classes2d"]) == (50, 90)
+    # The classes of the extraction include those of what was made from it, the nearest first
+    assert [o["setId"] for o in default["classesOutputs"]] == [90, 92]
+    stages = {s["stage"]: s["setId"] for s in asked["stages"]}
+    assert (stages["coordinates"], stages["particles"], stages["classes2d"]) == (40, 51, 92)
+    assert [o["setId"] for o in asked["classesOutputs"]] == [92]
+
+
+def test_classes_asked_for_bring_the_particles_they_were_made_from():
+    payload = monitor.streamingMonitor(Mapper(screened(preprocessing())), 7, classesSetId=92, now=NOW)
+
+    stages = {s["stage"]: s["setId"] for s in payload["stages"]}
+    assert (stages["particles"], stages["classes2d"]) == (51, 92)
+
+
 def test_a_3d_picking_is_not_a_picking_of_the_micrographs():
     assert monitor._stageOf("SetOfCoordinates3D", "Coordinate3D") is None
     assert monitor._stageOf("SetOfCoordinates", "Coordinate") == "coordinates"
