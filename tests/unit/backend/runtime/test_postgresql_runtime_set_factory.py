@@ -3256,6 +3256,18 @@ def test_RuntimeRootSetCanEnablePostgresqlWrite():
     assert runtimeSet._idCount == 7
 
 
+def test_EnablingAppendAgainCatchesUpWithTheItemsAlreadyStored():
+    # A protocol asks for appends again on every step, maybe on an object whose count is old: the next new
+    # item must not take the id of one already stored
+    _, runtimeSet = buildRuntimeSet()
+    runtimeSet.enablePostgresqlWrite()
+    runtimeSet._idCount = 1
+
+    runtimeSet.enableAppend()
+
+    assert runtimeSet._idCount == 7
+
+
 def test_NestedRuntimeRootCanEnablePostgresqlWrite():
     _, runtimeSet = (
         buildNestedRuntimeSet()

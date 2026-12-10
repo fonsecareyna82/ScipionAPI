@@ -1253,7 +1253,11 @@ class PostgresqlRuntimeSetMixin:
             )
 
         self.enablePostgresqlWrite()
-        self._getMapper().enableAppend()
+        mapper = self._getMapper()
+        mapper.enableAppend()
+        # This object may hold an old count (another object of the same Set appended since): the next new item
+        # must take a free id, never one already stored
+        self._idCount = max(int(self._idCount or 0), mapper.maxId())
 
     def _preparePostgresqlAppendItem(
             self,
