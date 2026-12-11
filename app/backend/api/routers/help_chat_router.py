@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from app.backend.api.audit import recordAudit
 from app.backend.api.dependencies import getCurrentUser
 from app.backend.api.permissions import checkProjectAccess, hasPermission, requirePermission
-from app.backend.api.services import help_index
+from app.backend.api.services import help_index, protocol_catalog
 from app.backend.api.services import assistant_outputs, assistant_plugins, assistant_prepare, assistant_share
 from app.backend.api.services import (assistant_actions, assistant_custom, assistant_new_project, assistant_queues,
                                       assistant_union, custom_code, search_projects, streaming_watch,
@@ -360,7 +360,8 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
         return explainProtocolFailure(mapper, service, projectId, int(protocolId))
 
     def searchHelp(query: str):
-        return HelpChat(help_index.protocolsHelp)._search(query, None, False).get("cards") or []
+        cards = HelpChat(help_index.protocolsHelp)._search(query, None, False).get("cards") or []
+        return cards + _notInstalledCards(query, help_index.protocolsHelp())
 
     def proposeRelaunch(projectId: int, protocolId: str, changes: Dict[str, Any], reason: str, queue: Any = None):
         protocol = workable(projectId, protocolId)
@@ -387,6 +388,14 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
             source = workable(projectId, protocolId)
         help_ = help_index.protocolHelp(className)
         if help_ is None:
+            missing = _notInstalledProtocol(className, help_index.protocolsHelp())
+            if missing is not None:
+                # Its plugin is installed first; then the chat asks the assistant again
+                if not hasPermission(currentUser, "plugins.manage"):
+                    raise ProposalError("%s comes with the plugin %s, which is not installed, and this user may not "
+                                        "install plugins: tell them to ask an administrator to install it"
+                                        % (missing.get("label") or className, missing["plugin"]))
+                return _installFirst(missing, projectId, source, reason)
             # Not installed: said as the plain card says it
             return assistant_actions.nextStepCard(projectId, source, help_, reason)
         plan = _preparePlan(mapper, projectId, help_, source, changes, inputs)
@@ -1513,6 +1522,47 @@ def _applyShare(payload: ActionPayload, service, mapper, currentUser, project: D
     except Exception:
         logger.warning("Could not tell the users project %s was shared with", payload.projectId, exc_info=True)
     return {"ok": True, "level": access, "users": len(picked["userIds"]), "groups": len(picked["groupIds"])}
+
+
+MAX_NOT_INSTALLED_CARDS = 3
+
+
+def _notInstalled(installed: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The protocols of the plugins that are not installed (from the catalog of every plugin's protocols)."""
+    try:
+        protocol_catalog.refreshInBackground()
+        return protocol_catalog.notInstalled([item.get("className") for item in installed],
+                                             [item.get("package") for item in installed])
+    except Exception:
+        logger.warning("The protocols of the plugins not installed could not be read", exc_info=True)
+        return []
+
+
+def _notInstalledCards(query: str, installed: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The protocols of plugins not installed that match what is searched, after the installed ones: each says it is
+    not installed and which plugin brings it."""
+    others = _notInstalled(installed)
+    if not others:
+        return []
+    pluginOf = {item["className"]: item["plugin"] for item in others}
+    found = HelpChat(lambda: others, guide=lambda: [])._search(query, None, False).get("cards") or []
+    return [dict(card, installed=False, plugin=pluginOf[card["className"]]) for card in found
+            if card.get("kind") == "protocol" and card.get("className") in pluginOf][:MAX_NOT_INSTALLED_CARDS]
+
+
+def _notInstalledProtocol(className: str, installed: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    return next((item for item in _notInstalled(installed) if item["className"] == className), None)
+
+
+def _installFirst(protocol: Dict[str, Any], projectId: int, source: Optional[Dict[str, Any]],
+                  reason: str) -> Dict[str, Any]:
+    """The card installing the plugin a protocol comes with; once installed, the chat asks for the protocol again."""
+    card = assistant_plugins.card(assistant_plugins.find([protocol["plugin"]], _pluginCatalog()), reason)
+    card["found"] = [dict(item, matches=[match for match in item["matches"] if match["pipName"] == protocol["plugin"]]
+                          or item["matches"]) for item in card["found"]]
+    card["then"] = {"projectId": int(projectId), "protocolId": str((source or {}).get("protocolId") or ""),
+                    "className": protocol["className"], "label": protocol.get("label") or protocol["className"]}
+    return card
 
 
 def _pluginCatalog() -> List[Dict[str, Any]]:

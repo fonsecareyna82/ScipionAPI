@@ -1230,3 +1230,40 @@ def test_TheModelKnowsTheFolderSaidATurnBefore(router, monkeypatch):
     first = client.post("/help-chat/ask", json={"question": "Process the movies in /data/session_12"}).json()
     client.post("/help-chat/ask", json={"question": "With the 2D workflow", "conversationId": first["conversationId"]})
     assert seen == [["/data/session_12"], ["/data/session_12"]]
+
+
+NOT_INSTALLED = [{"className": "ProtCryoloPicking", "label": "cryolo picking", "plugin": "scipion-em-sphire",
+                  "doc": "Picks particles with crYOLO, a deep learning picker.", "params": [], "package": "sphire"},
+                 {"className": "ProtGctf", "label": "ctf estimation", "plugin": "scipion-em-gctf",
+                  "doc": "Estimates the CTF with Gctf on the GPU.", "params": [], "package": "gctf"}]
+
+
+def test_TheSearchAlsoFindsProtocolsOfPluginsNotInstalled(router, monkeypatch):
+    monkeypatch.setattr(router.protocol_catalog, "refreshInBackground", lambda: False)
+    asked = []
+
+    def notInstalled(classes, packages):
+        asked.append((list(classes), list(packages)))
+        return NOT_INSTALLED
+
+    monkeypatch.setattr(router.protocol_catalog, "notInstalled", notInstalled)
+    installed = [{"className": "XmippProtCTF", "package": "xmipp3", "label": "ctf", "doc": "", "params": []}]
+    cards = router._notInstalledCards("pick particles with crYOLO", installed)
+    assert [(card["className"], card["installed"], card["plugin"]) for card in cards] == [
+        ("ProtCryoloPicking", False, "scipion-em-sphire")]
+    assert asked == [(["XmippProtCTF"], ["xmipp3"])]
+    assert router._notInstalledProtocol("ProtGctf", installed)["plugin"] == "scipion-em-gctf"
+    assert router._notInstalledProtocol("XmippProtCTF", installed) is None
+
+
+def test_AProtocolOfAPluginNotInstalledInstallsItFirst(router, monkeypatch):
+    monkeypatch.setattr(router, "_pluginCatalog", lambda: [
+        {"pipName": "scipion-em-sphire", "name": "sphire", "summary": "crYOLO picking", "installed": False},
+        {"pipName": "scipion-em-sphire-extra", "name": "sphire extra", "summary": "", "installed": False}])
+    card = router._installFirst(NOT_INSTALLED[0], 7, {"protocolId": "25"}, "to pick with crYOLO")
+    assert card["action"] == "installplugin"
+    assert [[match["pipName"] for match in item["matches"]] for item in card["found"]] == [["scipion-em-sphire"]]
+    assert card["then"] == {"projectId": 7, "protocolId": "25", "className": "ProtCryoloPicking",
+                            "label": "cryolo picking"}
+    heard = router.assistant_plugins.summary(card)
+    assert heard["then"].startswith("cryolo picking comes with this plugin")

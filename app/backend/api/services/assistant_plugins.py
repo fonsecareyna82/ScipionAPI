@@ -86,10 +86,14 @@ def card(found: List[Dict[str, Any]], reason: str = "") -> Dict[str, Any]:
 
 def summary(card: Dict[str, Any]) -> Dict[str, Any]:
     """What the model hears: which plugins were found for each name and whether they are installed already."""
-    return {"action": "installplugin",
-            "found": [{"asked": item["asked"],
-                       "matches": [{"plugin": match["name"], "installed": match["installed"]}
-                                   for match in item["matches"]]} for item in card.get("found") or []]}
+    heard = {"action": "installplugin",
+             "found": [{"asked": item["asked"],
+                        "matches": [{"plugin": match["name"], "installed": match["installed"]}
+                                    for match in item["matches"]]} for item in card.get("found") or []]}
+    if card.get("then"):
+        heard["then"] = ("%s comes with this plugin: once the user installs it, the chat asks you again to propose it"
+                         % card["then"]["label"])
+    return heard
 
 
 def chosen(pipNames: Any, plugins: List[Dict[str, Any]]) -> List[str]:

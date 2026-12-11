@@ -319,10 +319,29 @@ def _shouldSkipReleaseFile(
         or relativePath.suffix in {".pyc", ".pyo"}
     )
 
+# The catalog of every plugin's protocols, made by each release (see protocol_catalog.py)
+PROTOCOL_CATALOG_ARCNAME = "app/backend/resources/protocol_catalog.json"
+
+
+def _buildProtocolCatalog(outputPath: Path) -> Dict[str, Path]:
+    """{arcname: file} with the catalog of every plugin's protocols, read from GitHub; empty (and said) when it
+    cannot be made: each server then makes its own."""
+    try:
+        from app.backend.api.services import protocol_catalog
+
+        protocol_catalog.write(protocol_catalog.build(report=_printInfo), outputPath)
+        return {PROTOCOL_CATALOG_ARCNAME: outputPath}
+    except Exception as error:
+        _printWarning(f"The protocols of the plugins could not be read ({error}): each server reads them itself.")
+        return {}
+
+
 def _buildApiReleaseArchive(
     repoRoot: Path,
     archivePath: Path,
+    extraFiles: Optional[Dict[str, Path]] = None,
 ) -> None:
+    extraFiles = extraFiles or {}
     archivePath.parent.mkdir(
         parents=True,
         exist_ok=True,
@@ -361,7 +380,7 @@ def _buildApiReleaseArchive(
 
                 if _shouldSkipReleaseFile(
                     relativePath
-                ):
+                ) or (Path(relativeName) / relativePath).as_posix() in extraFiles:
                     continue
 
                 archive.write(
@@ -371,6 +390,9 @@ def _buildApiReleaseArchive(
                         / relativePath
                     ),
                 )
+
+        for arcname, extraPath in sorted(extraFiles.items()):
+            archive.write(extraPath, arcname=arcname)
 
 
 def _buildWebReleaseArchive(
@@ -491,6 +513,15 @@ def releaseBuildCommand(
         )
 
     _printStep(
+        "Reading the protocols of every plugin",
+        "from GitHub",
+    )
+
+    extraFiles = _buildProtocolCatalog(
+        apiPath.parent / "protocol_catalog.json"
+    )
+
+    _printStep(
         "Packaging ScipionAPI",
         apiPath.name,
     )
@@ -498,6 +529,7 @@ def releaseBuildCommand(
     _buildApiReleaseArchive(
         repoRoot,
         apiPath,
+        extraFiles,
     )
 
     _printStep(

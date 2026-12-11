@@ -235,6 +235,34 @@ def test_BuildApiReleaseArchiveUsesManagedPaths(
     )
 
 
+def test_TheProtocolCatalogMadeGoesInTheApiArchive(tmp_path, monkeypatch):
+    repoRoot = tmp_path / "ScipionAPI"
+    (repoRoot / "app" / "backend" / "resources").mkdir(parents=True)
+    (repoRoot / "app" / "main.py").write_text("print('x')", encoding="utf-8")
+    # An old copy in the code is replaced by the one made
+    (repoRoot / "app" / "backend" / "resources" / "protocol_catalog.json").write_text("old", encoding="utf-8")
+    made = tmp_path / "protocol_catalog.json"
+    made.write_text('{"plugins": {}}', encoding="utf-8")
+    monkeypatch.setattr(releaseModule, "API_MANAGED_PATHS", ["app"])
+    archivePath = tmp_path / "ScipionAPI-v4.0.0.zip"
+    releaseModule._buildApiReleaseArchive(repoRoot, archivePath,
+                                          {releaseModule.PROTOCOL_CATALOG_ARCNAME: made})
+    with zipfile.ZipFile(archivePath, "r") as archive:
+        names = archive.namelist()
+        assert names.count(releaseModule.PROTOCOL_CATALOG_ARCNAME) == 1
+        assert archive.read(releaseModule.PROTOCOL_CATALOG_ARCNAME) == b'{"plugins": {}}'
+
+
+def test_WithoutGithubTheReleaseGoesOnWithoutTheProtocolCatalog(tmp_path, monkeypatch):
+    from app.backend.api.services import protocol_catalog
+
+    def fails(**kwargs):
+        raise OSError("no network")
+
+    monkeypatch.setattr(protocol_catalog, "build", fails)
+    assert releaseModule._buildProtocolCatalog(tmp_path / "protocol_catalog.json") == {}
+
+
 def test_BuildWebReleaseArchiveKeepsAppRoot(
     tmp_path,
 ):
@@ -359,8 +387,14 @@ def test_ReleaseBuildRunsWebBuild(
     monkeypatch.setattr(
         releaseModule,
         "_buildApiReleaseArchive",
-        lambda repoRoot, archivePath:
+        lambda repoRoot, archivePath, extraFiles=None:
             archivePath.write_bytes(b"api"),
+    )
+    # The plugins' protocols are read from GitHub: not in a test
+    monkeypatch.setattr(
+        releaseModule,
+        "_buildProtocolCatalog",
+        lambda outputPath: {},
     )
 
     releaseModule.releaseBuildCommand(

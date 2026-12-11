@@ -85,7 +85,10 @@ TOOL_DEFINITIONS = [
               ["projectId", "protocolId"]),
     _function("search_help", "Search ScipionWeb's help: the protocols, their parameters and its documentation (user "
                              "guide, installation, configuration, operation, command line, support), with the "
-                             "address of each page to give the user.",
+                             "address of each page to give the user. It also finds protocols of plugins that are "
+                             "not installed (installed: false, with the plugin that brings them): use an installed "
+                             "one when there is one; else propose that one with propose_next_step, which installs "
+                             "its plugin first.",
               {"query": {"type": "string", "description": "What to look for, in English"}}, ["query"]),
 ]
 
@@ -120,7 +123,9 @@ PROPOSAL_TOOLS = [
                                    "protocolId out: e.g. a mask made from its geometry, an import). Its input is "
                                    "linked to the protocol's output and the values the user said are set: it is "
                                    "added and saved, NOT launched, and its form opens for the user to check and "
-                                   "launch it. Give only the values the user said; the rest keep their defaults.",
+                                   "launch it. Give only the values the user said; the rest keep their defaults. "
+                                   "A protocol of a plugin not installed (search_help: installed false) is proposed "
+                                   "the same way: the card installs its plugin, and then the chat asks you again.",
               {"projectId": _PROJECT, "protocolId": _PROTOCOL,
                "protocolClassName": {"type": "string", "description": "The class of the new protocol (search_help "
                                                                       "gives it, with its parameter names)"},
@@ -178,8 +183,8 @@ SHARE_TOOL = _function(
 
 PLUGIN_TOOL = _function(
     "propose_install_plugin", "Propose installing plugins of the catalog, for programs or protocols the user wants "
-                              "that are not installed (search_help and the protocol lists only know the installed "
-                              "ones). Give the plugins or programs as the user named them (e.g. ['relion', "
+                              "that are not installed (for one protocol of a plugin not installed, "
+                              "propose_next_step does it). Give the plugins or programs as the user named them (e.g. ['relion', "
                               "'crYOLO']): the card shows the plugins found and the user picks and installs them. "
                               "You hear which plugins were found and whether they are installed already.",
     {"names": {"type": "array", "items": {"type": "string"},
@@ -1232,8 +1237,9 @@ def contextLine(project: Optional[Dict[str, Any]], protocol: Optional[Dict[str, 
                 "offer projects to choose from).")
     line = ("The user is in project %s (id %s). Answer about this project: a number the user gives (11, #11) is a "
             "protocol of it, never a project id. Use this project unless the user names another one (by "
-            "its number or name) in this question: earlier messages may speak of a project the user has left since."
-            % (project.get("name") or "", project.get("id")))
+            "its number or name) in this question: earlier messages may speak of a project the user has left since. "
+            "Never ask the user which project or its id: it is %s."
+            % (project.get("name") or "", project.get("id"), project.get("id")))
     if protocol:
         line += " Selected protocol: %s \"%s\" (%s, %s)." % (protocol.get("protocolId"), protocol.get("label"),
                                                               protocol.get("className"), protocol.get("status"))
