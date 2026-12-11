@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime
 import logging
 import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -137,10 +138,53 @@ def _when(timestamp: Optional[float]) -> Optional[datetime.datetime]:
     return datetime.datetime.fromtimestamp(timestamp, datetime.timezone.utc) if timestamp else None
 
 
-def _gainFile(root: Path) -> Optional[str]:
-    """The gain reference EPU leaves in the DATA folder (``*.gain``), if any."""
+# SerialEM names in each movie's mdoc the gain reference it saved for it
+_GAIN_REFERENCE = re.compile(r"^\s*GainReference\s*=\s*(\S.*?)\s*$", re.MULTILINE)
+# The names SerialEM gives its gain references
+_SERIALEM_GAINS = ("CountRef*", "CountCDSRef*", "SuperRef*")
+_GAIN_SUFFIXES = (".mrc", ".dm4")
+
+
+def _gainNamed(metadata: Optional[Path]) -> Optional[str]:
+    if metadata is None or metadata.suffix.lower() != ".mdoc":
+        return None
+    try:
+        with open(metadata, "r", errors="replace") as handle:
+            found = _GAIN_REFERENCE.search(handle.read(200000))
+    except OSError:
+        return None
+    return Path(found.group(1)).name if found else None
+
+
+def _gainFile(root: Path, metadata: Optional[Path] = None,
+              warnings: Optional[List[str]] = None) -> Optional[str]:
+    """The gain reference of the movies, if any: the one EPU leaves in the DATA folder (``*.gain``), else the one
+    SerialEM names in the mdoc, beside the movies or in the folder above them (where it is often kept when the
+    data are shared). When the one named is not there, SerialEM's other gain reference found is used, and said."""
     gains = sorted(root.glob("*.gain"))
-    return str(gains[0]) if gains else None
+    if gains:
+        return str(gains[0])
+    folders: List[Path] = []
+    for folder in ([metadata.parent] if metadata is not None else []) + [root, root.parent]:
+        if folder.is_dir() and folder not in folders:
+            folders.append(folder)
+    named = _gainNamed(metadata)
+    if named:
+        for folder in folders:
+            if (folder / named).is_file():
+                return str(folder / named)
+    others = sorted({path for folder in folders for pattern in _SERIALEM_GAINS for path in folder.glob(pattern)
+                     if path.suffix.lower() in _GAIN_SUFFIXES and path.is_file()}, key=lambda path: path.name)
+    if not others:
+        if named and warnings is not None:
+            warnings.append("The metadata names the gain reference %s, which is not beside the movies" % named)
+        return None
+    # SerialEM names a reference after the movie it was saved with: the last name is the newest
+    chosen = others[-1]
+    if warnings is not None and named:
+        warnings.append("The metadata names the gain reference %s, which is not there: %s is used" %
+                        (named, chosen.name))
+    return str(chosen)
 
 
 def _tiltSeriesMdoc(movie: Path, root: Path) -> Optional[Path]:
@@ -168,7 +212,7 @@ def readFirstMovie(firstMovie: Path, root: Path, detectors: List[Dict[str, Any]]
     # Relative to the DATA folder: its project's Import Movies reads the movies with a pattern made from it
     acquisition["firstMovie"] = str(firstMovie.relative_to(root))
     acquisition["metadataPath"] = str(metadata.relative_to(root)) if root in metadata.parents else metadata.name
-    acquisition["gainFile"] = _gainFile(root)
+    acquisition["gainFile"] = _gainFile(root, metadata, acquisition.setdefault("warnings", []))
     return acquisition
 
 

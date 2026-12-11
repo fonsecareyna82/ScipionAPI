@@ -13,7 +13,7 @@ import itertools
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.backend.api.services import assistant_templates as templates
 from app.backend.api.services.assistant_actions import ProposalError
@@ -65,6 +65,79 @@ VALUES = (
     ("dosePerFrame", "Dose per frame (e/Å²)", 0.0, 50.0),
 )
 NEEDED = ("samplingRate", "voltage")
+# Steps that cannot run without the microscope's gain reference in the import, and the switches (on unless the
+# template turns them off) that make them need it
+GAIN_NEEDED_BY = {"XmippProtMovieGain": ("estimateOrientation", "normalizeGain")}
+GAIN_LABEL = "gain reference"
+# The imports whose files come with the microscope's metadata (EPU XML, SerialEM MDOC) beside them
+READABLE = ("ProtImportMovies", "ProtImportMicrographs", "ProtImportTsMovies")
+# What the metadata reader gives for each value: (its key, how each value was found when not DIRECT)
+READ_VALUES = (("samplingRate", "pixelSize"), ("voltage", "voltageKv"), ("dosePerFrame", "dosePerFrame"))
+# Reads what the microscope wrote with the first file (folder, the file under it): the facility's reading, or
+# None when there is no metadata beside it
+AcquisitionReader = Callable[[Path, str], Optional[Dict[str, Any]]]
+
+
+def _source(acquisition: Dict[str, Any], name: str) -> str:
+    """read: the metadata gives it; derived: worked out from other values (a dose from the total and frames)."""
+    statuses = acquisition.get("statuses") or {}
+    if name == "samplingRate":
+        return "read" if statuses.get("pixelSize") in ("DIRECT", "CALIBRATED") else "derived"
+    if name == "dosePerFrame":
+        return "read" if statuses.get("totalDose") == "DIRECT" and statuses.get("frames") == "DIRECT" else "derived"
+    return "read"
+
+
+def readValues(reader: Optional[AcquisitionReader], className: str, folder: Optional[Path],
+               files: Optional[Dict[str, Any]], form: set, said: Dict[str, float]) -> Dict[str, Any]:
+    """What the first file's metadata gives for the values the user did not say: {values, sources, gainFile,
+    metadata}. metadata says what was read (or that nothing was there), for the card."""
+    found: Dict[str, Any] = {"values": {}, "sources": {}, "gainFile": None, "metadata": None}
+    if reader is None or className not in READABLE or folder is None or not files or not files.get("examples"):
+        return found
+    try:
+        acquisition = reader(folder, files["examples"][0])
+    except Exception as error:  # A file that cannot be read never stops the card: the values are asked
+        acquisition = {"error": str(error)}
+    if acquisition is None:
+        found["metadata"] = {"found": False}
+        return found
+    if acquisition.get("error"):
+        found["metadata"] = {"found": False, "file": acquisition.get("metadataFile"),
+                             "error": str(acquisition["error"])[:300]}
+        return found
+    limits = {name: (lowest, highest) for name, _, lowest, highest in VALUES}
+    warnings = [str(item) for item in acquisition.get("warnings") or []][:5]
+    for name, key in READ_VALUES:
+        value = acquisition.get(key)
+        if name in said or name not in form or value in (None, ""):
+            continue
+        try:
+            number = round(float(value), 4)
+        except (TypeError, ValueError):
+            continue
+        lowest, highest = limits[name]
+        if not lowest <= number <= highest:
+            warnings.append("The metadata gives %s %s, out of %s–%s: not used" % (name, value, lowest, highest))
+            continue
+        found["values"][name] = number
+        found["sources"][name] = _source(acquisition, name)
+    if "gainFile" in form and acquisition.get("gainFile"):
+        found["gainFile"] = str(acquisition["gainFile"])
+    found["metadata"] = {"found": True, "file": acquisition.get("metadataPath") or acquisition.get("metadataFile"),
+                         "format": acquisition.get("format"), "camera": acquisition.get("cameraName"),
+                         "detector": acquisition.get("detectorName"), "warnings": warnings}
+    return found
+
+
+def _on(value: Any) -> bool:
+    return str(value).strip().lower() not in ("false", "0", "no", "none", "")
+
+
+def needsGain(protocols: List[Dict[str, Any]]) -> bool:
+    """Whether a step of the template cannot run without the gain reference in the import."""
+    return any(any(_on(protocol.get(switch, True)) for switch in GAIN_NEEDED_BY[protocol.get("object.className")])
+               for protocol in protocols if protocol.get("object.className") in GAIN_NEEDED_BY)
 
 
 def _words(text: Any) -> str:
@@ -174,7 +247,8 @@ def givenValues(form: set, given: Dict[str, Any]) -> Dict[str, float]:
 
 
 def plan(name: Any, folder: Any, data: Any, pattern: Any, given: Dict[str, Any], streaming: Any,
-         gain: Any, canBrowseServer: bool, protocols: List[Dict[str, Any]]) -> Dict[str, Any]:
+         gain: Any, canBrowseServer: bool, protocols: List[Dict[str, Any]],
+         reader: Optional[AcquisitionReader] = None) -> Dict[str, Any]:
     """Everything checked: what the card shows and what the apply makes."""
     name = projectName(name)
     chosen = resolveImport(data, protocols)
@@ -182,12 +256,13 @@ def plan(name: Any, folder: Any, data: Any, pattern: Any, given: Dict[str, Any],
         if str(folder or "").strip():
             raise ProposalError("Say what data the folder has, to pick its import")
         return {"name": name, "importClass": None}
-    return dict(importPlan(chosen, folder, pattern, given, streaming, gain, canBrowseServer), name=name)
+    return dict(importPlan(chosen, folder, pattern, given, streaming, gain, canBrowseServer, reader), name=name)
 
 
 def importPlan(chosen: Dict[str, Any], folder: Any, pattern: Any, given: Dict[str, Any], streaming: Any,
-               gain: Any, canBrowseServer: bool) -> Dict[str, Any]:
-    """The import chosen, with its files and values checked."""
+               gain: Any, canBrowseServer: bool, reader: Optional[AcquisitionReader] = None) -> Dict[str, Any]:
+    """The import chosen, with its files and values checked. The values the user did not say come from the
+    microscope's metadata beside the first file, when there is some (what the user says always wins)."""
     form = {param["name"] for param in chosen.get("params") or []}
     files = None
     where = None
@@ -203,11 +278,22 @@ def importPlan(chosen: Dict[str, Any], folder: Any, pattern: Any, given: Dict[st
             raise ProposalError("There is no gain file %s" % path)
         gainFile = str(path)
     values = givenValues(form, given)
+    sources = {key: "said" for key in values}
+    read = readValues(reader, chosen["className"], where, files, form, values)
+    values.update(read["values"])
+    sources.update(read["sources"])
+    if gainFile is None and read["gainFile"]:
+        gainFile = read["gainFile"]
+        sources["gainFile"] = "read"
+    elif gainFile is not None:
+        sources["gainFile"] = "said"
     labels = {key: label for key, label, _, _ in VALUES}
     missing = [labels[key] for key in NEEDED if key in form and key not in values] if files else []
     return {"importClass": chosen["className"], "importTitle": chosen.get("label") or "",
             "form": sorted(form & {"filesPath", "filesPattern", "dataStreaming", "importFrom", "samplingRateMode"}),
-            "folder": str(where) if where else None, "files": files, "values": values, "missing": missing,
+            "folder": str(where) if where else None, "files": files,
+            "values": {key: values[key] for key, _, _, _ in VALUES if key in values}, "sources": sources,
+            "metadata": read["metadata"], "missing": missing,
             "gainFile": gainFile, "streaming": bool(streaming) and "dataStreaming" in form}
 
 
@@ -218,8 +304,11 @@ def card(data: Dict[str, Any], reason: str = "") -> Dict[str, Any]:
             "name": data["name"], "importClass": data["importClass"], "importTitle": data.get("importTitle"),
             "folder": data.get("folder"), "pattern": files.get("pattern"), "count": files.get("count"),
             "capped": bool(files.get("capped")), "examples": files.get("examples") or [],
-            "values": [{"name": key, "label": labels[key], "value": value}
+            "values": [{"name": key, "label": labels[key], "value": value,
+                        "source": (data.get("sources") or {}).get(key, "said")}
                        for key, value in (data.get("values") or {}).items()],
+            "gainSource": (data.get("sources") or {}).get("gainFile") if data.get("gainFile") else None,
+            "metadata": data.get("metadata"),
             "missing": data.get("missing") or [], "gainFile": data.get("gainFile"),
             "streaming": bool(data.get("streaming")), "reason": str(reason or "")[:500]}
 
@@ -243,13 +332,14 @@ def importProtocol(data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def addPlan(data: Any, folder: Any, pattern: Any, given: Dict[str, Any], streaming: Any, gain: Any,
-            canBrowseServer: bool, protocols: List[Dict[str, Any]]) -> Dict[str, Any]:
+            canBrowseServer: bool, protocols: List[Dict[str, Any]],
+            reader: Optional[AcquisitionReader] = None) -> Dict[str, Any]:
     """An import to add to a project that exists: the data must be said. launchable: its files were found and the
     values it needs given, so it can be launched at once; if not, its form opens for the user."""
     chosen = resolveImport(data, protocols)
     if chosen is None:
         raise ProposalError("Say what data to import (movies, micrographs, particles, a volume, a mask…)")
-    planned = importPlan(chosen, folder, pattern, given, streaming, gain, canBrowseServer)
+    planned = importPlan(chosen, folder, pattern, given, streaming, gain, canBrowseServer, reader)
     planned["launchable"] = bool(planned["files"]) and not planned["missing"]
     return planned
 
@@ -275,7 +365,7 @@ def _shown(value: Any) -> str:
 
 def workflowPlan(name: Any, template: Dict[str, Any], content: Any, data: Any, folder: Any, pattern: Any,
                  given: Dict[str, Any], streaming: Optional[bool], gain: Any, canBrowseServer: bool,
-                 protocols: List[Dict[str, Any]]) -> Dict[str, Any]:
+                 protocols: List[Dict[str, Any]], reader: Optional[AcquisitionReader] = None) -> Dict[str, Any]:
     """A new project with a template (content: as materialized), its import taking the folder, the files and the
     values the user said; everything else as the template has it. Launched up to the template's first stops."""
     name = projectName(name)
@@ -307,14 +397,14 @@ def workflowPlan(name: Any, template: Dict[str, Any], content: Any, data: Any, f
             ownPattern = str(own.get("filesPattern") or "").strip()
             try:
                 # The files as the template names them, else the usual ones of that data
-                planned = importPlan(help, folder, pattern or ownPattern, given, streaming, gain, canBrowseServer)
+                planned = importPlan(help, folder, pattern or ownPattern, given, streaming, gain, canBrowseServer,
+                                     reader)
             except ProposalError:
                 if pattern or not ownPattern or not str(folder or "").strip():
                     raise
-                planned = importPlan(help, folder, "", given, streaming, gain, canBrowseServer)
+                planned = importPlan(help, folder, "", given, streaming, gain, canBrowseServer, reader)
         else:
             planned = dict(planned, importClass=help["className"], importTitle=help.get("label") or "")
-        planned["missing"] = []
         overrides = {key: value for key, value in importProtocol(dict(planned, form=planned.get("form") or [])).items()
                      if not key.startswith("object.") and key != "dataStreaming"}
         if streaming is not None and "dataStreaming" in (planned.get("form") or []):
@@ -323,6 +413,14 @@ def workflowPlan(name: Any, template: Dict[str, Any], content: Any, data: Any, f
         kept = [{"name": key, "label": label, "value": _shown(own[key])} for key, label in TEMPLATE_KEYS
                 if key not in overrides and own.get(key) not in (None, "")
                 and not (key == "dataStreaming" and streaming is not None)]
+        # What the import cannot run without: said, read from the metadata, or as the template has it
+        labels = {key: label for key, label, _, _ in VALUES}
+        importForm = {param["name"] for param in help.get("params") or []}
+        planned["missing"] = [labels[key] for key in NEEDED if planned.get("files") and key in importForm
+                              and key not in overrides and own.get(key) in (None, "")]
+        if (planned.get("files") and "gainFile" in importForm and not overrides.get("gainFile")
+                and own.get("gainFile") in (None, "") and needsGain(templates.protocolsOf(content))):
+            planned["missing"].append(GAIN_LABEL)
     else:
         kept = []
     stops = set(templates.defaultStops(templates.protocolsOf(content)))

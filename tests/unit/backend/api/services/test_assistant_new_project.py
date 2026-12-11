@@ -119,7 +119,7 @@ def test_AnImportForAProjectThatExistsNeedsItsData(tmp_path, monkeypatch):
     card = new.addCard(7, "Workflow_2D", data, "you asked")
     assert card["action"] == "addimport" and card["projectId"] == 7 and card["label"] == "Workflow_2D"
     assert card["launchable"] is True and card["values"] == [{"name": "samplingRate", "label": "Pixel size (Å)",
-                                                              "value": 1.1}]
+                                                              "value": 1.1, "source": "said"}]
     # Without the pixel size: added for its form
     assert new.addPlan("volume", str(tmp_path), "ref.mrc", {}, False, "", False, protocols)["launchable"] \
         is False
@@ -153,7 +153,7 @@ def test_AWorkflowTakesTheFolderAndValuesSaidAndKeepsTheRest(folder):
     assert [(step["id"], step["stop"]) for step in data["steps"]] == [("1", False), ("2", False), ("3", True)]
     card = new.workflowCard(data, "why")
     assert card["action"] == "newproject" and card["workflow"]["templateName"] == "SPA streaming"
-    assert card["values"] == [{"name": "samplingRate", "label": "Pixel size (Å)", "value": 0.83}]
+    assert card["values"] == [{"name": "samplingRate", "label": "Pixel size (Å)", "value": 0.83, "source": "said"}]
     assert card["missing"] == [] and card["streaming"] is False
 
 
@@ -179,3 +179,95 @@ def test_AWorkflowWithSeveralImportsAsksWhichData(folder):
     assert workflow(folder=str(folder), data="movies", content=content)["importId"] == "1"
     with pytest.raises(ProposalError):
         workflow(folder=str(folder), data="tilt-series")
+
+
+# What the microscope wrote beside the first movie ------------------------------------------------------------
+ACQUISITION = {"metadataFile": "FoilHole_0.xml", "metadataPath": "Images-Disc1/GridSquare_1/Data/FoilHole_0.xml",
+               "format": "EPU XML (Falcon)", "cameraName": "BM-Falcon", "detectorName": "Falcon 4i",
+               "pixelSize": 0.8267, "voltageKv": 300.0, "dosePerFrame": 0.92, "gainFile": None, "warnings": [],
+               "statuses": {"pixelSize": "CALIBRATED", "totalDose": "DERIVED", "frames": "DIRECT"}}
+
+
+def reader(answer):
+    seen = []
+
+    def read(folder, first):
+        seen.append((str(folder), first))
+        return answer
+    read.seen = seen
+    return read
+
+
+def test_TheValuesNotSaidAreReadFromTheMetadataOfTheFirstMovie(folder):
+    read = reader(dict(ACQUISITION, gainFile=str(folder / "gain.gain")))
+    data = new.plan("p", str(folder), "movies", "", {"voltage": 200}, False, "", False, PROTOCOLS, read)
+    assert read.seen == [(str(folder), "Images-Disc1/GridSquare_1/Data/FoilHole_0_Fractions.tiff")]
+    # What the user says always wins
+    assert data["values"] == {"samplingRate": 0.8267, "voltage": 200.0, "dosePerFrame": 0.92}
+    assert data["sources"] == {"voltage": "said", "samplingRate": "read", "dosePerFrame": "derived",
+                               "gainFile": "read"}
+    assert data["missing"] == [] and data["gainFile"] == str(folder / "gain.gain")
+    card = new.card(data)
+    assert [(value["name"], value["source"]) for value in card["values"]] == [
+        ("samplingRate", "read"), ("voltage", "said"), ("dosePerFrame", "derived")]
+    assert card["gainSource"] == "read"
+    assert card["metadata"]["found"] is True and card["metadata"]["detector"] == "Falcon 4i"
+
+
+def test_WithoutMetadataTheNeededValuesAreAskedNotInvented(folder):
+    data = new.plan("p", str(folder), "movies", "", {}, False, "", False, PROTOCOLS, reader(None))
+    assert data["values"] == {} and data["metadata"] == {"found": False}
+    assert data["missing"] == ["Pixel size (Å)", "Voltage (kV)"]
+    broken = new.plan("p", str(folder), "movies", "", {}, False, "", False, PROTOCOLS,
+                      reader({"metadataFile": "x.xml", "error": "cannot parse XML"}))
+    assert broken["metadata"]["found"] is False and "cannot parse" in broken["metadata"]["error"]
+
+
+def test_AValueOutOfRangeInTheMetadataIsNotUsed(folder):
+    data = new.plan("p", str(folder), "movies", "", {}, False, "", False, PROTOCOLS,
+                    reader(dict(ACQUISITION, pixelSize=120.0)))
+    assert "samplingRate" not in data["values"] and data["missing"] == ["Pixel size (Å)"]
+    assert any("out of" in warning for warning in data["metadata"]["warnings"])
+
+
+def test_OnlyTheImportsOfTheMicroscopeReadMetadata(folder):
+    read = reader(ACQUISITION)
+    new.plan("p", str(folder), "particles", "particles.star", {}, False, "", False, PROTOCOLS, read)
+    assert read.seen == []
+
+
+def test_AWorkflowTakesTheMetadataOverTheTemplatesValues(folder):
+    data = new.workflowPlan("Krios", TEMPLATE_ITEM, WORKFLOW, "", str(folder), "", {}, None, "", False, PROTOCOLS,
+                            reader(ACQUISITION))
+    assert data["overrides"]["samplingRate"] == 0.8267 and data["overrides"]["voltage"] == 300.0
+    assert data["overrides"]["dosePerFrame"] == 0.92 and data["missing"] == []
+    assert [item["name"] for item in data["kept"]] == ["dataStreaming"]
+
+
+def test_AWorkflowWithNoValueFromAnywhereCannotBeLaunched(folder):
+    bare = [dict(WORKFLOW[0], samplingRate=None, voltage=None)] + WORKFLOW[1:]
+    data = new.workflowPlan("Krios", TEMPLATE_ITEM, bare, "", str(folder), "", {}, None, "", False, PROTOCOLS,
+                            reader(None))
+    assert data["missing"] == ["Pixel size (Å)", "Voltage (kV)"]
+    # The template's own values are enough when the metadata is not there
+    assert new.workflowPlan("Krios", TEMPLATE_ITEM, WORKFLOW, "", str(folder), "", {}, None, "", False, PROTOCOLS,
+                            reader(None))["missing"] == []
+
+
+def test_AWorkflowWhoseGainStepNeedsTheGainCannotBeLaunchedWithoutIt(folder):
+    gainStep = {"object.id": "4", "object.className": "XmippProtMovieGain", "inputMovies": "1.outputMovies"}
+    content = WORKFLOW + [gainStep]
+    data = new.workflowPlan("Krios", TEMPLATE_ITEM, content, "", str(folder), "", {}, None, "", False, PROTOCOLS,
+                            reader(None))
+    assert data["missing"] == ["gain reference"]
+    # Found beside the movies, said, or in the template: it can be launched
+    withGain = dict(ACQUISITION, gainFile="/data/x/CountCDSRef_a.mrc")
+    assert new.workflowPlan("Krios", TEMPLATE_ITEM, content, "", str(folder), "", {}, None, "", False, PROTOCOLS,
+                            reader(withGain))["missing"] == []
+    owned = [dict(WORKFLOW[0], gainFile="/data/x/gain.mrc")] + WORKFLOW[1:] + [gainStep]
+    assert new.workflowPlan("Krios", TEMPLATE_ITEM, owned, "", str(folder), "", {}, None, "", False, PROTOCOLS,
+                            reader(None))["missing"] == []
+    # A gain step that neither orients nor normalizes the gain does without it
+    quiet = WORKFLOW + [dict(gainStep, estimateOrientation=False, normalizeGain="False")]
+    assert new.workflowPlan("Krios", TEMPLATE_ITEM, quiet, "", str(folder), "", {}, None, "", False, PROTOCOLS,
+                            reader(None))["missing"] == []

@@ -9,7 +9,7 @@ import pytest
 from app.backend.api.services.facility_acquisition_reader import metadataFileOf, readAcquisition
 from app.backend.api.services.facility_session_service import watchState
 from app.backend.api.services.facility_session_watcher import (
-    ATLAS_SCAN_SECONDS, isMovie, lastMovieAt, scanAtlas, scanFolder,
+    ATLAS_SCAN_SECONDS, isMovie, lastMovieAt, readFirstMovie, scanAtlas, scanFolder,
 )
 
 EPU = Path(__file__).resolve().parents[4] / "resources" / "epu"
@@ -225,3 +225,31 @@ def test_AMovieCopiedKeepingAnOldTimeIsNotTakenAsOld():
     # A newer file time than now (another clock) is kept
     later = now + 30
     assert lastMovieAt({"count": 1, "newest": later}, {"movieCount": 0}, now).timestamp() == later
+
+
+def _serialEM(folder, gain):
+    folder.mkdir(parents=True, exist_ok=True)
+    movie = folder / "ja_0000.tif"
+    movie.write_bytes(b"")
+    (folder / "ja_0000.tif.mdoc").write_text(
+        "PixelSpacing = 0.83\nVoltage = 300\nNumSubFrames = 10\nExposureDose = 8.0\nGainReference = %s\n" % gain)
+    return movie
+
+
+def test_TheGainSerialEMNamesIsFoundBesideTheMoviesOrInTheFolderAbove(tmp_path):
+    data = tmp_path / "EMPIAR" / "org"
+    movie = _serialEM(data, "CountCDSRef_ja_0000.mrc")
+    assert readFirstMovie(movie, data, [], None)["gainFile"] is None
+    (tmp_path / "EMPIAR" / "CountCDSRef_ja_0000.mrc").write_bytes(b"x")
+    assert readFirstMovie(movie, data, [], None)["gainFile"] == str(tmp_path / "EMPIAR" / "CountCDSRef_ja_0000.mrc")
+    (data / "CountCDSRef_ja_0000.mrc").write_bytes(b"x")
+    assert readFirstMovie(movie, data, [], None)["gainFile"] == str(data / "CountCDSRef_ja_0000.mrc")
+
+
+def test_WhenTheGainNamedIsNotThereTheNewestOfSerialEMsIsUsedAndSaid(tmp_path):
+    movie = _serialEM(tmp_path, "CountCDSRef_ja_0000.mrc")
+    for name in ("CountCDSRef_ja_0003.mrc", "CountCDSRef_ja_0007.mrc", "notes.mrc"):
+        (tmp_path / name).write_bytes(b"x")
+    acquisition = readFirstMovie(movie, tmp_path, [], None)
+    assert acquisition["gainFile"] == str(tmp_path / "CountCDSRef_ja_0007.mrc")
+    assert any("CountCDSRef_ja_0000.mrc" in warning and "is used" in warning for warning in acquisition["warnings"])

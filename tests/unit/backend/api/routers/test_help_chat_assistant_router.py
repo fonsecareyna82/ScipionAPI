@@ -1200,3 +1200,33 @@ def test_APluginIsUninstalledOnlyWhenConfirmedAndUnused(applying, monkeypatch):
     assert response.json() == {"ok": True, "pipName": "scipion-em-gctf", "taskId": "task-1"}, response.text
     assert removed == ["scipion-em-gctf"]
     assert _client(applying, ["assistant.use"]).post("/help-chat/actions/apply", json=body).status_code == 403
+
+
+def test_TheFoldersTheUserGaveAreFound(router):
+    assert router.foldersSaid(["process the data in /home/u/EMPIAR-11056/org.", "with 2D (see /data/x/)"]) \
+        == ["/home/u/EMPIAR-11056/org", "/data/x/"]
+    assert router.foldersSaid(["the import #216 and the workflow 2D Xmipp", "1/2 of them, or ./here"]) == []
+
+
+def test_AFolderGivenKeepsTemplatesOffTheImportsThatExist(router):
+    with pytest.raises(router.ProposalError, match="propose_new_project"):
+        router._newDataGuard({"className": "ProtImportMovies", "protocolId": "216"}, ["/data/x"])
+    # Without a folder, or from a protocol that is not an import, a template may hang from it
+    router._newDataGuard({"className": "ProtImportMovies", "protocolId": "216"}, [])
+    router._newDataGuard({"className": "XmippProtCTFConsensus", "protocolId": "286"}, ["/data/x"])
+
+
+def test_TheModelKnowsTheFolderSaidATurnBefore(router, monkeypatch):
+    _turnOn(router, limit=0)
+    seen = []
+
+    def answer(self, question, context, history=None, tutor=None):
+        seen.append(list(self.tools.foldersSaid))
+        return {"text": "ok", "steps": [], "cards": [], "usage": {"inputTokens": 1, "outputTokens": 1},
+                "assistant": True}
+
+    monkeypatch.setattr(router.AssistantAgent, "answer", answer)
+    client = _client(router, ["assistant.use"])
+    first = client.post("/help-chat/ask", json={"question": "Process the movies in /data/session_12"}).json()
+    client.post("/help-chat/ask", json={"question": "With the 2D workflow", "conversationId": first["conversationId"]})
+    assert seen == [["/data/session_12"], ["/data/session_12"]]

@@ -1,6 +1,8 @@
 """The help chat: a question, answered with ScipionWeb's own help (see services/help_chat.py), or by the AI assistant
 when an administrator turned it on and the user may use it (see services/assistant_agent.py)."""
+import re
 import logging
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -276,6 +278,30 @@ def _outputsRead(outputs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             for output in outputs]
 
 
+_FOLDER_SAID = re.compile(r"(?<![\w.~])(/[^\s`'\"<>|,;]+)")
+
+
+def foldersSaid(texts: List[str]) -> List[str]:
+    """The absolute paths the user wrote in these messages (e.g. 'process the data in /data/x')."""
+    found: List[str] = []
+    for text in texts:
+        for match in _FOLDER_SAID.findall(str(text or "")):
+            path = match.rstrip(".:)")
+            if len(path) > 1 and path not in found:
+                found.append(path)
+    return found
+
+
+def _newDataGuard(protocol: Dict[str, Any], folders: List[str]) -> None:
+    """Data the user gives by its folder is new data: a template never hangs from an import that exists for it."""
+    if folders and str(protocol.get("className") or "").startswith("ProtImport"):
+        raise ProposalError(
+            "The user gave the folder %s: that is new data to process with the template's own import, in a new "
+            "project. Call propose_new_project with templateId and that folder instead (the name the user said, "
+            "else the folder's last name); never a template hanging from the import #%s that exists."
+            % (folders[-1], protocol.get("protocolId") or ""))
+
+
 def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool = False,
                   authorization: str = "") -> AssistantTools:
     from app.backend.api.services.project_service import ProjectService
@@ -283,6 +309,8 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
 
     service = ProjectService()
     seen: Dict[int, Optional[Dict[str, Any]]] = {}
+    # The folders the user wrote in the latest messages (set by the caller on the tools)
+    folders: List[str] = []
 
     def allowed(projectId: int) -> Dict[str, Any]:
         if projectId not in seen:
@@ -407,12 +435,12 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
             raise PermissionError("The user may not create projects")
         if str(args.get("templateId") or "").strip():
             return assistant_new_project.workflowCard(
-                _newProjectWorkflowPlan(chains, service, currentUser, args.get("name"), args),
+                _newProjectWorkflowPlan(chains, service, currentUser, args.get("name"), args, mapper),
                 str(args.get("reason") or ""))
         data = assistant_new_project.plan(args.get("name"), args.get("folder"), args.get("data"),
                                           args.get("pattern"), args, args.get("streaming") is True,
                                           args.get("gainFile"), hasPermission(currentUser, "files.browseServer"),
-                                          help_index.protocolsHelp())
+                                          help_index.protocolsHelp(), _acquisitionReader(mapper))
         return assistant_new_project.card(data, str(args.get("reason") or ""))
 
     def proposeWatch(projectId: int, hours: Any, reason: str, stop: bool = False):
@@ -450,7 +478,7 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
         project = allowed(projectId)
         if not _canWork(project):
             raise PermissionError("The user can only look at that project, not add to it")
-        data = _importPlan(currentUser, args)
+        data = _importPlan(currentUser, args, mapper)
         name = str(project.get("name") or "").rstrip("/").rsplit("/", 1)[-1]
         return assistant_new_project.addCard(projectId, name, data, str(args.get("reason") or ""))
 
@@ -485,6 +513,9 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
     def listTemplates(query: str, projectId=None, fromProtocolId=None, fromOutput=None):
         if projectId is not None:
             allowed(int(projectId))
+            if fromProtocolId:
+                _newDataGuard(dict(AssistantPostgresqlMapper(mapper.db).protocol(int(projectId), fromProtocolId) or {},
+                                   protocolId=fromProtocolId), folders)
         return chains.find(query, int(projectId) if projectId is not None else None, fromProtocolId, fromOutput)
 
     def listChains(projectId: int):
@@ -594,13 +625,15 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
                "serverLog": serverLog if (hasPermission(currentUser, "settings.manage")
                                          or hasPermission(currentUser, "jobs.manage")) else None}
     if not canPropose:
-        return AssistantTools(listProjects, listProtocols, protocolDetails, protocolLog, explainFailure, searchHelp,
-                              **reading)
+        tools = AssistantTools(listProjects, listProtocols, protocolDetails, protocolLog, explainFailure, searchHelp,
+                               **reading)
+        tools.foldersSaid = folders
+        return tools
 
     def proposeTemplate(projectId: int, templateId: str, fromProtocolId: Optional[str], fromOutput: Optional[str],
                         anchor: Optional[str], reason: str):
         if fromProtocolId:
-            workable(projectId, fromProtocolId)
+            _newDataGuard(dict(workable(projectId, fromProtocolId), protocolId=fromProtocolId), folders)
         elif not _canWork(allowed(projectId)):
             raise PermissionError("The user can only look at that project, not run things in it")
         return chains.card(projectId, chains.plan(projectId, templateId, fromProtocolId, fromOutput, anchor), reason)
@@ -646,7 +679,7 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
             raise PermissionError("The user can only look at that project, not run things in it")
         return chains.continueCard(projectId, chainId, stopProtocolId, reason)
 
-    return AssistantTools(listProjects, listProtocols, protocolDetails, protocolLog, explainFailure, searchHelp,
+    tools = AssistantTools(listProjects, listProtocols, protocolDetails, protocolLog, explainFailure, searchHelp,
                           proposeRelaunch, proposeStop, proposeNextStep, proposeDuplicate,
                           proposeDelete if canDelete else None, proposeTemplate=proposeTemplate,
                           proposeContinue=proposeContinue, proposeSubset=proposeSubset,
@@ -662,6 +695,8 @@ def _projectTools(mapper, currentUser, canPropose: bool = False, canDelete: bool
                           proposeUninstallPlugin=proposeUninstallPlugin
                           if hasPermission(currentUser, "plugins.manage") else None,
                           **reading)
+    tools.foldersSaid = folders
+    return tools
 
 
 def _askAssistant(payload: HelpQuestion, settings: AssistantSettings, mapper, currentUser,
@@ -690,6 +725,10 @@ def _askAssistant(payload: HelpQuestion, settings: AssistantSettings, mapper, cu
         progress = tutorial_progress.progress(usage.projectOutputs(int(payload.projectId)))
     propose = stored.get("mode") == "propose"
     tools = _projectTools(mapper, currentUser, propose, propose and bool(stored.get("allowDelete")), authorization)
+    turns = history if history is not None else [turn.dict() for turn in payload.history or []]
+    # The data folders the user gave lately: the answer naming the workflow often comes a turn after the folder
+    tools.foldersSaid[:] = foldersSaid([str(turn.get("text") or "") for turn in turns
+                                        if turn.get("role") == "user"][-3:] + [payload.question])
     if project:
         tools.currentProjectId = int(payload.projectId)
         # Another project is reachable only when this question names it: earlier messages may speak of a project
@@ -702,7 +741,7 @@ def _askAssistant(payload: HelpQuestion, settings: AssistantSettings, mapper, cu
     agent = AssistantAgent(_providerOf(stored), tools)
     try:
         answer = agent.answer(payload.question, contextLine(project, protocol),
-                              history if history is not None else [turn.dict() for turn in payload.history or []],
+                              turns,
                               (tutorial_progress.describe(progress) if progress else "") if tutor else None)
     except AssistantProviderError as error:
         logger.warning("The assistant could not answer: %s", error)
@@ -1126,8 +1165,29 @@ def _applyMany(payload: ActionPayload, service, mapper, currentUser) -> Dict[str
     return {"ok": True, "done": done, "failed": failed}
 
 
+def _acquisitionReader(mapper):
+    """Reads, as the facility's session watcher does, what the microscope wrote beside a folder's first file: with
+    the detectors of the facility's microscopes (their calibrated pixels) and its calibration tolerance."""
+    def read(folder: Path, first: str) -> Optional[Dict[str, Any]]:
+        from app.backend.api.services.facility_session_watcher import readFirstMovie
+        from app.backend.mapper.facility_microscope_mapper import FacilityMicroscopePostgresqlMapper
+
+        detectors: List[Dict[str, Any]] = []
+        tolerance = 0.10
+        try:
+            for microscope in FacilityMicroscopePostgresqlMapper(mapper.db).listMicroscopes():
+                detectors += list(microscope.get("detectors") or [])
+            from app.backend.api.services.facility_settings_service import FacilitySettingsService
+
+            tolerance = float(FacilitySettingsService(mapper.db).values()["calibrationTolerancePercent"]) / 100
+        except Exception:
+            logger.debug("No facility detectors for the metadata reading", exc_info=True)
+        return readFirstMovie(Path(folder) / first, Path(folder), detectors, None, tolerance)
+    return read
+
+
 def _newProjectWorkflowPlan(chains: TemplateChains, service, currentUser, name: Any,
-                            given: Dict[str, Any]) -> Dict[str, Any]:
+                            given: Dict[str, Any], mapper=None) -> Dict[str, Any]:
     """A new project with a template: its import with what the user said, checked as things are now."""
     templateId = str(given.get("templateId") or "").strip()
     template = chains.template(templateId)
@@ -1136,7 +1196,8 @@ def _newProjectWorkflowPlan(chains: TemplateChains, service, currentUser, name: 
     return assistant_new_project.workflowPlan(
         name, template, content, given.get("data"), given.get("folder"), given.get("pattern"), given,
         streaming if isinstance(streaming, bool) else None, given.get("gainFile"),
-        hasPermission(currentUser, "files.browseServer"), help_index.protocolsHelp())
+        hasPermission(currentUser, "files.browseServer"), help_index.protocolsHelp(),
+        _acquisitionReader(mapper) if mapper is not None else None)
 
 
 def _applyNewProjectWorkflow(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:
@@ -1149,7 +1210,11 @@ def _applyNewProjectWorkflow(payload: ActionPayload, service, mapper, currentUse
     try:
         if not hasPermission(currentUser, "projects.create"):
             raise PermissionError("You may not create projects")
-        data = _newProjectWorkflowPlan(chains, service, currentUser, payload.name, fields)
+        data = _newProjectWorkflowPlan(chains, service, currentUser, payload.name, fields, mapper)
+        if data.get("missing"):
+            # Never launched with values that come from nowhere: the user says them
+            raise ProposalError("Say the %s of these data: neither you, their metadata nor the template give it"
+                                % " and the ".join(item[:1].lower() + item[1:] for item in data["missing"]))
     except (ProposalError, PermissionError) as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
     known = {step["id"] for step in data["steps"]}
@@ -1202,7 +1267,7 @@ def _applyNewProject(payload: ActionPayload, service, mapper, currentUser) -> Di
         data = assistant_new_project.plan(payload.name, fields.get("folder"), fields.get("data"),
                                           fields.get("pattern"), fields, fields.get("streaming") is True,
                                           fields.get("gainFile"), hasPermission(currentUser, "files.browseServer"),
-                                          help_index.protocolsHelp())
+                                          help_index.protocolsHelp(), _acquisitionReader(mapper))
     except (ProposalError, PermissionError) as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
     project = service.createProject(mapper, ProjectCreate(name=data["name"],
@@ -1610,10 +1675,11 @@ def _applyUnion(payload: ActionPayload, service, mapper, currentUser) -> Dict[st
     return {"ok": True, "newProtocolId": protocolId, "started": started}
 
 
-def _importPlan(currentUser, fields: Dict[str, Any]) -> Dict[str, Any]:
+def _importPlan(currentUser, fields: Dict[str, Any], mapper) -> Dict[str, Any]:
     return assistant_new_project.addPlan(fields.get("data"), fields.get("folder"), fields.get("pattern"), fields,
                                          fields.get("streaming") is True, fields.get("gainFile"),
-                                         hasPermission(currentUser, "files.browseServer"), help_index.protocolsHelp())
+                                         hasPermission(currentUser, "files.browseServer"), help_index.protocolsHelp(),
+                                         _acquisitionReader(mapper))
 
 
 def _applyImport(payload: ActionPayload, service, mapper, currentUser) -> Dict[str, Any]:
@@ -1623,7 +1689,7 @@ def _applyImport(payload: ActionPayload, service, mapper, currentUser) -> Dict[s
     from app.backend.api.schemas.protocols_schema import WorkflowImportRequest
 
     try:
-        data = _importPlan(currentUser, payload.fields or {})
+        data = _importPlan(currentUser, payload.fields or {}, mapper)
     except ProposalError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
     if not service.loadPostgresqlRuntimeProjectForMutation(mapper=mapper, projectId=payload.projectId,

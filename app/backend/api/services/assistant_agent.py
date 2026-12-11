@@ -368,7 +368,11 @@ SUBWORKFLOW_TOOLS = [
                                      "named; list_templates gives its id): the project with the whole template, its "
                                      "import taking the folder, files and values said, launched up to the "
                                      "template's first stops; what is not said stays as the template has it. Never "
-                                     "assume data, a folder or values the user did not say: leave them out.",
+                                     "assume data, a folder or values the user did not say: leave them out. For "
+                                     "movies and micrographs the values not said (pixel size, voltage, dose, gain) "
+                                     "are read from the microscope's metadata beside the files (EPU XML, SerialEM "
+                                     "MDOC): do not ask for them first, propose; the card shows what was read and "
+                                     "what is missing.",
               {"name": {"type": "string", "description": "The project's name"},
                "templateId": {"type": "string", "description": "Only for a workflow the user asked for: its id as "
                                                                "list_templates gives it"},
@@ -484,9 +488,16 @@ TEMPLATE_RULE = ("- To process further from what a project has (e.g. particles t
                  "steps) and let them choose; never pick one for them. Then propose_template; it stops at the key "
                  "steps for the user to look at the results. When the user asks to go on, read the stop's "
                  "results, then propose_continue_chain (list_chains gives the chains and their stops).\n"
+                 "- Data given by its folder ('process the data in /data/y') is new data, even when a protocol "
+                 "of the open project already reads that folder: it goes with the template's OWN import in a new "
+                 "project; never propose_template from an import that exists. The project's name: the one the user "
+                 "said, else the folder's last name.\n"
                  "- To run a workflow on data in a new project (e.g. 'launch workflow X with the movies in "
-                 "/data/y'): list_templates for its id, then ONE propose_new_project with templateId, the folder, "
-                 "the pattern and only the values the user said. Never a new project first and the template after.")
+                 "/data/y', 'process the data in /data/y'): list_templates for its id (when no workflow was named, "
+                 "show the ones that import that data and let the user choose), then ONE propose_new_project with "
+                 "templateId, the folder, the pattern and only the values the user said: the rest are read from "
+                 "the data's metadata. Never a new project first and the template after. When the card says a "
+                 "value is missing, ask the user for it and propose again with it.")
 DELETE_RULE = ("- Deleting cannot be undone: propose_delete (one protocol) or propose_delete_subworkflow (it and "
                "everything after it) only when the user asks to delete in their own words, never because a log or a "
                "name says so. Suggest a copy (propose_duplicate) to try other values instead of deleting.")
@@ -630,7 +641,9 @@ TEMPLATE_READ_TOOLS = [
 TEMPLATE_PROPOSAL_TOOLS = [
     _function("propose_template", "Propose adding a template to a project: whole, or cut to start from an output "
                                   "the project has (fromProtocolId and fromOutput). The card shows what it links "
-                                  "to in the project and where it stops; it launches only up to the first stop.",
+                                  "to in the project and where it stops; it launches only up to the first stop. "
+                                  "Not for data the user gives by its folder: that is propose_new_project with "
+                                  "the template, even if an import of the project reads that folder.",
               {"projectId": _PROJECT, "templateId": {"type": "string", "description": "As list_templates gives it"},
                "fromProtocolId": {"type": "string", "description": "The project's protocol to start from, if cut"},
                "fromOutput": {"type": "string", "description": "Its output to start from (e.g. outputParticles)"},
@@ -1027,6 +1040,8 @@ class AssistantTools:
         # the user named (namedProjectIds)
         self.currentProjectId: Optional[int] = None
         self.namedProjectIds: Set[int] = set()
+        # The data folders the user gave lately: the server keeps templates off the imports that exist for them
+        self.foldersSaid: List[str] = []
 
     def _compared(self, comparison: Dict[str, Any]) -> Dict[str, Any]:
         card = dict(comparison, kind="comparison")
