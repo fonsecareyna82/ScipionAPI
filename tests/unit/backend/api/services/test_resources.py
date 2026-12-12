@@ -96,3 +96,89 @@ def test_OneReportPerMachine():
                {"w3@gpu2": {"cpuCount": 4}}, {"w4@gpu1": {"hostname": "gpu1", "cpuCount": 99}}, "noise"]
     reports = resources.collectReports(replies)
     assert [(report["hostname"], report.get("cpuCount")) for report in reports] == [("gpu1", 8), ("gpu2", 4)]
+
+
+# The queue: a whole protocol (Ana's #41) waits, a program of Marta's #42 runs on node7 with GPUs 1 and 2, and a
+# job of the same account that no project sent (another Scipion) only counts
+QUEUE = {"system": "SLURM", "error": None, "othersRunning": 3, "othersPending": 1,
+         "nodes": [{"name": "node7", "state": "mixed", "partitions": ["gpu"], "cpuTotal": 48, "cpuGiven": 30,
+                    "memoryTotalBytes": 100, "memoryGivenBytes": 50, "gpuTotal": 4, "gpuGiven": 3, "reason": None}],
+         "jobs": [
+             {"id": "700", "state": "pending", "reason": "Resources", "partition": "gpu", "nodes": None, "gpus": 1,
+              "script": "/data/projects/ana/Apoferritin/Runs/000041_ProtRelionClassify2D/logs/scipion41.job",
+              "folder": "/data/projects/ana/Apoferritin"},
+             {"id": "701", "state": "running", "reason": None, "partition": "gpu", "nodes": "node7", "gpus": 2,
+              "gpuIndexes": {"node7": ["1", "2"]}, "startedAt": "2026-12-12T10:00:00",
+              "script": "/real/marta/Lysozyme/Runs/000042_ProtMotionCorr/logs/scipion42_3.job",
+              "folder": "/real/marta/Lysozyme"},
+             {"id": "702", "state": "running", "reason": None, "partition": "gpu", "nodes": "node7", "gpus": 1,
+              "script": "/home/classic/ScipionUserData/projects/P/Runs/000003_ProtX/logs/scipion3.job"},
+         ]}
+
+
+class _QueueMapper(_Mapper):
+    def projects(self):
+        return [{"id": 5, "name": "/data/projects/ana/Apoferritin", "ownerId": 1},
+                {"id": 6, "name": "/real/marta/Lysozyme", "ownerId": 2}]
+
+    def queueProtocols(self, projectIds, protocolIds):
+        assert projectIds == [5, 6] and protocolIds == ["41", "42"]
+        return [{"projectId": 5, "projectPath": "/data/projects/ana/Apoferritin", "protocolId": "41",
+                 "protocolClassName": "ProtRelionClassify2D", "protocolLabel": "2D classes", "status": "launched",
+                 "userId": 1, "userFirstName": "Ana", "userLastName": "Test"},
+                {"projectId": 6, "projectPath": "/real/marta/Lysozyme", "protocolId": "42",
+                 "protocolClassName": "ProtMotionCorr", "protocolLabel": "motion", "status": "running",
+                 "userId": 2, "userFirstName": "Marta", "userLastName": "Test"}]
+
+    def waitingProtocols(self):
+        return [{"projectId": 5, "protocolId": "41", "status": "launched", "userId": 1,
+                 "projectPath": "/data/projects/ana/Apoferritin", "protocolClassName": "ProtRelionClassify2D"}]
+
+
+def _queueView(monkeypatch, user):
+    monkeypatch.setattr(resources, "ResourcesPostgresqlMapper", _QueueMapper)
+    # Two machines talk to the same queue: it is shown once
+    return resources.resourcesView(object(), user, [dict(REPORT, queue=QUEUE),
+                                                    {"hostname": "gpu2", "gpus": [], "queue": QUEUE}])
+
+
+def test_TheQueueShowsItsNodesAndTheJobsOfEachProtocol(monkeypatch):
+    view = _queueView(monkeypatch, {"id": 1, "permissions": ["storage.view"]})
+
+    assert len(view["queues"]) == 1
+    queue = view["queues"][0]
+    assert queue["nodes"][0]["gpuGiven"] == 3
+    waiting, running = queue["jobs"]
+    assert (waiting["protocolId"], waiting["mine"], waiting["reason"]) == \
+        ("41", True, "waits for free GPUs, cores or memory")
+    assert (running["protocolLabel"], running["userName"], running["gpuIndexes"]) == \
+        ("motion", "Marta Test", {"node7": ["1", "2"]})
+    # The job no project sent counts with the other accounts' jobs
+    assert (queue["othersRunning"], queue["othersPending"]) == (4, 1)
+    # The protocol waiting in the queue says so
+    assert view["waiting"][0]["reason"] == "Waits in the queue gpu: waits for free GPUs, cores or memory"
+
+
+def test_AUserSeesOnlyTheirOwnJobsInTheQueue(monkeypatch):
+    queue = _queueView(monkeypatch, {"id": 1, "permissions": []})["queues"][0]
+
+    assert [job["protocolId"] for job in queue["jobs"]] == ["41"]
+    assert "Marta" not in str(queue)
+    assert (queue["othersRunning"], queue["othersPending"]) == (5, 1)
+
+
+def test_QueueReasonsInWords():
+    assert resources.queueReason("Priority") == "other jobs go first"
+    assert resources.queueReason("QOSMaxGRESPerUser").startswith("a limit of the queue for this account")
+    assert resources.queueReason("None") is None
+    assert resources.sentFrom({"script": "/p/A/Runs/000041_X/logs/scipion41.job"}) == ("/p/A", "41")
+    assert resources.sentFrom({"script": None, "folder": "/p/A"}) is None
+
+
+def test_TheAssistantGetsTheQueueShort(monkeypatch):
+    view = _queueView(monkeypatch, {"id": 1, "permissions": ["storage.view"]})
+
+    queue = resources.forAssistant(view)["queues"][0]
+    assert queue["nodes"][0] == {"node": "node7", "state": "mixed", "partitions": ["gpu"], "gpus": 4,
+                                 "gpusGiven": 3, "cpuCores": 48, "cpuCoresGiven": 30}
+    assert (queue["jobsRunning"], queue["jobsWaiting"]) == (5, 2)

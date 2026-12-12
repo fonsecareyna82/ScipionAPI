@@ -68,3 +68,23 @@ def test_TheProtocolsWaitingAreWhoseLaunchedThem(lab):
     assert waiting["5"]["waitingForSlot"] == {"inUse": 2, "limit": 2}
     assert waiting["6"]["userId"] == users[0] and waiting["7"]["userId"] == users[0]
     assert waiting["6"]["status"] == "scheduled"
+
+
+def test_TheProtocolsQueueJobsCameFrom(lab):
+    db, users, projectId, protocol = lab
+    first, other = (str(900000000 + int(uuid4().int % 90000000)) for _ in range(2))
+    protocol(first, "launched", {"launchedByUserId": users[1]})
+    protocol(other, "running")
+    db.execute('UPDATE protocols SET params = params::jsonb || %s::jsonb WHERE "protocolId" = %s',
+               (json.dumps({"runName": "2D classes"}), first))
+    mapper = ResourcesPostgresqlMapper(db)
+
+    project = next(row for row in mapper.projects() if row["id"] == projectId)
+    assert project["name"].endswith("/Apoferritin") and project["ownerId"] == users[0]
+
+    rows = {row["protocolId"]: row for row in mapper.queueProtocols([projectId], [first, other, "1"])}
+    assert sorted(rows) == sorted([first, other])
+    assert (rows[first]["protocolLabel"], rows[first]["userFirstName"], rows[first]["status"]) == \
+        ("2D classes", "Luis", "launched")
+    assert (rows[other]["protocolLabel"], rows[other]["userId"]) == ("ProtRelionClassify3D", users[0])
+    assert mapper.queueProtocols([], [first]) == []

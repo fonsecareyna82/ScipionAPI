@@ -5,12 +5,19 @@ Each worker reports its own machine (report_node_resources); a process on a GPU 
 process the run recorded (pid on that host) being the process or one it descends from. A run given GPUs on its
 machine (not through a queue) holds them even while idle.
 
+A worker on a machine that can talk to a queue (SLURM) also reports the queue: its nodes with what is given to jobs,
+and the jobs of the account ScipionWeb runs as. A job is tied to the protocol that sent it by its script, which
+lives in the protocol's folder (<project>/Runs/000123_Class/logs/).
+
 Privacy: who may see everyone's computing (storage.view) sees every run; anyone else sees their own runs in full
-and the others only as "another user" (no name, project or protocol), and only their own waiting protocols.
+and the others only as "another user" (no name, project or protocol), and only their own waiting protocols. Jobs
+in the queue follow the same rule; the jobs of other accounts are only counted.
 """
+import os
+import re
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from app.backend.api.permissions import hasPermission
 from app.backend.api.services.compute_usage import staleSeconds
@@ -62,7 +69,12 @@ def _runOut(run: Dict[str, Any], visible: bool, mine: bool) -> Dict[str, Any]:
     return out
 
 
-def _waitReason(row: Dict[str, Any]) -> str:
+def _waitReason(row: Dict[str, Any], job: Optional[Dict[str, Any]] = None) -> str:
+    if job is not None:
+        where = " %s" % job["partition"] if job.get("partition") else ""
+        if job.get("state") == "running":
+            return "Starting in the queue%s on %s" % (where, job.get("nodes") or "a node")
+        return "Waits in the queue%s%s" % (where, ": %s" % job["reason"] if job.get("reason") else "")
     slot = row.get("waitingForSlot")
     if isinstance(slot, dict) and slot.get("limit"):
         return "Waits for a free run slot: %s of %s in use" % (slot.get("inUse"), slot.get("limit"))
@@ -108,6 +120,134 @@ def _gpuView(gpu: Dict[str, Any], hostRuns: List[Dict[str, Any]], runsOut: Dict[
     return view
 
 
+# The folder of a protocol in a path: <project>/Runs/000123_Class/...
+RUN_FOLDER = re.compile(r"^(.*?)/Runs/0*(\d+)_[^/]+(?:/|$)")
+
+# Why SLURM keeps a job waiting, in words
+QUEUE_REASONS = {
+    "Resources": "waits for free GPUs, cores or memory",
+    "Priority": "other jobs go first",
+    "Dependency": "waits for another job to end",
+    "BeginTime": "waits for the time it should start",
+    "ReqNodeNotAvail": "the nodes it needs are not available",
+    "PartitionDown": "its partition is down",
+    "PartitionInactive": "its partition is not active",
+    "PartitionNodeLimit": "it asks for more nodes than its partition allows",
+    "PartitionTimeLimit": "it asks for more time than its partition allows",
+    "JobHeldUser": "held",
+    "JobHeldAdmin": "held by the administrator",
+    "launch failed requeued held": "held after it failed to start",
+    "NodeDown": "a node it needs is down",
+}
+
+
+def queueReason(reason: Optional[str]) -> Optional[str]:
+    text = str(reason or "").strip()
+    if not text or text == "None":
+        return None
+    if text in QUEUE_REASONS:
+        return QUEUE_REASONS[text]
+    if text.startswith(("QOS", "Assoc")):
+        return "a limit of the queue for this account (%s)" % text
+    return text
+
+
+def sentFrom(job: Dict[str, Any]) -> Optional[Tuple[str, str]]:
+    """The project folder and the protocol a job was sent from, by its script (else its folder)."""
+    for path in (job.get("script"), job.get("folder")):
+        match = RUN_FOLDER.match(str(path or ""))
+        if match:
+            return os.path.normpath(match.group(1)), match.group(2)
+    return None
+
+
+def _clusters(reports: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """One queue per cluster (every machine that can talk to the same queue reports it)."""
+    byNodes: Dict[Tuple[str, ...], Dict[str, Any]] = {}
+    for report in reports:
+        queue = report.get("queue")
+        if not isinstance(queue, dict):
+            continue
+        key = tuple(sorted(str(node.get("name")) for node in queue.get("nodes") or [])) or (report.get("hostname"),)
+        if key not in byNodes or (byNodes[key].get("error") and not queue.get("error")):
+            byNodes[key] = dict(queue, reportedBy=report.get("hostname"))
+    return [byNodes[key] for key in sorted(byNodes)]
+
+
+def _projectsByFolder(mapper: ResourcesPostgresqlMapper) -> Dict[str, Dict[str, Any]]:
+    byFolder: Dict[str, Dict[str, Any]] = {}
+    root = None
+    for project in mapper.projects():
+        name = os.path.expanduser(str(project.get("name") or "").strip())
+        if not name:
+            continue
+        if not os.path.isabs(name):
+            # A project named by its folder in the projects folder
+            if root is None:
+                from app.backend.api.services.project_storage import projectsRoot
+
+                root = str(projectsRoot())
+            name = os.path.join(root, name)
+        for folder in {os.path.normpath(name), os.path.realpath(name)}:
+            byFolder.setdefault(folder, project)
+    return byFolder
+
+
+def queueViews(mapper: ResourcesPostgresqlMapper, reports: List[Dict[str, Any]], userId: int,
+               seeAll: bool) -> List[Dict[str, Any]]:
+    """Each queue: its nodes, the jobs of ScipionWeb's protocols the user may see, and how many others."""
+    clusters = _clusters(reports)
+    if not clusters:
+        return []
+    sent = {}
+    for queue in clusters:
+        for job in queue.get("jobs") or []:
+            origin = sentFrom(job)
+            if origin:
+                sent[(queue.get("reportedBy"), job.get("id"))] = origin
+
+    projects = _projectsByFolder(mapper) if sent else {}
+    origins = {}
+    for key, (folder, protocolId) in sent.items():
+        project = projects.get(folder) or projects.get(os.path.realpath(folder))
+        if project:
+            origins[key] = (int(project["id"]), protocolId)
+    protocols = {}
+    if origins:
+        rows = mapper.queueProtocols(sorted({projectId for projectId, _ in origins.values()}),
+                                     sorted({protocolId for _, protocolId in origins.values()}))
+        protocols = {(int(row["projectId"]), str(row["protocolId"])): row for row in rows}
+
+    views = []
+    for queue in clusters:
+        jobs = []
+        othersRunning = int(queue.get("othersRunning") or 0)
+        othersPending = int(queue.get("othersPending") or 0)
+        for job in queue.get("jobs") or []:
+            row = protocols.get(origins.get((queue.get("reportedBy"), job.get("id"))))
+            mine = bool(row) and row.get("userId") is not None and int(row["userId"]) == userId
+            if not row or not (seeAll or mine):
+                if job.get("state") == "running":
+                    othersRunning += 1
+                elif job.get("state") == "pending":
+                    othersPending += 1
+                continue
+            jobs.append({
+                "id": job.get("id"), "state": job.get("state"), "reason": queueReason(job.get("reason"))
+                if job.get("state") == "pending" else None, "partition": job.get("partition"),
+                "nodes": job.get("nodes"), "gpus": int(job.get("gpus") or 0),
+                "gpuIndexes": job.get("gpuIndexes") or {}, "cores": job.get("cores"),
+                "startedAt": job.get("startedAt"), "submittedAt": job.get("submittedAt"), "mine": mine,
+                "userName": _name(row), "projectId": row.get("projectId"),
+                "projectName": _projectName(row.get("projectPath")), "protocolId": row.get("protocolId"),
+                "protocolClassName": row.get("protocolClassName"), "protocolLabel": row.get("protocolLabel"),
+            })
+        views.append({"system": queue.get("system") or "SLURM", "error": queue.get("error"),
+                      "reportedBy": queue.get("reportedBy"), "nodes": queue.get("nodes") or [], "jobs": jobs,
+                      "othersRunning": othersRunning, "othersPending": othersPending})
+    return views
+
+
 def resourcesView(db, user: Dict[str, Any], reports: List[Dict[str, Any]], available: bool = True,
                   error: Optional[str] = None) -> Dict[str, Any]:
     seeAll = hasPermission(user, VIEW_ALL_PERMISSION)
@@ -130,6 +270,10 @@ def resourcesView(db, user: Dict[str, Any], reports: List[Dict[str, Any]], avail
         machine["runs"] = len(hostRuns)
         machines.append(machine)
 
+    queues = queueViews(mapper, reports, userId, seeAll)
+    queued = {(str(job.get("projectId")), str(job.get("protocolId"))): job
+              for queue in queues for job in queue["jobs"]}
+
     running = {(str(run.get("projectId")), str(run.get("protocolId"))) for run in runs}
     waiting = []
     for row in mapper.waitingProtocols():
@@ -141,10 +285,11 @@ def resourcesView(db, user: Dict[str, Any], reports: List[Dict[str, Any]], avail
         waiting.append({"mine": mine, "userName": _name(row), "projectId": row.get("projectId"),
                         "projectName": _projectName(row.get("projectPath")), "protocolId": row.get("protocolId"),
                         "protocolClassName": row.get("protocolClassName"), "status": row.get("status"),
-                        "since": _iso(row.get("since")), "reason": _waitReason(row)})
+                        "since": _iso(row.get("since")),
+                        "reason": _waitReason(row, queued.get((str(row.get("projectId")), str(row.get("protocolId")))))})
 
     return {"available": available, "error": error, "seeAll": seeAll, "machines": machines,
-            "runs": list(runsOut.values()), "waiting": waiting}
+            "runs": list(runsOut.values()), "waiting": waiting, "queues": queues}
 
 
 GIB = 1024 ** 3
@@ -169,4 +314,17 @@ def forAssistant(view: Dict[str, Any]) -> Dict[str, Any]:
                       "memoryGB": _gib(gpu.get("memoryTotalBytes")), "memoryUsedGB": _gib(gpu.get("memoryUsedBytes"))}
                      for gpu in machine.get("gpus") or []],
         })
-    return {"available": True, "machines": machines, "waitingProtocols": len(view.get("waiting") or [])}
+    queues = [{"system": queue.get("system"),
+               "nodes": [{"node": node.get("name"), "state": node.get("state"), "partitions": node.get("partitions"),
+                          "gpus": node.get("gpuTotal"), "gpusGiven": node.get("gpuGiven"),
+                          "cpuCores": node.get("cpuTotal"), "cpuCoresGiven": node.get("cpuGiven")}
+                         for node in queue.get("nodes") or []],
+               "jobsRunning": sum(1 for job in queue.get("jobs") or [] if job.get("state") == "running")
+               + int(queue.get("othersRunning") or 0),
+               "jobsWaiting": sum(1 for job in queue.get("jobs") or [] if job.get("state") == "pending")
+               + int(queue.get("othersPending") or 0)}
+              for queue in view.get("queues") or [] if not queue.get("error")]
+    out = {"available": True, "machines": machines, "waitingProtocols": len(view.get("waiting") or [])}
+    if queues:
+        out["queues"] = queues
+    return out

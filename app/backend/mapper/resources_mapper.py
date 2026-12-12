@@ -35,6 +35,27 @@ WAITING_SQL = """
      LIMIT %(limit)s
 """
 
+# The projects, to find the one a queue job was sent from by its folder
+PROJECTS_SQL = """
+    SELECT pj.id, pj.name, pj."ownerId"
+      FROM projects pj
+     WHERE pj.status IS DISTINCT FROM 'deleting'
+"""
+
+# The protocols queue jobs were sent from, with who launched them
+QUEUE_PROTOCOLS_SQL = """
+    SELECT p."projectId", pj.name AS "projectPath", p."protocolId", p."protocolClassName",
+           COALESCE(NULLIF(p.params::jsonb ->> 'runName', ''), p."protocolClassName") AS "protocolLabel",
+           LOWER(COALESCE(p.status, '')) AS status,
+           COALESCE(""" + LAUNCHED_BY + """, pj."ownerId") AS "userId",
+           u.email AS "userEmail", u."firstName" AS "userFirstName", u."lastName" AS "userLastName"
+      FROM protocols p
+      JOIN projects pj ON pj.id = p."projectId"
+      LEFT JOIN users u ON u.id = COALESCE(""" + LAUNCHED_BY + """, pj."ownerId")
+     WHERE p."projectId" = ANY(%(projectIds)s)
+       AND p."protocolId" = ANY(%(protocolIds)s)
+"""
+
 
 class ResourcesPostgresqlMapper:
     def __init__(self, db):
@@ -45,3 +66,12 @@ class ResourcesPostgresqlMapper:
 
     def waitingProtocols(self, limit: int = 500) -> List[Dict[str, Any]]:
         return [dict(row) for row in self.db.fetchAll(WAITING_SQL, {"limit": limit}) or []]
+
+    def projects(self) -> List[Dict[str, Any]]:
+        return [dict(row) for row in self.db.fetchAll(PROJECTS_SQL) or []]
+
+    def queueProtocols(self, projectIds: List[int], protocolIds: List[str]) -> List[Dict[str, Any]]:
+        if not projectIds or not protocolIds:
+            return []
+        return [dict(row) for row in self.db.fetchAll(QUEUE_PROTOCOLS_SQL, {
+            "projectIds": list(projectIds), "protocolIds": list(protocolIds)}) or []]

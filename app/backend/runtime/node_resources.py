@@ -131,4 +131,12 @@ def machineSnapshot() -> Dict[str, Any]:
     except Exception as error:
         logger.warning("Could not read the GPUs", exc_info=True)
         snapshot.update({"gpus": [], "gpuError": str(error)})
+    try:
+        from app.backend.runtime.queue_status import queueSnapshot
+
+        queue = queueSnapshot()
+        if queue is not None:
+            snapshot["queue"] = queue
+    except Exception:
+        logger.warning("Could not read the queue", exc_info=True)
     return snapshot
