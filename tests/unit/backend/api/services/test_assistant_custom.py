@@ -157,3 +157,19 @@ def test_APixelSizeSetAsMrcfileCannotIsSaid():
     with pytest.raises(ProposalError, match="Line 5 calls voxel_size.set"):
         _plan([{"protocolId": "46"}], script=script)
     assistant_custom.checkMrcfileUse("import mrcfile\nwith mrcfile.new('a.mrc') as m:\n    m.voxel_size = 0.79\n")
+
+
+def test_SubtomogramsGetTheirCoordinateFlatToo():
+    names = assistant_custom._columns(["id", "_filename", "_coordinate._x", "_coordinate._y", "_coordinate._z"])
+    assert {"_coordinate._x", "_x", "_y", "_z", "x_px", "y_px", "z_px"} <= set(names)
+
+
+def test_TheTiltImagesOfTiltSeriesAreNotCheckedByTheSetsColumns():
+    rows = dict(ROWS, **{"50": {"protocolId": "50", "label": "import ts", "status": "finished"}})
+    outputs = dict(OUTPUTS, **{"50": [{"outputName": "outputTiltSeries", "setClassName": "SetOfTiltSeries",
+                                       "size": 12}]})
+    script = "angles = [tilt['_tiltAngle'] for tilt in tilts(0) if tilt['enabled']]\n"
+    data = assistant_custom.plan([{"protocolId": "50"}], script, "x", "Op", True, rows.get,
+                                 lambda pid: outputs.get(pid, []), lambda pid, output: ["id", "_tsId"])
+    assert data["inputs"][0].get("columns") is None
+    assert "tilts(N)" in assistant_custom.CONTRACT and "output/tomograms/<tsId>.mrc" in assistant_custom.CONTRACT
