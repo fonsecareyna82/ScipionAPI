@@ -119,3 +119,28 @@ def test_TheAdministratorRoleCannotBeChangedAndAnAdministratorAlwaysRemains(acce
     finally:
         for userId in others:
             db.execute("UPDATE users SET \"isActive\" = TRUE WHERE id = %s", (userId,))
+
+
+def test_OnlyWhoHoldsEverythingAnAccountHoldsCanSetItsPassword(access):
+    _, service, user, created = access
+    admin = user(["Administrator"])
+    manager = user(["Facility manager"])
+    member = user(["User"])
+    otherAdmin = user(["Administrator"])
+
+    # A manager holds everything a plain user holds; an administrator can act as anyone
+    service.checkCanActAs(manager, member["id"])
+    service.checkCanActAs(admin, otherAdmin["id"])
+    service.checkCanActAs(admin, manager["id"])
+
+    # A manager cannot take over an administrator, nor an account with a permission the manager lacks
+    with pytest.raises(HTTPException) as error:
+        service.checkCanActAs(manager, otherAdmin["id"])
+    assert error.value.status_code == 403
+    plugins = service.saveRole(admin, {"name": "Plugins %s" % uuid4().hex, "permissions": ["plugins.manage"]})
+    created["roles"].append(plugins["id"])
+    keeper = user(["User"])
+    AccessPostgresqlMapper(access[0]).setUserRoles(keeper["id"], [plugins["id"]])
+    with pytest.raises(HTTPException) as error:
+        service.checkCanActAs(manager, keeper["id"])
+    assert error.value.status_code == 403

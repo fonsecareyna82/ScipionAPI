@@ -211,5 +211,14 @@ class AccessService:
             change["%sRemoved" % kind] = names(before - after)
         return change
 
+    def checkCanActAs(self, actor: dict, userId: int) -> None:
+        """403 unless the actor holds everything userId holds: changing someone's password lets one sign in as them."""
+        target = self.mapper.getUserPermissions(userId)
+        if target["isSystem"] and not actor.get("isSystemAdmin"):
+            raise _forbidden("Only an administrator can change an administrator's password")
+        missing = sorted(set(target["permissions"]) - set(actor.get("permissions") or ()))
+        if missing and not actor.get("isSystemAdmin"):
+            raise _forbidden("This account holds permissions you do not hold: %s" % ", ".join(missing))
+
     def giveDefaultRoles(self, userId: int) -> None:
         self.mapper.setUserRoles(userId, self.mapper.listDefaultRoleIds())

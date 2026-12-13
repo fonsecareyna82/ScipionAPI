@@ -34,7 +34,7 @@ from app.backend.api.dependencies import getCurrentUser
 from app.backend.api.permissions import requirePermission
 from app.backend.api.services.access_service import AccessService
 from app.backend.api.audit import recordAudit, userLabel
-from app.backend.api.schemas.user_schema import AdminUserOut, AdminUserUpdate
+from app.backend.api.schemas.user_schema import AdminSetPassword, AdminUserOut, AdminUserUpdate
 from app.backend.api.services import user_deletion
 from fastapi import Query
 
@@ -107,6 +107,27 @@ def updateAdminUser(
 
     updatedUser = AccessService(mapper.db).withAccess([updatedUser])[0]
     return updatedUser
+
+
+@router.put("/admin/{userId}/password")
+def setAdminUserPassword(
+    userId: int,
+    payload: AdminSetPassword,
+    mapper: PostgresqlFlatMapper = Depends(getMapper),
+    adminUser: dict = Depends(requirePermission("users.manage")),
+) -> Dict[str, Any]:
+    """Give the account a new password (when its owner forgot it); links to choose one sent before stop working."""
+    from app.backend.mapper.password_reset_mapper import PasswordResetPostgresqlMapper
+    from app.backend.utils.security import hashPassword
+
+    user = mapper.getUserById(userId)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    AccessService(mapper.db).checkCanActAs(adminUser, userId)
+    mapper.updateUserPassword(int(userId), hashPassword(payload.password))
+    PasswordResetPostgresqlMapper(mapper.db).use(int(userId))
+    recordAudit(mapper, adminUser, "users.passwordSet", "user", userId, userLabel(user))
+    return {"message": "New password set for %s" % userLabel(user)}
 
 
 @router.get("/admin/{userId}/deletion")

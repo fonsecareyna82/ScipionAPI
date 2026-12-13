@@ -87,14 +87,25 @@ class FakeUserMapper:
         self.usersById[userId].update(fields)
         self.updatedUserFields.append((userId, fields))
 
+    def updateUserPassword(self, userId, hashedPassword):
+        self.passwords = getattr(self, "passwords", {})
+        self.passwords[userId] = hashedPassword
+
 
 class FakeAccessService:
     """Roles and groups as the access service keeps them; its rules are tested against the database."""
     access = {}
     updates = []
+    forbidden = set()
 
     def __init__(self, db=None):
         pass
+
+    def checkCanActAs(self, actor, userId):
+        from fastapi import HTTPException
+
+        if userId in self.forbidden:
+            raise HTTPException(status_code=403, detail="This account holds permissions you do not hold: x")
 
     def withAccess(self, users):
         return [dict(user, **self.access.get(user["id"], {"roleIds": [], "groupIds": []})) for user in users]
@@ -120,7 +131,7 @@ def adminUserClient(userRouterModule, fakeUserMapper, monkeypatch):
         "email": "admin@example.com",
         "role": "admin",
     }
-    FakeAccessService.access, FakeAccessService.updates = {}, []
+    FakeAccessService.access, FakeAccessService.updates, FakeAccessService.forbidden = {}, [], set()
     monkeypatch.setattr(userRouterModule, "AccessService", FakeAccessService)
 
     with TestClient(app) as client:
@@ -249,3 +260,52 @@ def test_NormalUserCannotAccessAdminUsers(userRouterModule, fakeUserMapper):
     assert response.status_code == 403
 
 
+
+
+class FakeResets:
+    used = []
+
+    def __init__(self, db=None):
+        pass
+
+    def use(self, userId):
+        self.used.append(userId)
+
+
+@pytest.fixture
+def fakeResets(monkeypatch):
+    from app.backend.mapper import password_reset_mapper
+
+    FakeResets.used = []
+    monkeypatch.setattr(password_reset_mapper, "PasswordResetPostgresqlMapper", FakeResets)
+    return FakeResets
+
+
+def test_AdminSetsANewPassword(adminUserClient, fakeUserMapper, fakeResets):
+    from app.backend.utils.security import verifyPassword
+
+    response = adminUserClient.put("/users/admin/2/password", json={"password": "newpass123"})
+
+    assert response.status_code == 200
+    assert verifyPassword("newpass123", fakeUserMapper.passwords[2])
+    assert fakeResets.used == [2]
+
+
+def test_AdminNewPasswordNeedsLettersAndNumbers(adminUserClient, fakeUserMapper, fakeResets):
+    for weak in ("short1", "onlyletters", "12345678"):
+        response = adminUserClient.put("/users/admin/2/password", json={"password": weak})
+        assert response.status_code == 422
+    assert not getattr(fakeUserMapper, "passwords", {})
+
+
+def test_AdminCannotSetThePasswordOfAStrongerAccount(adminUserClient, fakeUserMapper, fakeResets):
+    FakeAccessService.forbidden = {2}
+
+    response = adminUserClient.put("/users/admin/2/password", json={"password": "newpass123"})
+
+    assert response.status_code == 403
+    assert not getattr(fakeUserMapper, "passwords", {})
+
+
+def test_AdminSetPasswordOfUnknownUserIs404(adminUserClient, fakeResets):
+    assert adminUserClient.put("/users/admin/999/password", json={"password": "newpass123"}).status_code == 404

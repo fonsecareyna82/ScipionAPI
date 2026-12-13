@@ -76,6 +76,18 @@ class AdminUserUpdate(BaseModel):
     groupIds: Optional[List[int]] = None
 
 
+class AdminSetPassword(BaseModel):
+    """A new password an administrator gives an account."""
+    password: str = Field(..., min_length=8)
+
+    @validator("password")
+    @classmethod
+    def validatePassword(cls, passwordValue: str) -> str:
+        if not any(char.isalpha() for char in passwordValue) or not any(char.isdigit() for char in passwordValue):
+            raise ValueError("Password must contain at least one letter and one number")
+        return passwordValue
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
