@@ -21,8 +21,10 @@
 # *
 # ******************************************************************************
 # postgresql.py
+import functools
 import io
 import json
+import logging
 import os
 import threading
 import time
@@ -35,6 +37,10 @@ import psycopg2.extras
 from contextlib import contextmanager
 from typing import Optional, List, Dict, Any, Iterator, Tuple
 from pyworkflow.mapper.mapper import Mapper  # Base class from Scipion
+
+from app.backend.mapper.connection_options import KEEPALIVE_OPTIONS, RECONNECT_WAITS
+
+logger = logging.getLogger(__name__)
 
 POSTGRESQL_PROTOCOL_ID_START = 2
 POSTGRESQL_RUNTIME_OBJECT_ID_START = 1_000_000
@@ -176,6 +182,30 @@ class _PostgresqlRowIterator:
             pass
 
 
+def _redoneOnLostConnection(method):
+    """Run the call again on a new connection when the server dropped this one (it restarted, the network was cut),
+    for about half a minute. Only when nothing is lost by doing so: outside a transaction, with no writes of this
+    thread waiting for their commit, and when the drop came before the call's own commit (whether that commit took
+    place is not known)."""
+
+    @functools.wraps(method)
+    def redone(self, *args, **kwargs):
+        for wait in RECONNECT_WAITS + (None,):
+            redoable = self._canRedoAfterLostConnection()
+            self._threadLocal.committing = False
+            try:
+                return method(self, *args, **kwargs)
+            except (psycopg2.OperationalError, psycopg2.InterfaceError) as error:
+                if (wait is None or not redoable or getattr(self._threadLocal, "committing", False)
+                        or not self._threadConnectionLost()):
+                    raise
+                said = (str(error).strip().splitlines() or [type(error).__name__])[0]
+                logger.warning("Lost the connection to the database (%s): trying again in %s s", said, wait)
+                time.sleep(wait)
+
+    return redone
+
+
 class PostgresqlDb:
     """Handle PostgreSQL connections and basic operations."""
 
@@ -193,6 +223,7 @@ class PostgresqlDb:
             "password": password,
             "host": host,
             "port": port,
+            **KEEPALIVE_OPTIONS,
         }
 
         self._threadLocal = threading.local()
@@ -274,6 +305,8 @@ class PostgresqlDb:
 
             self._threadLocal.connection = connection
             self._threadLocal.cursor = None
+            # Writes left uncommitted on a connection that was lost went with it
+            self._threadLocal.pendingWrites = False
             self._connections.append(connection)
 
             return connection
@@ -424,6 +457,7 @@ class PostgresqlDb:
 
         return self.getQueryStats()
 
+    @_redoneOnLostConnection
     def execute(
             self,
             query: str,
@@ -441,16 +475,14 @@ class PostgresqlDb:
         try:
             cursor.execute(query, params)
 
-            if commit and not transactionActive:
-                connection.commit()
+            self._commitOrKeepPending(connection, commit and not transactionActive)
 
             succeeded = True
 
             return cursor
 
         except Exception:
-            if not transactionActive:
-                connection.rollback()
+            self._rollbackAfterError(connection, transactionActive)
 
             raise
 
@@ -460,6 +492,7 @@ class PostgresqlDb:
                 succeeded,
             )
 
+    @_redoneOnLostConnection
     def executeValues(
             self,
             query: str,
@@ -490,16 +523,14 @@ class PostgresqlDb:
                 page_size=len(rows),
             )
 
-            if commit and not transactionActive:
-                connection.commit()
+            self._commitOrKeepPending(connection, commit and not transactionActive)
 
             succeeded = True
 
             return cursor
 
         except Exception:
-            if not transactionActive:
-                connection.rollback()
+            self._rollbackAfterError(connection, transactionActive)
 
             raise
 
@@ -510,6 +541,7 @@ class PostgresqlDb:
                 batchRowsCount=len(rows),
             )
 
+    @_redoneOnLostConnection
     def executeFromStagedRows(
             self,
             query: str,
@@ -550,16 +582,14 @@ class PostgresqlDb:
             cursor.copy_expert("COPY %s FROM STDIN" % stageTable, text)
             cursor.execute(query)
 
-            if commit and not transactionActive:
-                connection.commit()
+            self._commitOrKeepPending(connection, commit and not transactionActive)
 
             succeeded = True
 
             return cursor
 
         except Exception:
-            if not transactionActive:
-                connection.rollback()
+            self._rollbackAfterError(connection, transactionActive)
 
             raise
 
@@ -570,6 +600,7 @@ class PostgresqlDb:
                 batchRowsCount=len(rows),
             )
 
+    @_redoneOnLostConnection
     def executeReturningOne(
             self,
             query: str,
@@ -593,16 +624,14 @@ class PostgresqlDb:
             cursor.execute(query, params)
             row = cursor.fetchone()
 
-            if not transactionActive:
-                connection.commit()
+            self._commitOrKeepPending(connection, not transactionActive)
 
             succeeded = True
 
             return row
 
         except Exception:
-            if not transactionActive:
-                connection.rollback()
+            self._rollbackAfterError(connection, transactionActive)
 
             raise
 
@@ -633,11 +662,11 @@ class PostgresqlDb:
             yield self
 
             if outermostTransaction:
-                connection.commit()
+                self._commit(connection)
 
         except Exception:
             if outermostTransaction:
-                connection.rollback()
+                self._rollbackAfterError(connection, False)
 
             raise
 
@@ -649,7 +678,41 @@ class PostgresqlDb:
         Roll back the active transaction owned by the current thread.
         """
         self.conn.rollback()
+        self._threadLocal.pendingWrites = False
 
+    def commit(self) -> None:
+        """Commit what this thread wrote outside a transaction."""
+        self._commit(self.conn)
+
+    def _commit(self, connection) -> None:
+        # A commit cut short may or may not have taken place: the call is then never run again
+        self._threadLocal.committing = True
+        connection.commit()
+        self._threadLocal.committing = False
+        self._threadLocal.pendingWrites = False
+
+    def _commitOrKeepPending(self, connection, commitNow: bool) -> None:
+        if commitNow:
+            self._commit(connection)
+        else:
+            self._threadLocal.pendingWrites = True
+
+    def _rollbackAfterError(self, connection, transactionActive: bool) -> None:
+        if transactionActive:
+            return
+        if not bool(getattr(connection, "closed", False)):
+            connection.rollback()
+        self._threadLocal.pendingWrites = False
+
+    def _canRedoAfterLostConnection(self) -> bool:
+        return (not self._closed and not self._isTransactionActive()
+                and not getattr(self._threadLocal, "pendingWrites", False))
+
+    def _threadConnectionLost(self) -> bool:
+        connection = getattr(self._threadLocal, "connection", None)
+        return connection is not None and bool(getattr(connection, "closed", False))
+
+    @_redoneOnLostConnection
     def fetchOne(
             self,
             query: str,
@@ -673,8 +736,7 @@ class PostgresqlDb:
             return row
 
         except Exception:
-            if not transactionActive:
-                connection.rollback()
+            self._rollbackAfterError(connection, transactionActive)
 
             raise
 
@@ -684,6 +746,7 @@ class PostgresqlDb:
                 succeeded,
             )
 
+    @_redoneOnLostConnection
     def fetchAll(
             self,
             query: str,
@@ -707,8 +770,7 @@ class PostgresqlDb:
             return rows
 
         except Exception:
-            if not transactionActive:
-                connection.rollback()
+            self._rollbackAfterError(connection, transactionActive)
 
             raise
 
@@ -718,6 +780,7 @@ class PostgresqlDb:
                 succeeded,
             )
 
+    @_redoneOnLostConnection
     def iterRows(self, query: str, params: Optional[tuple] = None,
                  batchSize: int = 256, serverSide: bool = False) -> Iterator[Dict]:
         """Execute now and decode rows in bounded batches on a private cursor.
@@ -744,8 +807,7 @@ class PostgresqlDb:
             succeeded = True
         except Exception:
             try:
-                if not self._isTransactionActive():
-                    connection.rollback()
+                self._rollbackAfterError(connection, self._isTransactionActive())
             finally:
                 self._closeRowCursor(cursor)
                 with self._resourcesLock:

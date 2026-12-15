@@ -28,6 +28,8 @@ import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
+from app.backend.mapper.connection_options import KEEPALIVE_OPTIONS
+
 
 def _requireEnv(key: str) -> str:
     # requireEnvVar
@@ -51,6 +53,7 @@ engine = create_engine(
     DATABASE_URL,
     pool_pre_ping=True,
     future=True,
+    connect_args=dict(KEEPALIVE_OPTIONS) if DATABASE_URL.startswith("postgresql") else {},
 )
 
 # createSessionFactory

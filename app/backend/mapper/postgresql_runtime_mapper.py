@@ -191,7 +191,10 @@ class PostgresqlRuntimeMapper(Mapper):
         # PostgresqlDb.execute commits by default. Transactions are handled
         # explicitly with db.transaction() where needed.
         try:
-            if getattr(self.db, "conn", None) is not None:
+            commit = getattr(self.db, "commit", None)
+            if callable(commit):
+                commit()
+            elif getattr(self.db, "conn", None) is not None:
                 self.db.conn.commit()
         except Exception:
             logger.exception("Could not commit PostgreSQL runtime mapper.")

@@ -1862,7 +1862,9 @@ class PostgresqlSetRuntimeMapper:
         if self._synchronizePendingAppends():
             return
 
-        self.db.conn.commit()
+        # Through the helper, so it knows nothing of this thread waits for a commit any longer
+        commit = getattr(self.db, "commit", None)
+        commit() if callable(commit) else self.db.conn.commit()
 
     def close(self) -> None:
         """

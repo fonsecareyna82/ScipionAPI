@@ -30,6 +30,13 @@
       "hint": "Free space on the disk of the project (or of the scratch, if one is used), then continue the protocol."
     },
     {
+      "id": "database-lost",
+      "category": "service",
+      "pattern": "server closed the connection unexpectedly|SSL connection has been closed unexpectedly|terminating connection due to administrator command|connection to server at [^\\n]{0,120}port \\d+ failed|Lost the connection to the database|lost its connection to the database",
+      "title": "It lost its connection to the database",
+      "hint": "The database server restarted, stopped or could not be reached for a while. Once it answers again, continue the protocol: what it had done is kept."
+    },
+    {
       "id": "not-installed",
       "category": "installation",
       "pattern": "Missing paths|point to non existing paths|scipion installb|binaries? (is|are) not installed|model[^\\n]{0,60}does not exist|Directory with models not found",

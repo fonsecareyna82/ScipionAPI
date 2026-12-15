@@ -113,3 +113,28 @@ def test_AServicesRefusalSaysTheReasonItGave(tmp_path):
     assert explained["error"]["text"].endswith("Received error response: Unable to queue to gpus without a specified "
                                                "target")
     assert explained["error"]["line"] == 4
+
+
+def test_AProtocolThatLostTheDatabaseSaysSo(tmp_path):
+    stderr = ("Traceback (most recent call last):\n"
+              '  File "protocol_ctf.py", line 210, in _checkNewInput\n'
+              "psycopg2.OperationalError: SSL connection has been closed unexpectedly\n")
+    explained = explainFailure(*_logs(tmp_path, "", stderr))
+
+    assert explained["cause"]["id"] == "database-lost"
+    assert explained["cause"]["title"] == "It lost its connection to the database"
+
+
+def test_ARunMarkedFailedAfterItsProcessEndedSaysWhyFromItsSteps(tmp_path):
+    from app.backend.api.services.lost_runs_watch import REASON
+
+    explained = explainFailure(*_logs(tmp_path, "", ""), stepErrors=[REASON])
+
+    assert explained["cause"]["id"] == "database-lost"
+    assert explained["error"]["text"] == REASON
+
+
+def test_AnotherServiceThatCannotBeReachedIsNotTheDatabase(tmp_path):
+    stderr = "RuntimeError: could not connect to server http://localhost:39000\n"
+
+    assert (explainFailure(*_logs(tmp_path, "", stderr))["cause"] or {}).get("id") != "database-lost"

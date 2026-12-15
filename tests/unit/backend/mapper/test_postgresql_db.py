@@ -734,3 +734,119 @@ def test_PostgresqlDbExecuteFailureInsideTransactionRollsBackOnlyAtBoundary(
 
 
 
+
+
+# --- A connection the server dropped --------------------------------------------------------------------------
+
+LOST = "SSL connection has been closed unexpectedly"
+
+
+def _dropOnExecute(db, times=1):
+    """The next `times` statements of this thread find their connection dropped by the server."""
+    left = {"times": times}
+    original = FakeCursor.execute
+
+    def execute(cursor, query, params=None):
+        if left["times"] > 0:
+            left["times"] -= 1
+            cursor.connection.closed = 2
+            raise postgresqlModule.psycopg2.OperationalError(LOST)
+        return original(cursor, query, params)
+
+    return execute
+
+
+@pytest.fixture
+def waits(monkeypatch):
+    waited = []
+    monkeypatch.setattr(postgresqlModule.time, "sleep", waited.append)
+    return waited
+
+
+def test_AReadIsRunAgainOnANewConnectionWhenTheServerDroppedIt(rowIteratorDb, monkeypatch, waits):
+    first = rowIteratorDb.conn
+    monkeypatch.setattr(FakeCursor, "execute", _dropOnExecute(rowIteratorDb))
+
+    row = rowIteratorDb.fetchOne("SELECT 1")
+
+    assert row["query"] == "SELECT 1"
+    assert row["connectionId"] != id(first)
+    assert waits == [postgresqlModule.RECONNECT_WAITS[0]]
+
+
+def test_AWriteDroppedBeforeItsCommitIsRunAgain(rowIteratorDb, monkeypatch, waits):
+    monkeypatch.setattr(FakeCursor, "execute", _dropOnExecute(rowIteratorDb))
+
+    rowIteratorDb.execute("UPDATE t SET a = 1")
+
+    assert rowIteratorDb.conn.commits == 1
+    assert len(waits) == 1
+
+
+def test_AWriteWhoseCommitWasCutShortIsNotRunAgain(rowIteratorDb, waits):
+    connection = rowIteratorDb.conn
+
+    def commit():
+        connection.closed = 2
+        raise postgresqlModule.psycopg2.OperationalError(LOST)
+
+    connection.commit = commit
+
+    with pytest.raises(postgresqlModule.psycopg2.OperationalError, match="SSL connection"):
+        rowIteratorDb.execute("UPDATE t SET a = 1")
+    assert waits == []
+
+
+def test_NothingIsRunAgainWhileEarlierWritesWaitForTheirCommit(rowIteratorDb, monkeypatch, waits):
+    rowIteratorDb.execute("UPDATE t SET a = 1", commit=False)
+    monkeypatch.setattr(FakeCursor, "execute", _dropOnExecute(rowIteratorDb))
+
+    # The earlier write went with the connection: running the read again would hide that
+    with pytest.raises(postgresqlModule.psycopg2.OperationalError, match="SSL connection"):
+        rowIteratorDb.fetchOne("SELECT 1")
+    assert waits == []
+    # A new connection has nothing waiting any longer
+    monkeypatch.setattr(FakeCursor, "execute", _dropOnExecute(rowIteratorDb))
+    assert rowIteratorDb.fetchOne("SELECT 2")["query"] == "SELECT 2"
+
+
+def test_NothingIsRunAgainInsideATransaction(rowIteratorDb, monkeypatch, waits):
+    monkeypatch.setattr(FakeCursor, "execute", _dropOnExecute(rowIteratorDb))
+
+    with pytest.raises(postgresqlModule.psycopg2.OperationalError, match="SSL connection"):
+        with rowIteratorDb.transaction():
+            rowIteratorDb.execute("UPDATE t SET a = 1")
+    assert waits == []
+
+
+def test_AnErrorOnAConnectionStillOpenIsNotRunAgain(rowIteratorDb, waits):
+    rowIteratorDb.cursor.executeError = postgresqlModule.psycopg2.OperationalError("deadlock detected")
+
+    with pytest.raises(postgresqlModule.psycopg2.OperationalError, match="deadlock"):
+        rowIteratorDb.fetchOne("SELECT 1")
+    assert waits == []
+
+
+def test_ItGivesUpAfterAboutHalfAMinute(rowIteratorDb, monkeypatch, waits):
+    monkeypatch.setattr(FakeCursor, "execute", _dropOnExecute(rowIteratorDb, times=100))
+
+    with pytest.raises(postgresqlModule.psycopg2.OperationalError, match="SSL connection"):
+        rowIteratorDb.fetchAll("SELECT 1")
+    assert waits == list(postgresqlModule.RECONNECT_WAITS)
+    assert 20 <= sum(waits) <= 60
+
+
+def test_ConnectionsAskWhetherTheOtherEndIsStillThere(monkeypatch):
+    opened = []
+
+    def connect(**kwargs):
+        opened.append(kwargs)
+        return FakeConnection(threading.Barrier(1))
+
+    monkeypatch.setattr(postgresqlModule.psycopg2, "connect", connect)
+    db = PostgresqlDb(dbName="test", user="test", password="test")
+    try:
+        assert opened[0]["keepalives"] == 1
+        assert opened[0]["keepalives_idle"] + opened[0]["keepalives_interval"] * opened[0]["keepalives_count"] <= 120
+    finally:
+        db.close()

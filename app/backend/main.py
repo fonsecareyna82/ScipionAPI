@@ -303,6 +303,14 @@ def startReleaseWatch():
     start(lambda: getMapper().db)
 
 
+def startLostRunsWatch():
+    """Mark failed the protocols left running after their process ended without saying how."""
+    from app.backend.api.services.lost_runs_watch import startLostRunsWatch as start
+    from app.backend.database import getMapper
+
+    start(getMapper)
+
+
 def startLogRotation():
     """Keep app.log small while the API runs (only when the CLI started it with a log file)."""
     from app.backend.utils.log_rotation import startLogRotation as start
@@ -320,6 +328,7 @@ async def lifespan(_app):
     startFailureExplainer()
     startStreamingWatcher()
     startReleaseWatch()
+    startLostRunsWatch()
     startLogRotation()
     yield
 
