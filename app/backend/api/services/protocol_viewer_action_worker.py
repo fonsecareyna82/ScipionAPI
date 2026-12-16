@@ -594,6 +594,21 @@ def _program_name(view):
 WORKER_ONLY_VARIABLES = ('QT_QPA_PLATFORM', 'MPLBACKEND', 'SCIPION_VIEWER_FORM_CHILD')
 
 
+def programInstalled(view) -> bool:
+    """The external program of a View exists (a command that cannot be read counts as one)."""
+    import shlex
+    import shutil
+    command = getattr(view, '_cmd', None)
+    if not isinstance(command, str) or not command.strip():
+        return True
+    try:
+        program = shlex.split(command)[0]
+    except (ValueError, IndexError):
+        return True
+    env = dict(getattr(view, '_env', None) or os.environ)
+    return shutil.which(program, path=env.get('PATH')) is not None
+
+
 def launchOnDesktop(view, resolver, display):
     """Run an external-program View on the server's screen, detached."""
     import shlex
@@ -640,6 +655,11 @@ def _translate_command(view, resolver, display=None):
     if not volumes:
         if launched:
             return {'kind': 'desktop', 'viewClass': type(view).__name__, 'program': program}
+        if not programInstalled(view):
+            # Nothing can open it, here or in a window of the browser: say which program is missing
+            unsupported = _unsupported(view, 'program_missing')
+            unsupported['detail'] = program
+            return unsupported
         unsupported = _unsupported(view, 'desktop_command')
         models = sum(_extension(path) in ATOM_STRUCTURE_EXTENSIONS for path in files)
         if models:

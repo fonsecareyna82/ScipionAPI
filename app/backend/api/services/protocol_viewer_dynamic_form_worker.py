@@ -45,7 +45,8 @@ def _safe_condition(expression, values):
     """Three-state, bounded AST interpretation: True, False or None (unknown).
 
     Accepted: scalar literals, known scalar field names, boolean conjunctions,
-    'not', and scalar equality/order comparisons. No eval, calls, attributes,
+    'not', scalar equality/order comparisons, and 'in' / 'not in' a literal
+    list or tuple (or a text). No eval, calls, attributes,
     subscripts, arithmetic, comprehension, or imported names.
     """
     if type(expression) is not str or not 0 < len(expression) <= 256:
@@ -69,6 +70,14 @@ def _safe_condition(expression, values):
         if isinstance(node, ast.Name):
             value = values.get(node.id, _UNKNOWN_CONDITION)
             return value if value is None or type(value) in (str, bool, int, float) else _UNKNOWN_CONDITION
+        if isinstance(node, (ast.List, ast.Tuple)):
+            # Only as the right side of 'in' / 'not in', e.g. "mode in [0, 2]"
+            if len(node.elts) > 32:
+                return _UNKNOWN_CONDITION
+            items = tuple(read(item, depth + 1) for item in node.elts)
+            if any(item is _UNKNOWN_CONDITION or type(item) is tuple for item in items):
+                return _UNKNOWN_CONDITION
+            return items
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
             item = read(node.operand, depth + 1)
             return not item if type(item) is bool else _UNKNOWN_CONDITION
@@ -86,6 +95,18 @@ def _safe_condition(expression, values):
             left = read(node.left, depth + 1)
             right = read(node.comparators[0], depth + 1)
             if left is _UNKNOWN_CONDITION or right is _UNKNOWN_CONDITION:
+                return _UNKNOWN_CONDITION
+            if isinstance(op, (ast.In, ast.NotIn)):
+                if type(left) is tuple:
+                    return _UNKNOWN_CONDITION
+                if type(right) is tuple:
+                    found = any(type(left) is type(item) and left == item for item in right)
+                elif type(left) is str and type(right) is str:
+                    found = left in right
+                else:
+                    return _UNKNOWN_CONDITION
+                return found if isinstance(op, ast.In) else not found
+            if type(left) is tuple or type(right) is tuple:
                 return _UNKNOWN_CONDITION
             if isinstance(op, (ast.Eq, ast.NotEq)):
                 equal = type(left) is type(right) and left == right
@@ -483,6 +504,23 @@ def validTarget(target) -> bool:
                  or (type(target['itemId']) is int and target['itemId'] > 0)))
 
 
+def pluginClassSet(output):
+    """A Set of the web's database as its plugin's own class, read from the Set's file copy.
+
+    The web's Sets are subclasses of the plugin ones, and some viewers check the exact class
+    (``type(obj) == SetOfStructROIs``): given the web's Set, they show nothing.
+    """
+    native_cls = getattr(type(output), '_postgresqlNativeSetClass', None)
+    if (not isinstance(native_cls, type) or type(output) is native_cls
+            or not callable(getattr(output, 'writeFileCopy', None))):
+        return output
+    native = native_cls(filename=output.writeFileCopy())
+    native.loadAllProperties()
+    native.setObjId(output.getObjId())
+    native.setObjLabel(output.getObjLabel())
+    return native
+
+
 def targetObject(protocol, target):
     """The output (or its item) a viewer of objects is asked to show."""
     output = getattr(protocol, target['outputName'], None)
@@ -494,7 +532,7 @@ def targetObject(protocol, target):
     item_id = target.get('itemId')
     # A single object (not a set) is the one shown, whatever item the page names
     if item_id is None or not callable(getattr(output, 'iterItems', None)):
-        return output
+        return pluginClassSet(output)
     for item in output:
         if item.getObjId() == item_id:
             return item.clone() if callable(getattr(item, 'clone', None)) else item

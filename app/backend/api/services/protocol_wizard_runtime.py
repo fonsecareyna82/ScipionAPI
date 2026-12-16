@@ -898,6 +898,39 @@ class VolumePointAdapter(DialogAdapter):
                                       _number(point.get("x"))))
 
 
+def emptyWizardInputs(wizardClass, protocol, paramName: str, error: Optional[BaseException] = None) -> List[str]:
+    """Labels of the form fields this wizard reads that are still empty: its declared inputs, and the
+    fields read (``self.x.get()``) on the lines where it failed."""
+    import re
+    import traceback
+    names: List[str] = []
+    declared = getattr(wizardClass, "_inputs", None)
+    if isinstance(declared, dict):
+        for (protocolClass, target), inputs in declared.items():
+            if target == paramName and isinstance(protocolClass, type) and isinstance(protocol, protocolClass):
+                names = [name for name in inputs or [] if isinstance(name, str)]
+                break
+    if error is not None:
+        for frame in traceback.extract_tb(error.__traceback__):
+            for name in re.findall(r"\b(?:self|protocol)\.(\w+)\.get\(\)", frame.line or ""):
+                if name not in names:
+                    names.append(name)
+    missing = []
+    for name in names:
+        if callable(getattr(protocol, "getParam", None)) and protocol.getParam(name) is None:
+            continue
+        value = getattr(protocol, name, None)
+        try:
+            empty = value is None or value.get() is None or (isinstance(value.get(), str) and not value.get().strip())
+        except Exception:
+            continue
+        if empty:
+            param = protocol.getParam(name) if callable(getattr(protocol, "getParam", None)) else None
+            label = param.label.get() if param is not None and getattr(param, "label", None) is not None else name
+            missing.append(_text(str(label or name).strip().rstrip(":").strip(), 120))
+    return missing
+
+
 def runWizard(wizardClass, protocol, paramName: str, answers=None, preview=None) -> Dict[str, Any]:
     """Run the wizard's own show() and return what it did, or what it asks."""
     session = WizardSession(answers, preview)
@@ -916,8 +949,14 @@ def runWizard(wizardClass, protocol, paramName: str, answers=None, preview=None)
                 import sys
                 import traceback
                 traceback.print_exc(file=sys.stderr)
-                return {"status": "failed", "error": _text(exc) or type(exc).__name__,
-                        "messages": session.messages}
+                missing = emptyWizardInputs(wizardClass, protocol, paramName, exc)
+                if missing:
+                    # e.g. a residues wizard pressed before choosing the chain it lists them from
+                    error = "Fill in %s first: this wizard needs %s." % (
+                        " and ".join("'%s'" % m for m in missing), "it" if len(missing) == 1 else "them")
+                else:
+                    error = _text(exc) or type(exc).__name__
+                return {"status": "failed", "error": error, "messages": session.messages}
     except WizardStop as stop:
         reply = dict(stop.reply)
         reply.setdefault("messages", session.messages)

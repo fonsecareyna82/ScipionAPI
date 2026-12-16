@@ -165,6 +165,22 @@ def test_safe_inequality_and_order_conditions():
     assert worker()._safe_condition('n < 2', {'n': 3}) is False
 
 
+def test_safe_in_and_not_in_a_list_tuple_or_text():
+    safe = worker()._safe_condition
+    assert safe('mode in [0, 2]', {'mode': 2}) is True
+    assert safe('mode in [0, 2]', {'mode': 1}) is False
+    assert safe('mode not in (0, 2)', {'mode': 1}) is True
+    assert safe('mode in (3,)', {'mode': 3}) is True
+    assert safe('mode in []', {'mode': 3}) is False
+    assert safe("'a' in name", {'name': 'chain'}) is True
+    # same strictness as ==: True is not 1
+    assert safe('flag in [1]', {'flag': True}) is False
+    assert safe('mode in [0, missing]', {'mode': 0}) is None
+    assert safe('mode in 3', {'mode': 3}) is None
+    assert safe('[1] == [1]', {}) is None
+    assert safe('[mode]', {'mode': 1}) is None
+
+
 def test_safe_literal_true_and_false():
     assert worker()._safe_condition('True', {}) is True
     assert worker()._safe_condition('False', {}) is False

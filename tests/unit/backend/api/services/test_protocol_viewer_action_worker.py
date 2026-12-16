@@ -74,8 +74,10 @@ def test_files_outside_the_project_are_not_exposed(project, tmp_path_factory):
     assert translate(ImageView(str(outside)), project)['kind'] == 'unsupported'
 
 
-def test_text_message_and_command_views(project):
+def test_text_message_and_command_views(project, monkeypatch):
+    import shutil
     from pyworkflow.viewer import CommandView, MessageView, TextView, MSG_WARN
+    monkeypatch.setattr(shutil, 'which', lambda program, path=None: '/usr/bin/' + program)
     text = translate(TextView([str(project / 'Runs/000115_CL2D/extra/hierarchy.txt'),
                                'Runs/missing.txt']), project)
     assert text['files'][0]['content'] == 'class 1 -> 2\n'
@@ -457,3 +459,46 @@ def test_the_output_a_viewer_of_objects_shows():
     for target in ({'outputName': 'outputAtomStructs', 'itemId': 9}, {'outputName': 'missing', 'itemId': None}):
         with pytest.raises(ValueError):
             targetObject(Protocol(), target)
+
+
+def test_a_program_that_is_not_installed_is_named(chimera_project, monkeypatch):
+    import subprocess
+    monkeypatch.setattr(subprocess, 'Popen', lambda *args, **kwargs: pytest.fail('launched'))
+    view = chimera_view('/nowhere/aliview/aliview Runs/000005_ProtImportSequence/extra/seq.fasta')
+    view._env = None
+    for display in ({'DISPLAY': ':1'}, {}):
+        item = worker.translateView(view, worker.PathResolver(str(chimera_project)), FakeOutputs(), display)
+        assert (item['kind'], item['reason'], item['detail']) == ('unsupported', 'program_missing', 'aliview')
+
+
+def test_a_set_of_the_web_is_shown_as_its_plugin_class(tmp_path):
+    """Viewers that check type(obj) == SetOfX get the plugin's own class, read from the Set's file."""
+    from pwem.objects import SetOfMicrographs, Micrograph
+    from app.backend.api.services.protocol_viewer_dynamic_form_worker import targetObject
+
+    copy = str(tmp_path / 'micrographs.sqlite')
+    native = SetOfMicrographs(filename=copy)
+    native.setSamplingRate(1.5)
+    for index in range(3):
+        native.append(Micrograph(location='mic%d.mrc' % index))
+    native.write()
+    native.close()
+
+    class WebSetOfMicrographs(SetOfMicrographs):
+        _postgresqlNativeSetClass = SetOfMicrographs
+
+        def writeFileCopy(self):
+            return copy
+
+    web = WebSetOfMicrographs()
+    web.setObjId(42)
+    web.setObjLabel('outputMicrographs')
+
+    class Protocol:
+        outputMicrographs = web
+
+    shown = targetObject(Protocol(), {'outputName': 'outputMicrographs', 'itemId': None})
+    assert type(shown) == SetOfMicrographs
+    assert (shown.getObjId(), shown.getObjLabel(), shown.getSize(), shown.getSamplingRate()) == (
+        42, 'outputMicrographs', 3, 1.5)
+

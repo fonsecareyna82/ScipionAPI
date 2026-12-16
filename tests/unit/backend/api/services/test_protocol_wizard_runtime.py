@@ -238,3 +238,36 @@ def test_set_values_are_sent_as_the_web_form_stores_them():
     assert runtime.jsonValue(np.int64(3)) == 3
     assert runtime.jsonValue(Value("abc")) == "abc"
     assert runtime.jsonValue(float("nan")) is None
+
+
+class LabelledProtocol(FakeProtocol):
+    LABELS = {"chain_name": "Chain of interest:", "resPosition": "Residues of interest"}
+
+    def getParam(self, name):
+        if name not in self.LABELS:
+            return None
+        return type("Param", (), {"label": Value(self.LABELS[name])})()
+
+
+def test_a_wizard_that_needs_an_empty_field_says_which_to_fill_first():
+    import json
+
+    class Residues:
+        _inputs = {(LabelledProtocol, "resPosition"): ["chain_name"]}
+
+        def show(self, form):
+            json.loads(form.protocol.chain_name.get())
+
+    class AddRoi:
+        def show(self, form):
+            protocol = form.protocol
+            chain, residues = json.loads(protocol.chain_name.get()), json.loads(protocol.resPosition.get())
+
+    reply = run(Residues, LabelledProtocol(chain_name=""), paramName="resPosition")
+    assert reply == {"status": "failed", "messages": [],
+                     "error": "Fill in 'Chain of interest' first: this wizard needs it."}
+    reply = run(AddRoi, LabelledProtocol(chain_name=None, resPosition=None), paramName="addROI")
+    assert reply["error"] == "Fill in 'Chain of interest' and 'Residues of interest' first: this wizard needs them."
+    # Its fields filled, a failure of its own keeps its message
+    reply = run(Residues, LabelledProtocol(chain_name="{bad"), paramName="resPosition")
+    assert reply["status"] == "failed" and "Fill in" not in reply["error"]
