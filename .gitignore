@@ -55,3 +55,6 @@ env/
 .idea/
 .vscode/
 
+
+# Plugin catalog downloaded when building a release
+/cache/
