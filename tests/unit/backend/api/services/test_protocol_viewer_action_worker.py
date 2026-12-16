@@ -300,6 +300,23 @@ def test_chimerax_opens_on_the_server_screen_when_it_has_one(chimera_project, mo
     assert kwargs['env']['DISPLAY'] == ':1' and kwargs['start_new_session'] is True
 
 
+def test_programs_opened_on_the_screen_show_their_windows(chimera_project, monkeypatch):
+    import shutil
+    import subprocess
+    monkeypatch.setattr(shutil, 'which', lambda program, path=None: program)
+    for name, value in (('QT_QPA_PLATFORM', 'offscreen'), ('MPLBACKEND', 'Agg'), ('SCIPION_VIEWER_FORM_CHILD', '1')):
+        monkeypatch.setenv(name, value)
+    launched = []
+    monkeypatch.setattr(subprocess, 'Popen', lambda command, **kwargs: launched.append(kwargs['env']))
+    view = chimera_view('/opt/pymol/bin/pymol Runs/000219_ProtImportPdb/extra/5ni1.cif')
+    view._env = None
+    worker.translateView(view, worker.PathResolver(str(chimera_project)), FakeOutputs(),
+                         {'DISPLAY': ':1'})
+    env = launched[0]
+    assert env['DISPLAY'] == ':1'
+    assert not {'QT_QPA_PLATFORM', 'MPLBACKEND', 'SCIPION_VIEWER_FORM_CHILD'} & set(env)
+
+
 def test_programs_without_volumes_are_launched_or_reported(chimera_project, monkeypatch):
     import shutil
     import subprocess
@@ -378,3 +395,65 @@ def test_a_viewer_that_reads_a_sets_file_gets_the_real_file(project, fields, mon
     worker.runViewerAction(FakeContext(FakeViewer({'plot': plot}), project), 'plot', {})
     assert opened == [str(particles.folder / 'copy.sqlite')]
     assert particles.written == 1
+
+
+def test_a_command_given_as_a_list_is_launched_as_its_line(chimera_project, monkeypatch):
+    """PyMol's view gives its command as a list: it opens as ChimeraX's string ones do."""
+    import shutil
+    import subprocess
+    from pyworkflow.viewer import CommandView
+    launched = []
+    monkeypatch.setattr(shutil, 'which', lambda program, path=None: program)
+    monkeypatch.setattr(subprocess, 'Popen', lambda command, **kwargs: launched.append(command))
+
+    class PyMolView(CommandView):
+        pass
+
+    view = PyMolView(['/envs/openbabel/bin/pymol', str(chimera_project / 'Runs/000115_CL2D/extra/model.pdb')])
+    resolver = worker.PathResolver(str(chimera_project))
+    assert worker.translateView(view, resolver, FakeOutputs(), {'DISPLAY': ':1'})['kind'] == 'desktop'
+    assert launched[0].startswith('/envs/openbabel/bin/pymol ')
+    reported = worker.translateView(PyMolView(['/envs/openbabel/bin/pymol', 'Runs/000115_CL2D/extra/model.pdb']),
+                                    resolver, FakeOutputs())
+    assert (reported['reason'], reported['detail']) == ('desktop_command', '1 atomic model file(s)')
+
+
+def test_worker_requests_may_name_an_output_and_keep_programs_off_this_screen():
+    request = {'projectId': 7, 'protocolId': 219, 'protocolDbId': 9253,
+               'viewerId': 'pwchem.viewers.viewers_data.AtomStructViewer',
+               'action': 'displaySoftware', 'values': {}}
+    assert worker._valid_request(dict(request, target={'outputName': 'outputPdb', 'itemId': None}, desktop=False))
+    assert worker._valid_request(dict(request, target={'outputName': 'outputAtomStructs', 'itemId': 4}))
+    for change in ({'target': {'outputName': 'not a name'}}, {'target': {'outputName': 'out', 'itemId': '4'}},
+                   {'target': {'outputName': 'out', 'other': 1}}, {'desktop': 'no'}):
+        assert not worker._valid_request(dict(request, **change))
+
+
+def test_the_output_a_viewer_of_objects_shows():
+    from app.backend.api.services.protocol_viewer_dynamic_form_worker import targetObject
+
+    class Item:
+        def __init__(self, objId):
+            self.objId = objId
+
+        def getObjId(self):
+            return self.objId
+
+        def clone(self):
+            return Item(self.objId)
+
+    class Models(list):
+        def iterItems(self):
+            return iter(self)
+
+    class Protocol:
+        outputAtomStructs = Models([Item(4), Item(7)])
+        outputPdb = Item(1)
+
+    assert targetObject(Protocol(), {'outputName': 'outputAtomStructs', 'itemId': 7}).getObjId() == 7
+    assert targetObject(Protocol(), {'outputName': 'outputAtomStructs', 'itemId': None}) is Protocol.outputAtomStructs
+    # A single object is the one shown, whatever item the page names
+    assert targetObject(Protocol(), {'outputName': 'outputPdb', 'itemId': 1}) is Protocol.outputPdb
+    for target in ({'outputName': 'outputAtomStructs', 'itemId': 9}, {'outputName': 'missing', 'itemId': None}):
+        with pytest.raises(ValueError):
+            targetObject(Protocol(), target)

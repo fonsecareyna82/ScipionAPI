@@ -5679,3 +5679,36 @@ def test_RelaunchingASubworkflowWithoutAQueueKeepsTheStoredQueue(projectServiceM
 
     assert result == {"protocolId": "25", "persisted": False}
     assert protocol.queueParams == ["debug", {"GPU_COUNT": "1"}]
+
+
+class _FakeAtomStruct:
+    def __init__(self, objId, fileName):
+        self._objId = objId
+        self._fileName = fileName
+
+    def getObjId(self):
+        return self._objId
+
+    def getFileName(self):
+        return self._fileName
+
+
+class _FakeSetOfAtomStructs:
+    def __init__(self, items):
+        self._items = items
+
+    def __iter__(self):
+        return iter(self._items)
+
+    def getItem(self, *args):
+        return None
+
+
+def test_ExternalViewersOpenTheAtomicModelChosenInItsViewer(service):
+    """The atomic model viewer sends the Scipion id of the model it shows, or none for a single model."""
+    single = _FakeAtomStruct(1, "model.pdb")
+    assert service._resolveExternalViewerTargetObject(outputObj=single, objectId=None, objectKind="atomstruct") is single
+
+    first, second = _FakeAtomStruct(4, "a.cif"), _FakeAtomStruct(7, "b.cif")
+    models = _FakeSetOfAtomStructs([first, second])
+    assert service._resolveExternalViewerTargetObject(outputObj=models, objectId="7", objectKind="atomstruct") is second

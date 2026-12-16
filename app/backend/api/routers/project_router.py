@@ -2479,8 +2479,29 @@ def listPersistedProtocolViewers(
         raise HTTPException(status_code=code, detail=str(exc)) from exc
 
 
+class ProtocolViewerTarget(BaseModel):
+    """An output of the protocol (or one item of it, by its Scipion id): what a viewer of objects shows."""
+    outputName: StrictStr = Field(..., min_length=1, max_length=128)
+    itemId: Optional[Union[StrictInt, StrictStr]] = None
+
+    class Config:
+        extra = "forbid"
+
+    def toWorker(self) -> Dict[str, Any]:
+        itemId = self.itemId
+        if isinstance(itemId, str):
+            if not itemId.strip():
+                itemId = None
+            elif itemId.strip().isdigit():
+                itemId = int(itemId.strip())
+            else:
+                raise HTTPException(status_code=422, detail="invalid_identity")
+        return {"outputName": self.outputName, "itemId": itemId}
+
+
 class ProtocolViewerRuntimePreviewRequest(BaseModel):
     viewerId: StrictStr = Field(..., min_length=1, max_length=255)
+    target: Optional[ProtocolViewerTarget] = None
 
     class Config:
         extra = "forbid"
@@ -2511,6 +2532,7 @@ def inspectProtocolViewerRuntimeForm(
             mapper=mapper, current_user=currentUser, project_id=projectId,
             protocol_id=protocolId, viewer_id=payload.viewerId,
             snapshot=snapshot,
+            target=payload.target.toWorker() if payload.target else None,
         )
     except ProtocolViewerRuntimePreviewHttpError as exc:
         status_code = {
@@ -2537,6 +2559,9 @@ class ProtocolViewerActionRequest(BaseModel):
     action: StrictStr = Field(..., min_length=1, max_length=128)
     values: Dict[str, Union[StrictBool, StrictInt, StrictFloat, StrictStr, None]] = Field(
         default_factory=dict)
+    target: Optional[ProtocolViewerTarget] = None
+    # The browser is on another computer: the programs open in a window of the web
+    inBrowser: StrictBool = False
 
     class Config:
         extra = "forbid"
@@ -2578,6 +2603,8 @@ def runProtocolViewerActionRoute(
             protocol_id=protocolId, viewer_id=payload.viewerId,
             action=payload.action, values=payload.values,
             snapshot=getScipionViewerResolutionSnapshot(),
+            target=payload.target.toWorker() if payload.target else None,
+            desktop=not payload.inBrowser,
         )
     except ProtocolViewerActionError as exc:
         raise HTTPException(

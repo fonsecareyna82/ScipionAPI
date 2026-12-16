@@ -12,7 +12,7 @@ import re
 from typing import Any, Mapping, Optional
 
 from app.backend.api.services.protocol_viewer_dynamic_form_service import (
-    DynamicProtocolViewerFormError, _run_worker,
+    DynamicProtocolViewerFormError, _run_worker, viewerRequestFor,
 )
 from app.backend.api.services.protocol_viewer_settings_service import viewerEvaluationEnabled
 from app.backend.api.services.protocol_viewer_file_token_service import (
@@ -24,6 +24,7 @@ from app.backend.api.services.protocol_viewer_persisted_resolution_service impor
 
 _WORKER_MODULE = 'app.backend.api.services.protocol_viewer_action_worker'
 _REPLY_MARKER = b'__SCIPION_VIEWER_ACTION_JSON__:'
+_REMOTE_WORKER_MODULE = 'app.backend.api.services.remote_viewer_action_worker'
 _MAX_REQUEST = 65536
 _MAX_REPLY = 24 * 1024 * 1024
 _DEFAULT_TIMEOUT = 120
@@ -236,9 +237,12 @@ def runProtocolViewerAction(
     *, mapper: Any, current_user: Mapping[str, Any], project_id: int,
     protocol_id: int, viewer_id: str, action: str, values: Mapping[str, Any],
     snapshot: Mapping[str, Any], timeout_seconds: Optional[int] = None,
-    worker_runner=None,
+    worker_runner=None, target: Optional[Mapping[str, Any]] = None, desktop: bool = True,
 ) -> dict:
-    """Authorize, then run the viewer handler for ``action`` in a child process."""
+    """Authorize, then run the viewer handler for ``action`` in a child process.
+
+    ``target`` names the output (or its item) a viewer of objects shows; without ``desktop`` the programs it
+    opens are not started on this computer's screen (the browser is on another one)."""
     if not viewerEvaluationEnabled():
         raise ProtocolViewerActionError('evaluation_disabled')
     if not (_int_id(project_id) and _int_id(protocol_id)
@@ -255,13 +259,14 @@ def runProtocolViewerAction(
     candidates = resolvePersistedProtocolViewerCandidates(
         mapper=mapper, project_id=project_id, protocol_id=protocol_id,
         snapshot=snapshot)
-    choices = [item for item in candidates['viewers']
-               if item.get('id') == viewer_id and item.get('viewerKind') == 'protocol-form']
-    if len(choices) != 1:
+    extra = viewerRequestFor(candidates, snapshot, viewer_id, target)
+    if extra is None:
         raise ProtocolViewerActionError('viewer_not_applicable')
     request = {'projectId': project_id, 'protocolId': protocol_id,
                'protocolDbId': candidates['protocolDbId'], 'viewerId': viewer_id,
-               'action': action, 'values': dict(values)}
+               'action': action, 'values': dict(values), **extra}
+    if not desktop:
+        request['desktop'] = False
     timeout = actionTimeoutSeconds() if timeout_seconds is None else timeout_seconds
     try:
         if worker_runner is None:
@@ -272,4 +277,36 @@ def runProtocolViewerAction(
             reply = worker_runner(request, timeout)
     except DynamicProtocolViewerFormError as exc:
         raise ProtocolViewerActionError(exc.code) from exc
-    return _validated_reply(reply, request)
+    result = _validated_reply(reply, request)
+    if not desktop and any(_opensProgram(item) for item in result['items']):
+        _showProgramsInBrowser(result, request, current_user)
+    return result
+
+
+def _opensProgram(item: Mapping[str, Any]) -> bool:
+    return item.get('kind') == 'unsupported' and item.get('reason') == 'desktop_command'
+
+
+def _showProgramsInBrowser(result: dict, request: dict, current_user: Mapping[str, Any]) -> None:
+    """The programs the action opens (e.g. PyMol, ChimeraX) run on this server, on a display of their own that a
+    window of the web shows: the action runs again there, now with that display as its screen."""
+    import json
+    import sys
+    from pathlib import Path
+    from app.backend.api.services import remote_display_service as displays
+
+    apiRoot = str(Path(__file__).resolve().parents[4])
+    pythonPath = os.pathsep.join(filter(None, [apiRoot, os.environ.get('PYTHONPATH')]))
+    workerRequest = {key: value for key, value in request.items() if key != 'desktop'}
+    try:
+        session = displays.startSession(
+            userId=int(current_user['id']), projectId=int(request['projectId']),
+            title='%s (#%s)' % (request['action'], request['protocolId']),
+            command=[sys.executable, '-m', _REMOTE_WORKER_MODULE, json.dumps(workerRequest)],
+            cwd=apiRoot, env={'PYTHONPATH': pythonPath})
+    except displays.RemoteDisplayError as exc:
+        result['messages'].append({'level': 'warning', 'title': 'The program could not be opened',
+                                   'text': _text(str(exc))})
+        return
+    result['items'] = [item for item in result['items'] if not _opensProgram(item)]
+    result['display'] = displays.publicView(session)

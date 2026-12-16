@@ -386,10 +386,35 @@ def _run_worker(request: dict, timeout_seconds: int, *,
     return value
 
 
+def objectViewerRegistered(snapshot: Mapping[str, Any], viewer_id: str) -> bool:
+    """A form viewer (ProtocolViewer) is installed under ``viewer_id``: one of objects is checked against the
+    object itself by the worker, which has it."""
+    from pyworkflow.viewer import ProtocolViewer
+    from app.backend.api.services.protocol_viewer_inventory_service import _class_identity
+    registry = snapshot.get('viewers') if isinstance(snapshot, Mapping) else None
+    return any(isinstance(cls, type) and issubclass(cls, ProtocolViewer) and _class_identity(cls) == viewer_id
+               for cls in (registry or {}).values())
+
+
+def viewerRequestFor(candidates: Mapping[str, Any], snapshot: Mapping[str, Any], viewer_id: str,
+                     target: Optional[Mapping[str, Any]]) -> Optional[dict]:
+    """The target part of a worker request, or None when the viewer does not apply: a protocol viewer must be one
+    of the protocol's; a viewer of one of its outputs (``target``) must be an installed form viewer."""
+    from app.backend.api.services.protocol_viewer_dynamic_form_worker import validTarget
+    if target is not None:
+        if not validTarget(target) or not objectViewerRegistered(snapshot, viewer_id):
+            return None
+        return {'target': dict(target)}
+    choices = [item for item in candidates['viewers']
+               if item.get('id') == viewer_id and item.get('viewerKind') == 'protocol-form']
+    return {} if len(choices) == 1 else None
+
+
 def evaluateProtocolViewerDynamicForm(
     *, mapper: Any, current_user: Mapping[str, Any], project_id: int,
     protocol_id: int, viewer_id: str, snapshot: Mapping[str, Any],
     timeout_seconds: Optional[int] = None, worker_runner=None,
+    target: Optional[Mapping[str, Any]] = None,
 ) -> dict:
     """Opt-in trusted-plugin preview; authorization BEFORE starting a subprocess.
 
@@ -412,11 +437,10 @@ def evaluateProtocolViewerDynamicForm(
     candidates = resolvePersistedProtocolViewerCandidates(
         mapper=mapper, project_id=project_id, protocol_id=protocol_id,
         snapshot=snapshot)
-    choices = [item for item in candidates['viewers']
-               if item.get('id') == viewer_id and item.get('viewerKind') == 'protocol-form']
-    if len(choices) != 1:
+    extra = viewerRequestFor(candidates, snapshot, viewer_id, target)
+    if extra is None:
         raise DynamicProtocolViewerFormError('viewer_not_applicable')
     request = {'projectId': project_id, 'protocolId': protocol_id,
-               'viewerId': viewer_id, 'protocolDbId': candidates['protocolDbId']}
+               'viewerId': viewer_id, 'protocolDbId': candidates['protocolDbId'], **extra}
     runner = _run_worker if worker_runner is None else worker_runner
     return _validated_reply(runner(request, timeout_seconds), request)

@@ -144,3 +144,59 @@ def test_timeout_setting_is_bounded(monkeypatch):
     for raw, expected in (('', 120), ('x', 120), ('1', 5), ('99999', 1800), ('600', 600)):
         monkeypatch.setenv('SCIPION_PROTOCOL_VIEWER_ACTION_TIMEOUT', raw)
         assert service.actionTimeoutSeconds() == expected
+
+
+from pyworkflow.viewer import ProtocolViewer as _ProtocolViewer
+
+
+class AtomStructFormViewer(_ProtocolViewer):
+    """Stands for an installed viewer with a form whose target is an object, not a protocol."""
+    _targets = []
+
+
+def _objectViewerSnapshot():
+    from app.backend.api.services.protocol_viewer_inventory_service import _class_identity
+    return {'viewers': {'AtomStructFormViewer': AtomStructFormViewer}}, _class_identity(AtomStructFormViewer)
+
+
+def test_a_viewer_of_an_output_runs_on_that_output():
+    snapshot, viewerId = _objectViewerSnapshot()
+    target = {'outputName': 'outputAtomStructs', 'itemId': 4}
+    worker_reply = reply(viewerId=viewerId, action='displaySoftware')
+    result, calls = run(worker_reply=worker_reply, snapshot=snapshot, viewer_id=viewerId,
+                        action='displaySoftware', values={'displaySoftware': 0}, target=target)
+    assert calls[0][0]['target'] == target
+    assert 'desktop' not in calls[0][0]
+    assert result['items'] == []
+
+
+def test_a_viewer_of_an_output_must_be_an_installed_form_viewer():
+    snapshot, _ = _objectViewerSnapshot()
+    target = {'outputName': 'outputAtomStructs', 'itemId': None}
+    assert code_of(snapshot=snapshot, viewer_id='pwem.viewers.NotInstalled', target=target) == 'viewer_not_applicable'
+    assert code_of(snapshot=snapshot, viewer_id=VIEWER, target={'outputName': 'bad name'}) == 'viewer_not_applicable'
+
+
+def test_programs_open_in_a_browser_window_when_the_browser_is_elsewhere(monkeypatch):
+    from app.backend.api.services import remote_display_service as displays
+    started = []
+    monkeypatch.setattr(displays, 'startSession', lambda **kwargs: started.append(kwargs) or {
+        'id': 'abc', 'title': kwargs['title'], 'projectId': 7, 'createdAt': 1.0, 'password': 'secret'})
+    program = {'kind': 'unsupported', 'viewClass': 'PyMolView', 'reason': 'desktop_command', 'detail': ''}
+    plot = {'kind': 'unsupported', 'viewClass': 'Other', 'reason': 'unknown_view', 'detail': ''}
+    result, calls = run(worker_reply=reply(items=[program, plot]), desktop=False)
+
+    assert calls[0][0]['desktop'] is False
+    command = started[0]['command']
+    assert command[1:3] == ['-m', 'app.backend.api.services.remote_viewer_action_worker']
+    # The action runs again on that display, as authorized: the same request, its screen given there
+    import json
+    assert 'desktop' not in json.loads(command[3]) and json.loads(command[3])['action'] == 'showConvergence'
+    assert result['display']['id'] == 'abc'
+    assert [item['viewClass'] for item in result['items']] == ['Other']
+
+
+def test_a_browser_on_this_computer_gets_no_window():
+    program = {'kind': 'unsupported', 'viewClass': 'PyMolView', 'reason': 'desktop_command', 'detail': ''}
+    result, calls = run(worker_reply=reply(items=[program]))
+    assert 'display' not in result and 'desktop' not in calls[0][0]

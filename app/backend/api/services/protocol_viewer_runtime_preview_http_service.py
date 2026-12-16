@@ -47,6 +47,7 @@ def requestProtocolViewerRuntimePreview(
     *, mapper: Any, current_user: Any, project_id: int,
     protocol_id: int, viewer_id: str, snapshot: Mapping[str, Any],
     evaluator: Optional[Callable[..., dict]] = None,
+    target: Optional[Mapping[str, Any]] = None,
 ) -> dict:
     """Gate trusted runtime evaluation; always return a non-executable preview.
 
@@ -75,6 +76,7 @@ def requestProtocolViewerRuntimePreview(
         protocol_id=protocol_id,
         viewer_id=viewer_id,
         snapshot=snapshot,
+        **({'target': target} if target is not None else {}),
     )
     # The child-service validates its own wire schema. Fail closed again at the
     # HTTP boundary; do not accept caller-injected web execution permissions.

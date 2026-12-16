@@ -20588,7 +20588,7 @@ class ProjectService:
         label = str(label).replace("Viewer", "").strip() or className
         available, reason = self._getExternalViewerAvailability(viewerClass)
 
-        return {
+        descriptor = {
             "id": self._normalizeExternalViewerId(viewerClass),
             "label": label,
             "className": className,
@@ -20596,6 +20596,12 @@ class ProjectService:
             "available": available,
             "reason": reason,
         }
+        # A viewer with a form (e.g. one choosing PyMol or ChimeraX) is shown as a form of the web
+        from pyworkflow.viewer import ProtocolViewer
+        if isinstance(viewerClass, type) and issubclass(viewerClass, ProtocolViewer):
+            from app.backend.api.services.protocol_viewer_inventory_service import _class_identity
+            descriptor["formViewerId"] = _class_identity(viewerClass)
+        return descriptor
 
     def _unwrapScipionObject(self, obj: Any) -> Any:
         if obj is None:

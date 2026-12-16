@@ -25,7 +25,7 @@ from app.backend.api.services.protocol_viewer_settings_service import (
     viewerEvaluationEnabled, workerDesktopDisplay,
 )
 from app.backend.api.services.protocol_viewer_dynamic_form_worker import (
-    _CONTROL_TYPES, loadRuntimeViewer, serializeRuntimeViewerDefinition,
+    _CONTROL_TYPES, loadRuntimeViewer, serializeRuntimeViewerDefinition, validTarget,
 )
 
 REPLY_MARKER = b'__SCIPION_VIEWER_ACTION_JSON__:'
@@ -590,6 +590,10 @@ def _program_name(view):
     return 'ChimeraX' if 'chimera' in name.lower() else name[:64]
 
 
+# Set only for the viewer worker itself (see _worker_environment)
+WORKER_ONLY_VARIABLES = ('QT_QPA_PLATFORM', 'MPLBACKEND', 'SCIPION_VIEWER_FORM_CHILD')
+
+
 def launchOnDesktop(view, resolver, display):
     """Run an external-program View on the server's screen, detached."""
     import shlex
@@ -606,6 +610,9 @@ def launchOnDesktop(view, resolver, display):
     # Never claim a program opened when it is not installed.
     if shutil.which(program, path=env.get('PATH')) is None:
         return False
+    # The worker hides its own windows (offscreen Qt, Agg); the program must show its own
+    for name in WORKER_ONLY_VARIABLES:
+        env.pop(name, None)
     env.update(display)
     try:
         subprocess.Popen(command, shell=True, env=env, cwd=getattr(view, '_cwd', None) or resolver.root,
@@ -619,6 +626,10 @@ def launchOnDesktop(view, resolver, display):
 def _translate_command(view, resolver, display=None):
     """An external program (e.g. ChimeraX) opens on the server's screen when it
     has one; its volumes can also be shown in the web volume viewer."""
+    import shlex
+    # Some views give their command as a list (e.g. PyMol's): read it as the line a shell runs
+    if isinstance(getattr(view, '_cmd', None), (list, tuple)):
+        view._cmd = shlex.join(str(part) for part in view._cmd)
     # A program reads the files on its command line: Sets' real files there
     if isinstance(getattr(view, '_cmd', None), str):
         view._cmd = resolveReferencesIn(view._cmd)
@@ -715,7 +726,7 @@ def _flatten(views):
     return flat
 
 
-def runViewerAction(context, action, values, project_id=None):
+def runViewerAction(context, action, values, project_id=None, desktop=True):
     viewer = context.viewer
     try:
         visualize = viewer._getVisualizeDict()
@@ -727,10 +738,10 @@ def runViewerAction(context, action, values, project_id=None):
 
     # Sets asked for their files get references: no copy unless one is read
     with setFileReferences(lambda runtimeSet: runtimeSet.writeFileCopy()):
-        return _runAction(context, viewer, visualize, action, project_id)
+        return _runAction(context, viewer, visualize, action, project_id, desktop)
 
 
-def _runAction(context, viewer, visualize, action, project_id):
+def _runAction(context, viewer, visualize, action, project_id, desktop=True):
     collector = ViewCollector()
     _install_message_hooks(viewer, collector)
     errors = viewer.validate()
@@ -751,7 +762,8 @@ def _runAction(context, viewer, visualize, action, project_id):
 
     resolver = PathResolver(context.project.getPath())
     outputs = OutputIndex(context.project, context.protocol, project_id)
-    display = workerDesktopDisplay()
+    # A browser on another computer shows the programs in a window of its own, not on this screen
+    display = workerDesktopDisplay() if desktop else {}
     items = []
     for view in collector.views[:MAX_ITEMS]:
         try:
@@ -773,7 +785,7 @@ def _run(request):
     try:
         with loadRuntimeViewer(request) as context:
             result = runViewerAction(context, request['action'], request['values'],
-                                     request['projectId'])
+                                     request['projectId'], desktop=request.get('desktop', True))
     except ViewerActionError as exc:
         return {'ok': False, 'error': exc.code, 'messages': exc.messages, **identity}
     return {'ok': True, 'status': 'viewer-action', **identity, **result}
@@ -782,8 +794,10 @@ def _run(request):
 def _valid_request(request):
     return (
         isinstance(request, dict)
-        and set(request) == {'projectId', 'protocolId', 'protocolDbId',
-                             'viewerId', 'action', 'values'}
+        and set(request) - {'target', 'desktop'} == {'projectId', 'protocolId', 'protocolDbId',
+                                                     'viewerId', 'action', 'values'}
+        and ('target' not in request or validTarget(request['target']))
+        and type(request.get('desktop', True)) is bool
         and all(type(request[k]) is int and request[k] > 0
                 for k in ('projectId', 'protocolId', 'protocolDbId'))
         and type(request['viewerId']) is str and len(request['viewerId']) <= 255

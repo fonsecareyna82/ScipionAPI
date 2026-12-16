@@ -474,6 +474,33 @@ def loadRuntimeProtocol(request: dict):
             pass
 
 
+def validTarget(target) -> bool:
+    """An output of the protocol, or one item of it: what a viewer of objects (not of protocols) shows."""
+    return (isinstance(target, dict) and set(target) <= {'outputName', 'itemId'}
+            and type(target.get('outputName')) is str and target['outputName'].isidentifier()
+            and len(target['outputName']) <= 128
+            and (target.get('itemId') is None
+                 or (type(target['itemId']) is int and target['itemId'] > 0)))
+
+
+def targetObject(protocol, target):
+    """The output (or its item) a viewer of objects is asked to show."""
+    output = getattr(protocol, target['outputName'], None)
+    getter = getattr(output, 'get', None)
+    if output is not None and not hasattr(output, 'getObjId') and callable(getter):
+        output = getter()
+    if output is None:
+        raise ValueError('target_not_found')
+    item_id = target.get('itemId')
+    # A single object (not a set) is the one shown, whatever item the page names
+    if item_id is None or not callable(getattr(output, 'iterItems', None)):
+        return output
+    for item in output:
+        if item.getObjId() == item_id:
+            return item.clone() if callable(getattr(item, 'clone', None)) else item
+    raise ValueError('target_not_found')
+
+
 @contextmanager
 def loadRuntimeViewer(request: dict):
     """Load the project, the protocol and the requested viewer with its form.
@@ -502,7 +529,10 @@ def loadRuntimeViewer(request: dict):
         if len(set(matches)) != 1:
             raise ValueError('viewer_not_registered')
         viewer_cls = matches[0]
-        if not any(isinstance(t, type) and isinstance(protocol, t)
+        # A viewer of objects (e.g. of an atomic structure) shows one output instead of the protocol
+        target = request.get('target')
+        viewed = protocol if target is None else targetObject(protocol, target)
+        if not any(isinstance(t, type) and isinstance(viewed, t)
                    for t in getattr(viewer_cls, '_targets', ())):
             raise ValueError('viewer_target_mismatch')
         # Trusted installed plugin code runs ONLY in this short-lived child.
@@ -513,7 +543,7 @@ def loadRuntimeViewer(request: dict):
         # Observe the original hidden keyword before Scipion's FormElement
         # silently drops it.  No plugin code is run in the API parent.
         with captureViewerHiddenDeclarations() as hidden_declarations:
-            viewer.setProtocol(protocol)  # calls dynamic _defineParams
+            viewer.setProtocol(viewed)  # calls dynamic _defineParams
         yield RuntimeViewerContext(viewer, project, protocol, baseline,
                                    hidden_declarations)
 
@@ -577,9 +607,9 @@ def main() -> int:
         return 2
     try:
         request = json.loads(raw)
-        if not isinstance(request, dict) or set(request) != {
+        if not isinstance(request, dict) or set(request) - {'target'} != {
             'projectId', 'protocolId', 'protocolDbId', 'viewerId'
-        }:
+        } or ('target' in request and not validTarget(request['target'])):
             return 2
         if (any(type(request[k]) is not int or request[k] <= 0 for k in
                 ('projectId', 'protocolId', 'protocolDbId'))

@@ -287,3 +287,24 @@ def test_form_timeout_is_configurable_and_bounded(monkeypatch):
     for raw, expected in (('', 60), ('x', 60), ('0', 1), ('90', 90), ('9999', 300)):
         monkeypatch.setenv('SCIPION_PROTOCOL_VIEWER_FORM_TIMEOUT', raw)
         assert lib().formTimeoutSeconds() == expected
+
+
+def test_a_viewer_of_an_output_gets_that_output_in_its_worker_request(monkeypatch):
+    requests = []
+    def runner(request, timeout):
+        requests.append(request)
+        return preview_runner(request, timeout)
+    target = {'outputName': 'outputAtomStructs', 'itemId': 2}
+    call(monkeypatch, override={'target': target}, runner=runner)
+    assert requests[0]['target'] == target
+
+
+def test_a_viewer_of_an_output_must_be_a_form_viewer_and_name_a_real_output(monkeypatch):
+    mapper, snap, _, plain_id = context()
+    for override in ({'mapper': mapper, 'snapshot': snap, 'viewer_id': plain_id,
+                      'target': {'outputName': 'outputPdb'}},
+                     {'target': {'outputName': '../etc', 'itemId': 2}},
+                     {'target': {'outputName': 'outputPdb', 'itemId': -1}}):
+        with pytest.raises(lib().DynamicProtocolViewerFormError) as exc:
+            call(monkeypatch, override=override, runner=lambda *_: pytest.fail('worker ran'))
+        assert exc.value.code == 'viewer_not_applicable'
