@@ -53,7 +53,8 @@ class Mapper:
 
 def payload(**overrides):
     values = dict(viewerId='xmipp3.viewers.XmippMonoResViewer', values={'highest': 9.5},
-                  paramName='highest', wizardId='xmipp3.wizards.ColorScaleWizard', answers=[], preview=None)
+                  paramName='highest', wizardId='xmipp3.wizards.ColorScaleWizard', answers=[], preview=None,
+                  target=None)
     values.update(overrides)
     return SimpleNamespace(**values)
 
@@ -89,3 +90,25 @@ def test_only_viewers_of_the_protocol_run_wizards(candidates):
     with pytest.raises(HTTPException) as error:
         call(lambda *args: pytest.fail('ran'), values={'x': {'nested': 1}})
     assert error.value.status_code == 422
+
+
+def test_a_wizard_of_a_viewer_of_an_output_runs_on_that_output(candidates, monkeypatch):
+    import app.backend.api.services.protocol_viewer_dynamic_form_service as forms
+    monkeypatch.setattr(forms, 'objectViewerRegistered', lambda snapshot, viewerId: viewerId == 'pwchem.viewers.Mols')
+    requests = []
+
+    def runner(request, timeout):
+        requests.append(request)
+        return {'status': 'done', 'paramUpdates': {'displayMoleculeDock': 'lig1'}, 'messages': []}
+
+    call(runner, viewerId='pwchem.viewers.Mols', paramName='displayMoleculeDock',
+         wizardId='pwchem.wizards.SelectElementWizard',
+         target={'outputName': 'outputSmallMolecules', 'itemId': ''})
+    assert requests[0]['target'] == {'outputName': 'outputSmallMolecules', 'itemId': None}
+    from app.backend.api.services.protocol_viewer_wizard_worker import validRequest
+    assert validRequest(requests[0])
+    assert not validRequest(dict(requests[0], target={'outputName': 'no such name'}))
+    with pytest.raises(HTTPException) as error:
+        call(lambda *args: pytest.fail('ran'), viewerId='other.viewers.Viewer',
+             target={'outputName': 'outputSmallMolecules'})
+    assert error.value.status_code == 409

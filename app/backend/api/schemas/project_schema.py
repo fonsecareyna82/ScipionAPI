@@ -134,6 +134,8 @@ class ProtocolViewerWizardRunRequest(BaseModel):
     wizardId: str
     answers: List[Dict[str, Any]] = Field(default_factory=list)
     preview: Optional[Dict[str, Any]] = None
+    # The output (or one item of it) a viewer of objects shows, as for its actions
+    target: Optional[Dict[str, Any]] = None
 
 
 class ProtocolRelationCandidatesRequest(BaseModel):

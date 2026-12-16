@@ -176,6 +176,20 @@ def test_actions_other_than_form_field_names_are_rejected(monkeypatch):
     assert error.value.code == 'invalid_preview'
 
 
+def test_the_wizards_of_form_fields_reach_the_web(monkeypatch):
+    sections = [{'label': 'Docking view', 'fields': [], 'groups': [
+        {'label': 'Display docking poses', 'fields': [{'name': 'displayMoleculeDock', 'label': 'Molecule'}]}]}]
+    response = dict(preview(), sections=sections,
+                    wizards={'displayMoleculeDock': 'pwchem.wizards.SelectElementWizard'})
+    request, _ = call(monkeypatch, response=response)
+    result = svc().requestProtocolViewerRuntimePreview(**request)
+    assert result['wizards'] == {'displayMoleculeDock': 'pwchem.wizards.SelectElementWizard'}
+    for bad in ({'otherField': 'pwchem.wizards.SelectElementWizard'}, {'displayMoleculeDock': 'rm -rf /'}):
+        request, _ = call(monkeypatch, response=dict(response, wizards=bad))
+        with pytest.raises(svc().ProtocolViewerRuntimePreviewHttpError):
+            svc().requestProtocolViewerRuntimePreview(**request)
+
+
 def test_route_uses_post_and_schema_not_get_or_free_form_path():
     source = _REPO_ROOT.joinpath('app/backend/api/routers/project_router.py').read_text()
     assert '@router.post(\n    "/{projectId}/protocols/{protocolId}/viewers/runtime-preview",' in source

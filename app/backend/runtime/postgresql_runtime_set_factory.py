@@ -127,6 +127,17 @@ def _resolvePersistedSetPropertyPath(
     ) is not None:
         return aliasPath
 
+    # A plugin's own Set attribute named without the underscore (e.g.
+    # "proteinFile" of the small molecules): it is stored under its name.
+    if isinstance(
+            _getExistingSetAttribute(
+                runtimeSet=runtimeSet,
+                path=path,
+            ),
+            ScipionObject,
+    ):
+        return path
+
     return None
 
 

@@ -79,10 +79,24 @@ def runProtocolWizard(*, mapper: Any, currentUser: Mapping[str, Any], projectId:
 VIEWER_WORKER_MODULE = 'app.backend.api.services.protocol_viewer_wizard_worker'
 
 
+def viewerTarget(target):
+    """The output (or its item) the viewer shows, as the worker takes it; None for a viewer of the protocol."""
+    if target is None:
+        return None
+    if not isinstance(target, dict) or not set(target) <= {'outputName', 'itemId'}:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail='Invalid viewer wizard request')
+    itemId = target.get('itemId')
+    if type(itemId) is str:
+        itemId = int(itemId.strip()) if itemId.strip().isdigit() else (None if not itemId.strip() else itemId)
+    return {'outputName': target.get('outputName'), 'itemId': itemId}
+
+
 def runProtocolViewerWizard(*, mapper: Any, currentUser: Mapping[str, Any], projectId: int,
                             protocolId: int, payload, snapshot, workerRunner=None) -> Dict[str, Any]:
     """Run a wizard of a viewer's form (e.g. a color scale), as the desktop viewer form does."""
     from app.backend.api.services.protocol_viewer_action_service import _VIEWER_ID, _valid_values
+    from app.backend.api.services.protocol_viewer_dynamic_form_service import viewerRequestFor
     from app.backend.api.services.protocol_viewer_persisted_resolution_service import (
         resolvePersistedProtocolViewerCandidates)
     from app.backend.api.services.protocol_viewer_wizard_worker import (
@@ -100,16 +114,18 @@ def runProtocolViewerWizard(*, mapper: Any, currentUser: Mapping[str, Any], proj
     if not _VIEWER_ID.fullmatch(viewerId) or not _valid_values(values):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail='Invalid viewer wizard request')
+    target = viewerTarget(getattr(payload, 'target', None))
     candidates = resolvePersistedProtocolViewerCandidates(
         mapper=mapper, project_id=projectId, protocol_id=protocolId, snapshot=snapshot)
-    if not any(item.get('id') == viewerId and item.get('viewerKind') == 'protocol-form'
-               for item in candidates['viewers']):
+    # The same check as the viewer's actions: a viewer of the protocol, or one of an output of it
+    extra = viewerRequestFor(candidates, snapshot, viewerId, target)
+    if extra is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='Viewer not applicable')
     request = {
         'projectId': int(projectId), 'protocolId': int(protocolId),
         'protocolDbId': candidates['protocolDbId'], 'viewerId': viewerId, 'values': values,
         'paramName': str(payload.paramName or '').strip(), 'wizardId': str(payload.wizardId or '').strip(),
-        'answers': list(payload.answers or []), 'preview': payload.preview,
+        'answers': list(payload.answers or []), 'preview': payload.preview, **extra,
     }
     if not validViewerRequest(request):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

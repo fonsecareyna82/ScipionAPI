@@ -573,6 +573,12 @@ def loadRuntimeViewer(request: dict):
         if not any(isinstance(t, type) and isinstance(viewed, t)
                    for t in getattr(viewer_cls, '_targets', ())):
             raise ValueError('viewer_target_mismatch')
+        if target is not None and target.get('itemId') is None:
+            shown = getattr(protocol, target['outputName'], None)
+            if shown is not viewed and hasattr(shown, 'getObjId'):
+                # Viewers also look for it among the protocol's outputs (e.g. to list
+                # the sets to show), by its plugin class as for the shown Set
+                setattr(protocol, target['outputName'], viewed)
         # Trusted installed plugin code runs ONLY in this short-lived child.
         viewer = viewer_cls(project=project, protocol=protocol)
         # Capture BEFORE setProtocol: the Form already contains Scipion's

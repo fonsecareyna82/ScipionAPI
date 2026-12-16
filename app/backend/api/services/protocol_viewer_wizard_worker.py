@@ -11,6 +11,7 @@ import json
 import os
 import sys
 
+from app.backend.api.services.protocol_viewer_dynamic_form_worker import validTarget
 from app.backend.api.services.protocol_viewer_settings_service import viewerEvaluationEnabled
 from app.backend.api.services.protocol_wizard_runtime_worker import (
     MAX_ANSWERS, desktopWizards, wizardIdentity)
@@ -58,8 +59,9 @@ def _run(request):
 def validRequest(request) -> bool:
     return (
         isinstance(request, dict)
-        and set(request) == {'projectId', 'protocolId', 'protocolDbId', 'viewerId', 'values',
-                             'paramName', 'wizardId', 'answers', 'preview'}
+        and set(request) - {'target'} == {'projectId', 'protocolId', 'protocolDbId', 'viewerId', 'values',
+                                          'paramName', 'wizardId', 'answers', 'preview'}
+        and ('target' not in request or validTarget(request['target']))
         and all(type(request[key]) is int and request[key] > 0
                 for key in ('projectId', 'protocolId', 'protocolDbId'))
         and type(request['viewerId']) is str and 0 < len(request['viewerId']) <= 255

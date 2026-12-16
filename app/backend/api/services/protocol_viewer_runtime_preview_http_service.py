@@ -140,4 +140,17 @@ def requestProtocolViewerRuntimePreview(
                 or any(type(name) is not str or name not in names for name in actions)):
             raise ProtocolViewerRuntimePreviewHttpError('invalid_preview')
         result['actions'] = list(actions)
+    # The wizards of the form (the desktop's magic wand), for fields of this same form
+    wizards = preview.get('wizards')
+    if wizards is not None:
+        from app.backend.api.services.protocol_viewer_dynamic_form_service import (
+            DynamicProtocolViewerFormError, _validate_wizards,
+        )
+        visible = [(None, None, field) for section in preview['sections']
+                   for field in (section.get('fields', []) + [
+                       f for group in section.get('groups', []) for f in group.get('fields', [])])]
+        try:
+            result['wizards'] = _validate_wizards({'wizards': wizards}, visible, conditional_fields)
+        except DynamicProtocolViewerFormError as exc:
+            raise ProtocolViewerRuntimePreviewHttpError('invalid_preview') from exc
     return result

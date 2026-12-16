@@ -4155,3 +4155,23 @@ def test_RuntimeSetRefreshSurvivesAnotherThreadClosingIt(monkeypatch):
     runtimeSet.loadAllProperties()
 
     assert runtimeSet.getSize() == 1
+
+
+def test_a_plugin_set_attribute_named_without_underscore_is_restored():
+    """e.g. the protein file of a set of small molecules: stored as "proteinFile"."""
+    from pyworkflow.object import Boolean, Set as PlainSet, String
+    from app.backend.runtime.postgresql_runtime_set_factory import _resolvePersistedSetPropertyPath
+
+    class MoleculesSet(PlainSet):
+        def __init__(self, **kwargs):
+            PlainSet.__init__(self, **kwargs)
+            self.proteinFile = String()
+            self._docked = Boolean(False)
+
+    molecules = MoleculesSet()
+    assert _resolvePersistedSetPropertyPath(molecules, "proteinFile") == "proteinFile"
+    assert _resolvePersistedSetPropertyPath(molecules, "_docked") == "_docked"
+    assert _resolvePersistedSetPropertyPath(molecules, "streamState") == "_streamState"
+    # Bookkeeping keys and methods are not attributes to restore
+    assert _resolvePersistedSetPropertyPath(molecules, "className") is None
+    assert _resolvePersistedSetPropertyPath(molecules, "getSize") is None
