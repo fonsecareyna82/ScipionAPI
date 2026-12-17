@@ -4175,3 +4175,40 @@ def test_a_plugin_set_attribute_named_without_underscore_is_restored():
     # Bookkeeping keys and methods are not attributes to restore
     assert _resolvePersistedSetPropertyPath(molecules, "className") is None
     assert _resolvePersistedSetPropertyPath(molecules, "getSize") is None
+
+
+def test_RuntimeSetLoadHydratesPluginAttributesWithoutUnderscore():
+    """The protein file of a set of small molecules is stored as "proteinFile"."""
+    from pyworkflow.object import String
+
+    class MoleculesStub(PostgresqlRuntimeSetMixin, Set):
+        ITEM_TYPE = Object
+
+        def __init__(self):
+            super().__init__()
+            self.proteinFile = String()
+
+    class MapperStub:
+        properties = {"proteinFile": "/runs/1eg2.pdb"}
+
+        def count(self):
+            return 1
+
+        def maxId(self):
+            return 1
+
+        def getPropertyKeys(self):
+            return list(self.properties)
+
+        def getProperty(self, propertyName, defaultValue=None):
+            return self.properties.get(propertyName, defaultValue)
+
+        def close(self):
+            pass
+
+    molecules = MoleculesStub()
+    molecules._postgresqlRuntimeProperties = {"proteinFile": "/runs/1eg2.pdb"}
+    molecules._postgresqlMapperFactory = MapperStub
+    molecules._postgresqlWritable = False
+    molecules.load()
+    assert molecules.proteinFile.get() == "/runs/1eg2.pdb"

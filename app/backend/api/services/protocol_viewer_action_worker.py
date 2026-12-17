@@ -594,6 +594,119 @@ def _program_name(view):
 WORKER_ONLY_VARIABLES = ('QT_QPA_PLATFORM', 'MPLBACKEND', 'SCIPION_VIEWER_FORM_CHILD')
 
 
+PROGRAM_START_SECONDS = 2.0
+PROGRAM_LOG_CHARS = 1200
+
+
+@contextmanager
+def captureStartedPrograms(display):
+    """Programs a viewer starts by itself instead of returning a View (e.g. an interactive
+    diagram in a window of its own): they get this screen and a log, and are listed after
+    the action. Those it waits for (e.g. a conversion) only run as they did."""
+    import subprocess
+    import tempfile
+
+    started = []
+    original = subprocess.Popen
+    logDir = os.path.join(tempfile.gettempdir(), 'scipion-viewer-programs')
+
+    class StartedProgram(original):
+        def __init__(self, args, *more, **options):
+            self.viewerWaited = False
+            self.viewerLog = None
+            if not more:
+                env = dict(options.get('env') or os.environ)
+                # The worker hides its own windows (offscreen Qt, Agg); the program must show its own
+                for name in WORKER_ONLY_VARIABLES:
+                    env.pop(name, None)
+                env.update(display)
+                options['env'] = env
+                if options.get('stdin') is None:
+                    options['stdin'] = subprocess.DEVNULL
+                # Never on the worker's reply pipe, which a window left open would keep busy
+                if options.get('stdout') is None and options.get('stderr') is None:
+                    os.makedirs(logDir, exist_ok=True)
+                    handle, self.viewerLog = tempfile.mkstemp(prefix='program-', suffix='.log', dir=logDir)
+                    options['stdout'], options['stderr'] = handle, subprocess.STDOUT
+                # A window outlives this short-lived worker
+                options.setdefault('start_new_session', True)
+            try:
+                original.__init__(self, args, *more, **options)
+            finally:
+                if self.viewerLog:
+                    os.close(options['stdout'])
+            self.viewerCommand = args
+            started.append(self)
+
+        def wait(self, *args, **kwargs):
+            self.viewerWaited = True
+            return original.wait(self, *args, **kwargs)
+
+        def communicate(self, *args, **kwargs):
+            self.viewerWaited = True
+            return original.communicate(self, *args, **kwargs)
+
+    subprocess.Popen = StartedProgram
+    try:
+        yield started
+    finally:
+        subprocess.Popen = original
+
+
+def startedProgramName(command) -> str:
+    """The program a command line runs, e.g. drawInteractions.py of 'conda activate x && python drawInteractions.py p'."""
+    import shlex
+    if isinstance(command, (list, tuple)):
+        parts = [str(part) for part in command]
+    else:
+        try:
+            parts = shlex.split(str(command).split('&&')[-1])
+        except ValueError:
+            parts = str(command).split()
+    parts = [part for part in parts if '=' not in part.split('/')[0]]
+    if parts and os.path.basename(parts[0]).startswith('python') and len(parts) > 1:
+        parts = parts[1:]
+    return os.path.basename(parts[0])[:64] if parts else 'program'
+
+
+def _programLog(path) -> str:
+    try:
+        with open(path, 'rb') as handle:
+            handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, handle.tell() - PROGRAM_LOG_CHARS))
+            return handle.read().decode('utf-8', 'replace').strip()
+    except (OSError, TypeError):
+        return ''
+
+
+def describeStartedPrograms(started, collector, onScreen) -> list:
+    """Programs started and not waited for: open windows, or failures to start, told to the web."""
+    import signal
+    import time
+    pending = [program for program in started if not program.viewerWaited]
+    deadline = time.monotonic() + PROGRAM_START_SECONDS
+    while pending and time.monotonic() < deadline and any(program.poll() is None for program in pending):
+        time.sleep(0.1)
+    items = []
+    for program in pending:
+        name = startedProgramName(program.viewerCommand)
+        if program.poll() is None:
+            if onScreen:
+                items.append({'kind': 'desktop', 'viewClass': 'program', 'program': name})
+            else:
+                # No screen here: it opens again where the browser shows it
+                try:
+                    os.killpg(program.pid, signal.SIGTERM)
+                except OSError:
+                    pass
+                items.append(_unsupported(type('program', (), {})(), 'desktop_command'))
+        elif program.returncode != 0:
+            log = _programLog(program.viewerLog)
+            collector.addMessage('error', log or 'It ended with error %s.' % program.returncode,
+                                 title='%s could not be opened' % name)
+    return items
+
+
 def programInstalled(view) -> bool:
     """The external program of a View exists (a command that cannot be read counts as one)."""
     import shlex
@@ -768,7 +881,9 @@ def _runAction(context, viewer, visualize, action, project_id, desktop=True):
     if errors:
         raise ViewerActionError('validation_failed', errors)
 
-    with captureShownViews(collector):
+    # A browser on another computer shows the programs in a window of its own, not on this screen
+    display = workerDesktopDisplay() if desktop else {}
+    with captureShownViews(collector), captureStartedPrograms(display) as started:
         try:
             returned = visualize[action](action)
         except ViewerActionError:
@@ -782,9 +897,7 @@ def _runAction(context, viewer, visualize, action, project_id, desktop=True):
 
     resolver = PathResolver(context.project.getPath())
     outputs = OutputIndex(context.project, context.protocol, project_id)
-    # A browser on another computer shows the programs in a window of its own, not on this screen
-    display = workerDesktopDisplay() if desktop else {}
-    items = []
+    items = describeStartedPrograms(started, collector, bool(display))
     for view in collector.views[:MAX_ITEMS]:
         try:
             items.append(translateView(view, resolver, outputs, display))

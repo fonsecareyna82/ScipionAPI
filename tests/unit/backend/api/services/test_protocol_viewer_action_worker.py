@@ -502,3 +502,52 @@ def test_a_set_of_the_web_is_shown_as_its_plugin_class(tmp_path):
     assert (shown.getObjId(), shown.getObjLabel(), shown.getSize(), shown.getSamplingRate()) == (
         42, 'outputMicrographs', 3, 1.5)
 
+
+
+def test_programs_a_viewer_starts_by_itself_are_told_to_the_web(monkeypatch, tmp_path):
+    """e.g. an interactive diagram the viewer opens in a window of its own instead of returning a View."""
+    import os
+    import signal
+    import subprocess
+    from app.backend.api.services import protocol_viewer_action_worker as aw
+
+    monkeypatch.setenv('MPLBACKEND', 'Agg')
+    monkeypatch.setattr(aw, 'PROGRAM_START_SECONDS', 1.0)
+    envFile = tmp_path / 'env.txt'
+    collector = aw.ViewCollector()
+    with aw.captureStartedPrograms({'DISPLAY': ':7'}) as started:
+        window = subprocess.Popen('env > %s; exec sleep 30' % envFile, shell=True)
+        subprocess.Popen("conda_activate=x && python drawBroken.py 'p'; echo 'No module named rdkit' >&2; exit 3",
+                         shell=True)
+        subprocess.check_call(['true'])
+    try:
+        items = aw.describeStartedPrograms(started, collector, onScreen=True)
+        assert items == [{'kind': 'desktop', 'viewClass': 'program', 'program': 'env'}]
+        [message] = collector.messages
+        assert message['level'] == 'error' and 'No module named rdkit' in message['text']
+        assert message['title'] == 'drawBroken.py could not be opened'
+        environment = envFile.read_text()
+        assert 'DISPLAY=:7' in environment and 'MPLBACKEND' not in environment
+        assert subprocess.Popen is not started[0].__class__
+    finally:
+        os.killpg(window.pid, signal.SIGTERM)
+
+
+def test_without_a_screen_a_started_window_opens_where_the_browser_shows_it(monkeypatch):
+    import subprocess
+    from app.backend.api.services import protocol_viewer_action_worker as aw
+
+    monkeypatch.setattr(aw, 'PROGRAM_START_SECONDS', 0.5)
+    with aw.captureStartedPrograms({}) as started:
+        window = subprocess.Popen('exec sleep 30', shell=True)
+    items = aw.describeStartedPrograms(started, aw.ViewCollector(), onScreen=False)
+    assert [(item['kind'], item['reason']) for item in items] == [('unsupported', 'desktop_command')]
+    assert window.wait(timeout=5) is not None
+
+
+def test_started_program_names():
+    from app.backend.api.services.protocol_viewer_action_worker import startedProgramName
+    assert startedProgramName('eval "$(conda shell.bash hook)" && conda activate rdkit &&  python '
+                              '/x/scripts/drawInteractions.py /runs/p.txt') == 'drawInteractions.py'
+    assert startedProgramName(['/usr/bin/pymol', 'a.pse']) == 'pymol'
+    assert startedProgramName('CUDA_VISIBLE_DEVICES=0 python run.py') == 'run.py'
