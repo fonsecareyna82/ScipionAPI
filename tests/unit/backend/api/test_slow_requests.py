@@ -103,7 +103,8 @@ def test_ASlowRequestSaysWhereItsRouteWasBusy():
     import threading
     from app.backend.api.slow_requests import StackSampler
 
-    sampler = StackSampler(after=0.0, interval=0.01, appRoot=os.path.dirname(os.path.abspath(__file__)))
+    # Its own sampling thread waits long: only the samples taken here count
+    sampler = StackSampler(after=0.0, interval=60, appRoot=os.path.dirname(os.path.abspath(__file__)))
     started, release = threading.Event(), threading.Event()
     worker = threading.Thread(target=_route, args=(started, release))
     worker.start()
@@ -147,3 +148,34 @@ def test_TheBusyPlacesGoInTheSlowRequestLine():
     message = logged[0][0] % logged[0][1:]
     assert message.endswith("; busy in: api/services/project_service.py:10 render 75%, "
                             "api/services/project_service.py:20 open 25%")
+
+
+def test_TheStacksAreReadFromWhatFaulthandlerWrites():
+    """The stacks of the other threads are never walked from Python (that crashed the API in Python 3.11): they come
+    as the text faulthandler writes, innermost line first."""
+    from app.backend.api.slow_requests import StackSampler, parseStacks
+
+    text = ('Thread 0x00007f00aa (most recent call first):\n'
+            '  File "/usr/lib/python3.11/threading.py", line 327 in wait\n'
+            '  File "/srv/app/backend/mapper/postgresql.py", line 730 in fetchOne\n'
+            '  File "/srv/app/backend/api/routes/projects.py", line 40 in getProject\n'
+            '\n'
+            'Current thread 0x00007f00bb (most recent call first):\n'
+            '  File "/srv/app/backend/api/slow_requests.py", line 90 in sampleOnce\n')
+    assert parseStacks(text) == [
+        [("/usr/lib/python3.11/threading.py", 327, "wait"),
+         ("/srv/app/backend/mapper/postgresql.py", 730, "fetchOne"),
+         ("/srv/app/backend/api/routes/projects.py", 40, "getProject")],
+        [("/srv/app/backend/api/slow_requests.py", 90, "sampleOnce")]]
+
+    class Code:
+        co_filename = "/srv/app/backend/api/routes/projects.py"
+        co_name = "getProject"
+
+    class Endpoint:
+        __code__ = Code()
+
+    sampler = StackSampler(after=0.0, appRoot="/srv/app", dump=lambda: text)
+    sampler.begin(1, {"endpoint": Endpoint()})
+    sampler.sampleOnce()
+    assert sampler.end(1) == {"backend/mapper/postgresql.py:730 fetchOne > python3.11/threading.py:327 wait": 1}

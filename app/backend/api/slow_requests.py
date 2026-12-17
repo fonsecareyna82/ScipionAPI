@@ -10,14 +10,19 @@ string is never logged (signed links carry tokens there).
 Each slow request also says where its time went ("busy in: ..."): while it runs past half the threshold, the thread
 that runs its route is looked at every few hundredths of a second, and the places it was found most are logged (the
 innermost line of the API's own code, and the line outside it that was running, such as a read of a file).
+
+The stacks are written out by faulthandler, all at once from C, and only that text is read: walking the frames of
+other threads from Python (frame.f_back) while they keep running crashed the whole API in Python 3.11.
 """
 import collections
+import faulthandler
 import logging
 import os
-import sys
+import re
+import tempfile
 import threading
 import time
-from typing import Dict, Optional
+from typing import Dict, List, Optional, Tuple
 
 logger = logging.getLogger("scipionweb.slow_requests")
 
@@ -32,25 +37,70 @@ def threshold(environ=os.environ) -> float:
 _APP_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + os.sep
 
 
-def _shortPlace(frame, appRoot: str = _APP_ROOT) -> str:
-    path = frame.f_code.co_filename
+# One line of a stack: file, line number, function name
+Place = Tuple[str, int, str]
+
+_THREAD_LINE = re.compile(r'^(?:Current thread|Thread) 0x[0-9a-fA-F]+')
+_FRAME_LINE = re.compile(r'^\s+File "(.*)", line (\d+) in (.*)$')
+
+
+def _shortPlace(place: Place, appRoot: str = _APP_ROOT) -> str:
+    path, line, name = place
     if path.startswith(appRoot):
         path = path[len(appRoot):]
     else:
         path = "/".join(path.split(os.sep)[-2:])
-    return "%s:%d %s" % (path, frame.f_lineno, frame.f_code.co_name)
+    return "%s:%d %s" % (path, line, name)
+
+
+def parseStacks(text: str) -> List[List[Place]]:
+    """The stacks of a faulthandler dump, each from its innermost line out."""
+    stacks: List[List[Place]] = []
+    for line in text.splitlines():
+        if _THREAD_LINE.match(line):
+            stacks.append([])
+            continue
+        match = _FRAME_LINE.match(line)
+        if match and stacks:
+            stacks[-1].append((match.group(1), int(match.group(2)), match.group(3)))
+    return stacks
+
+
+class _StackDump:
+    """Every thread's stack as faulthandler writes it, into a scratch file kept open."""
+
+    def __init__(self):
+        self.file = None
+
+    def __call__(self) -> str:
+        if self.file is None:
+            self.file = tempfile.TemporaryFile()
+        fd = self.file.fileno()
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.ftruncate(fd, 0)
+        faulthandler.dump_traceback(self.file, all_threads=True)
+        size = os.lseek(fd, 0, os.SEEK_CUR)
+        os.lseek(fd, 0, os.SEEK_SET)
+        chunks, left = [], size
+        while left > 0:
+            chunk = os.read(fd, left)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            left -= len(chunk)
+        return b"".join(chunks).decode("utf-8", "replace")
 
 
 class StackSampler:
     """Where the routes of slow requests spend their time, seen from their threads' stacks."""
 
     def __init__(self, after: float, interval: float = 0.05, appRoot: str = _APP_ROOT, clock=time.monotonic,
-                 frames=sys._current_frames):
+                 dump=None):
         self.after = after
         self.interval = interval
         self.appRoot = appRoot.rstrip(os.sep) + os.sep
         self.clock = clock
-        self.frames = frames
+        self.dump = dump if dump is not None else _StackDump()
         self.requests: Dict[int, dict] = {}
         self.lock = threading.Lock()
         self.thread: Optional[threading.Thread] = None
@@ -81,31 +131,30 @@ class StackSampler:
             due = [r for r in self.requests.values() if now - r["started"] >= self.after]
         if not due:
             return
-        stacks = self.frames()
+        stacks = parseStacks(self.dump())
         for request in due:
             code = getattr(request["scope"].get("endpoint"), "__code__", None)
             if code is None:
                 continue
-            for frame in stacks.values():
-                place = self._placeIn(frame, code)
+            for stack in stacks:
+                place = self._placeIn(stack, code)
                 if place:
                     request["samples"][place] += 1
                     break
 
-    def _placeIn(self, innermost, code) -> Optional[str]:
+    def _placeIn(self, stack: List[Place], code) -> Optional[str]:
         """Where a thread running the route ``code`` is: its innermost line of the API, and the line outside it
         it is running (a library, a file read), or None when the thread does not run that route."""
         ours = None
-        frame = innermost
-        while frame is not None:
-            if frame.f_code.co_filename.startswith(self.appRoot) and ours is None:
-                ours = frame
-            if frame.f_code is code:
-                where = _shortPlace(ours or frame, self.appRoot)
-                if ours is not None and ours is not innermost:
-                    where += " > " + _shortPlace(innermost, self.appRoot)
+        for place in stack:
+            path, _, name = place
+            if path.startswith(self.appRoot) and ours is None:
+                ours = place
+            if path == code.co_filename and name == code.co_name:
+                where = _shortPlace(ours or place, self.appRoot)
+                if ours is not None and ours is not stack[0]:
+                    where += " > " + _shortPlace(stack[0], self.appRoot)
                 return where
-            frame = frame.f_back
         return None
 
 
