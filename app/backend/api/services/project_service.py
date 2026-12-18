@@ -95,7 +95,7 @@ from pwem.emlib.image.image_readers import (
     ImageReadersRegistry,
     ImageStack,
 )
-from pwem.objects import SetOfVolumes
+from pwem.objects import SetOfVolumes, FSC
 from pwem.protocols import ProtUserSubSet
 from pwem.viewers.mdviewer.readers import ScipionImageReader
 from pwem.viewers.mdviewer.sqlite_dao import ScipionSetsDAO, OBJECT_TABLE
@@ -10455,6 +10455,10 @@ class ProjectService:
                 )
             )
 
+        # A single FSC has no file: its curve is drawn from the object itself.
+        if isinstance(output, FSC):
+            return previewService.getPreviewOutput(None)
+
         # Tree/object outputs such as Volume are reconstructed from
         # PostgreSQL, but their actual binary artifact remains on disk.
         outputPath = None
@@ -17660,6 +17664,13 @@ class ProjectService:
 
         return None
 
+    @staticmethod
+    def _isSingleFscObject(output) -> bool:
+        return (
+            callable(getattr(output, "getData", None))
+            and not callable(getattr(output, "iterItems", None))
+        )
+
     def getFscRowsService(
             self,
             projectId: int,
@@ -17701,7 +17712,7 @@ class ProjectService:
                 getattr(pgReader, "lastSkipReason", None),
             )
 
-        if mapper is not None:
+        def raiseUnavailable():
             self._raisePostgresqlViewerUnavailable(
                 viewerName="FSC",
                 projectId=projectId,
@@ -17709,6 +17720,9 @@ class ProjectService:
                 outputName=outputName,
                 reason=getattr(pgReader, "lastSkipReason", None) if pgReader is not None else "reader_not_available",
             )
+
+        if mapper is not None and pgReader is not None:
+            raiseUnavailable()
 
         protocolLoader = (
             self._getScipionProtocolByScipionId
@@ -17727,6 +17741,11 @@ class ProjectService:
                 status_code=404,
                 detail=f"Output '{outputName}' not found in protocol",
             )
+
+        # A single FSC (e.g. the one of a 3D refinement) is not a stored Set:
+        # its curve travels with the protocol object itself.
+        if mapper is not None and not self._isSingleFscObject(output):
+            raiseUnavailable()
 
         threshold = 0.143
 

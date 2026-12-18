@@ -220,3 +220,64 @@ def test_GetFscRowsServiceUsesRuntimeWhenMapperIsMissing(
     )
 
     assert result["rows"][0]["label"] == "Half maps"
+
+def test_GetFscRowsServiceReadsASingleFscFromTheProtocol(
+    service,
+    monkeypatch,
+):
+    # A 3D refinement keeps one FSC object, not a Set: it is never in the
+    # stored Sets, so its curve must come from the protocol itself.
+    monkeypatch.setattr(
+        service,
+        "_getPostgresqlFscReaderIfAvailable",
+        lambda **kwargs: None,
+    )
+    monkeypatch.setattr(
+        service,
+        "_getScipionProtocolByScipionId",
+        lambda **kwargs: FakeProtocol("outputFSC", FakeFsc(label="Refine 3D")),
+    )
+
+    result = service.getFscRowsService(
+        projectId=1,
+        protocolId=10,
+        outputName="outputFSC",
+        mapper=object(),
+        protocolIdIsScipionId=True,
+    )
+
+    assert result["rows"] == [
+        {
+            "label": "Refine 3D",
+            "resolution": 3.5,
+            "x": [0.01, 0.02, 0.03],
+            "y": [0.9, 0.5, 0.1],
+        }
+    ]
+
+
+def test_GetFscRowsServiceStillRaisesForASetMissingFromTheStoredSets(
+    service,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        service,
+        "_getPostgresqlFscReaderIfAvailable",
+        lambda **kwargs: None,
+    )
+    monkeypatch.setattr(
+        service,
+        "_getScipionProtocolForRuntime",
+        lambda **kwargs: FakeProtocol("outputFsc", FakeFscOutput(items=[FakeFsc()])),
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        service.getFscRowsService(
+            projectId=1,
+            protocolId=10,
+            outputName="outputFsc",
+            mapper=object(),
+        )
+
+    assert exc.value.status_code == 404
+    assert "reader_not_available" in exc.value.detail

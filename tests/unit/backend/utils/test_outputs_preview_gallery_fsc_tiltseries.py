@@ -361,6 +361,31 @@ def test_MakeFSCResponseBuildsPng(outputsPreviewModule, tmp_path, monkeypatch):
     assert len(response.body) > 0
 
 
+def test_ASingleFscIsDrawnAsOneCurve(outputsPreviewModule, tmp_path, monkeypatch):
+    # A 3D refinement keeps one FSC object, not a Set of them.
+    protocolPath = tmp_path / "DemoProject" / "Runs" / "000010_ProtRefine"
+    protocolPath.mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr(outputsPreviewModule, "FSC", FakeFSC)
+
+    preview = outputsPreviewModule.OutputsPreview(
+        currentProject=FakeCurrentProject(str(protocolPath.parent.parent)),
+        protocol=FakeProtocol(str(protocolPath)),
+        output=FakeFSC(
+            label="Refine 3D",
+            x=np.array([0.05, 0.1, 0.15, 0.2], dtype=float),
+            y=np.array([0.9, 0.6, 0.3, 0.1], dtype=float),
+            resolution=5.2,
+        ),
+    )
+
+    response = preview.getPreviewOutput(None)
+
+    assert response.media_type == "image/png"
+    assert response.headers["Content-Disposition"] == 'inline; filename="fsc.png"'
+    assert len(response.body) > 0
+
+
 def test_ListTiltSeriesFramesReturnsMetadata(outputsPreviewModule, tmp_path, monkeypatch):
     FakeImageReader.instances = []
 

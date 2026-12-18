@@ -41,6 +41,7 @@ from pwem.objects import (
     SetOfClasses3D,
     SetOfVolumes,
     SetOfFSCs,
+    FSC,
     SetOfMicrographs,
     EMSet,
 )
@@ -507,7 +508,7 @@ class OutputsPreview(FileHandlers):
                 tiles, labels, cols, tileSize, "volumes_gallery.png", summary
             )
 
-        if isinstance(self.output, SetOfFSCs):
+        if isinstance(self.output, (SetOfFSCs, FSC)):
             return self._makeFSCResponse("fsc.png")
 
         if isinstance(self.output, SetOfMicrographs):
@@ -2542,7 +2543,9 @@ class OutputsPreview(FileHandlers):
     def _makeFSCResponse(self, filename: str = "fsc_preview.png") -> Response:
         matplotlib.use("Agg")
         fscItems = []
-        for i, fsc in enumerate(self.output):
+        # A single FSC (e.g. of a 3D refinement) is drawn as a one-curve set
+        fscs = [self.output] if isinstance(self.output, FSC) else self.output
+        for i, fsc in enumerate(fscs):
             if fsc is None:
                 continue
             clone = getattr(fsc, "clone", lambda: fsc)()
