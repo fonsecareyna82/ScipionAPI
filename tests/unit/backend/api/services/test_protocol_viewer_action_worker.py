@@ -131,6 +131,41 @@ def test_shown_plotters_tables_and_pyplot_figures_are_captured_and_restored(proj
     plt.close('all')
 
 
+def test_curves_given_to_the_fsc_viewer_go_to_the_web_fsc_viewer(project):
+    import matplotlib.pyplot as plt
+    from pwem.objects import FSC
+    from pwem.viewers.viewer_fsc import FscViewer
+
+    original_visualize = FscViewer.visualize
+    gold = FSC(objLabel='iter 25')
+    gold.setData([0.0, 0.1, 0.2, 0.3], [1.0, 0.8, 0.1, 0.0])
+    broken = FSC(objLabel='nan curve')
+    broken.setData([0.1, 0.2], ['nan', 'nan'])
+
+    class Protocol:
+        def getRunName(self):
+            return 'refine'
+
+    collector = worker.ViewCollector()
+    with worker.captureShownViews(collector):
+        viewer = FscViewer(project=FakeProject(project), protocol=Protocol(),
+                           threshold=0.5, figure=None, addButton=True)
+        viewer.visualize([gold, broken])
+        plt.show()
+    assert FscViewer.visualize is original_visualize
+
+    items = [translate(view, project) for view in collector.views]
+    assert len(items) == 1, 'the viewer figure is not shown as a plot too'
+    assert items[0]['kind'] == 'fsc'
+    assert items[0]['threshold'] == 0.5
+    assert items[0]['truncated'] is False
+    (row,) = items[0]['rows']
+    assert row['label'] == 'iter 25'
+    assert row['x'] == [0.0, 0.1, 0.2, 0.3] and row['y'] == [1.0, 0.8, 0.1, 0.0]
+    assert row['resolution'] > 0
+    plt.close('all')
+
+
 @pytest.mark.parametrize('field, value, expected', [
     ({'control': 'select', 'choices': ['last', 'selection']}, 1, 1),
     ({'control': 'select', 'choices': ['last', 'selection']}, 'selection', 1),

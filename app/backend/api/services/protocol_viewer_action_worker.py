@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -99,6 +100,54 @@ class CapturedLink:
         self.url = url
 
 
+MAX_FSC_CURVES = 32
+MAX_FSC_POINTS = 5000
+
+
+def _finite(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+class CapturedFsc:
+    """Curves handed to the FSC viewer, drawn on the web by ScipionWeb's own FSC viewer."""
+
+    def __init__(self, obj, threshold=0.143):
+        self.threshold = _finite(threshold) or 0.143
+        fscs = [obj] if callable(getattr(obj, 'getData', None)) else list(obj or [])
+        self.rows = []
+        for index, fsc in enumerate(fscs[:MAX_FSC_CURVES]):
+            row = self._row(fsc, index)
+            if row is not None:
+                self.rows.append(row)
+        self.truncated = len(fscs) > MAX_FSC_CURVES
+
+    def _row(self, fsc, index):
+        try:
+            xs, ys = fsc.getData()
+        except Exception:
+            return None
+        x, y = [], []
+        for xv, yv in zip(list(xs)[:MAX_FSC_POINTS], list(ys)[:MAX_FSC_POINTS]):
+            xv, yv = _finite(xv), _finite(yv)
+            if xv is not None and yv is not None:
+                x.append(xv)
+                y.append(yv)
+        if not x:
+            return None
+        try:
+            resolution = _finite(fsc.calculateResolution(self.threshold))
+        except Exception:
+            resolution = None
+        label = getattr(fsc, 'getObjLabel', lambda: '')() or 'FSC %d' % (index + 1)
+        return {'label': str(label)[:160],
+                'resolution': resolution if resolution and resolution > 0 else None,
+                'x': x, 'y': y}
+
+
 class ViewCollector:
     """Ordered, de-duplicated Views and messages produced by one action."""
 
@@ -160,6 +209,23 @@ def captureShownViews(collector, view_base=None):
 
         patched.append((table_cls, '__init__', original_init))
         table_cls.__init__ = table_init
+
+    # The FSC viewer draws with matplotlib; on the web its curves go to the
+    # web's own interactive FSC viewer instead.
+    try:
+        from pwem.viewers.viewer_fsc import FscViewer as fsc_viewer_cls
+    except ImportError:
+        fsc_viewer_cls = None
+    if fsc_viewer_cls is not None:
+        def fsc_visualize(viewer, obj, *args, **kwargs):
+            collector.addView(CapturedFsc(obj, getattr(viewer, 'threshold', 0.143)))
+            # Its empty matplotlib figure must not show up as a plot of its own
+            figure = getattr(getattr(viewer, 'plotter', None), 'figure', None)
+            if figure is not None:
+                plt.close(figure)
+
+        patched.append((fsc_viewer_cls, 'visualize', fsc_viewer_cls.__dict__['visualize']))
+        fsc_viewer_cls.visualize = fsc_visualize
 
     original_plt_show = plt.show
 
@@ -808,6 +874,9 @@ def translateView(view, resolver, outputs, display=None):
                 'truncated': len(view.dataList or []) > MAX_TABLE_ROWS}
     if isinstance(view, Figure):
         return _translate_plot(view, view)
+    if isinstance(view, CapturedFsc):
+        return {'kind': 'fsc', 'title': 'FSC', 'threshold': view.threshold,
+                'rows': view.rows, 'truncated': view.truncated}
     if isinstance(view, CapturedLink):
         url = view.url if isinstance(view.url, str) else ''
         if not re.match(r'https?://', url, re.I) or len(url) > MAX_STRING:
